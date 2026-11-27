@@ -11,8 +11,19 @@ Desktop.ini
 # Python / Node caches
 __pycache__/
 *.py[cod]
+*$py.class
 node_modules/
 
-# Env / local secrets
+# Env / local secrets & per-machine runtime binding
 .env
 .env.*
+core_location.json
+
+# Stale nested backup folder (if present)
+/com.aether.panel/
+
+# Packaged installers & archives
+*.exe
+*.zip
+*.rar
+*.ico
