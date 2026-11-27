@@ -63,10 +63,14 @@
     return { x: cubicSample(u, x1, x2), y: cubicSample(u, y1, y2) };
   }
 
-  function snapVal(v, step) {
-    var targets = [0, 0.25, 0.33, 0.5, 0.67, 0.75, 1];
-    for (var i = 0; i < targets.length; i++) {
-      if (Math.abs(v - targets[i]) <= step) return targets[i];
+  function snapToGridNear(v, step, tol) {
+    var rawS = Number(step);
+    var s = Math.max(0.05, Math.min(0.50, (isFinite(rawS) && rawS > 0) ? rawS : 0.25));
+    var nearest = Math.round((v - 0.5) / s) * s + 0.5;
+    if (Math.abs(0 - v) < Math.abs(nearest - v)) nearest = 0;
+    if (Math.abs(1 - v) < Math.abs(nearest - v)) nearest = 1;
+    if (Math.abs(v - nearest) <= tol) {
+      return Number(nearest.toFixed(4));
     }
     return v;
   }
@@ -77,8 +81,11 @@
     this.onChange = onChange || function () {};
     this.onCommit = onCommit || function () {};
     this.curve = [0.33, 0.0, 0.67, 1.0];
+    this.renderCurve = this.curve.slice();
+    this._morphRaf = 0;
     this.zoom = 1.0;
-    this.autoHandle = true;
+    this.gridStep = 0.25;
+    this.autoHandle = false;
     this.lockHandles = false;
     this.dragging = null;
     this.hovering = null;
@@ -115,16 +122,18 @@
   };
 
   BezierEditor.prototype.getBox = function () {
-    var padLeft = 34;
-    var padRight = 18;
-    var padTop = 18;
-    var padBot = 26;
-    var availW = Math.max(80, this.width - padLeft - padRight);
-    var availH = Math.max(80, this.height - padTop - padBot);
-    var size = Math.min(availW, availH) * this.zoom;
+    var pad = 16;
+    var availW = Math.max(80, this.width - pad * 2);
+    var availH = Math.max(80, this.height - pad * 2);
+    var dc = this.dragging ? this.curve : (this.renderCurve || this.curve);
+    var minY = Math.min(0, dc[1], dc[3]);
+    var maxY = Math.max(1, dc[1], dc[3]);
+    var spanY = Math.max(1, maxY - minY);
+    var size = Math.min(availW, availH / spanY) * this.zoom;
+    var midY = (minY + maxY) * 0.5;
     return {
-      x: padLeft + (availW - size) / 2,
-      y: padTop + (availH - size) / 2,
+      x: pad + (availW - size) * 0.5,
+      y: pad + availH * 0.5 - (1 - midY) * size,
       size: size
     };
   };
@@ -135,22 +144,66 @@
   };
 
   BezierEditor.prototype.fromScreen = function (sx, sy) {
-    var b = this.getBox();
+    var b = (this.dragging && this._dragBox) ? this._dragBox : this.getBox();
     return {
       x: Math.max(0, Math.min(1, (sx - b.x) / b.size)),
       y: Math.max(-0.8, Math.min(1.8, 1 - (sy - b.y) / b.size))
     };
   };
 
-  BezierEditor.prototype.setCurve = function (arr, silent) {
-    this.curve = [
+  BezierEditor.prototype._stopMorph = function (syncRender) {
+    if (this._morphRaf) {
+      window.cancelAnimationFrame(this._morphRaf);
+      this._morphRaf = 0;
+    }
+    if (syncRender) {
+      this.renderCurve = this.curve.slice();
+    }
+  };
+
+  BezierEditor.prototype.setCurve = function (arr, silent, animate) {
+    var next = [
       Math.max(0, Math.min(1, Number(arr[0]) || 0)),
       Math.max(-0.8, Math.min(1.8, Number(arr[1]) || 0)),
       Math.max(0, Math.min(1, Number(arr[2]) || 0)),
       Math.max(-0.8, Math.min(1.8, Number(arr[3]) || 0))
     ];
-    this.draw();
+    var from = (this.renderCurve || this.curve).slice();
+    this.curve = next.slice();
     if (!silent) this.onChange(this.curve.slice());
+
+    var moved = from.some(function (v, idx) { return Math.abs(v - next[idx]) > 1e-4; });
+    if (!animate || !moved) {
+      this._stopMorph(true);
+      this.draw();
+      return;
+    }
+
+    this._stopMorph(false);
+    var startTs = 0;
+    var dur = 240;
+    var self = this;
+    function step(ts) {
+      if (!self._morphRaf) return;
+      if (!startTs) startTs = ts;
+      var t = Math.min(1, (ts - startTs) / dur);
+      var k = 1 - Math.pow(1 - t, 3.2);
+      self.renderCurve = [
+        from[0] + (next[0] - from[0]) * k,
+        from[1] + (next[1] - from[1]) * k,
+        from[2] + (next[2] - from[2]) * k,
+        from[3] + (next[3] - from[3]) * k
+      ];
+      self.draw();
+      if (t < 1) {
+        self._morphRaf = window.requestAnimationFrame(step);
+      } else {
+        self._morphRaf = 0;
+        self.renderCurve = self.curve.slice();
+        self.draw();
+      }
+    }
+    this._morphRaf = window.requestAnimationFrame(step);
   };
 
   BezierEditor.prototype.setZoom = function (z) {
@@ -158,18 +211,23 @@
     this.draw();
   };
 
+  BezierEditor.prototype.setGridStep = function (step) {
+    var raw = Number(step);
+    var s = Math.max(0.05, Math.min(0.50, isFinite(raw) ? raw : 0.25));
+    this.gridStep = Number((Math.round(s / 0.05) * 0.05).toFixed(2));
+    this.draw();
+    return this.gridStep;
+  };
+
   BezierEditor.prototype.fitZoom = function () {
-    var minY = Math.min(0, this.curve[1], this.curve[3]);
-    var maxY = Math.max(1, this.curve[1], this.curve[3]);
-    var span = Math.max(1, maxY - minY);
-    this.zoom = span > 1.05 ? Math.max(0.56, 0.90 / span) : 1.0;
+    this.zoom = 1.0;
     this.draw();
   };
 
   BezierEditor.prototype.mirror = function () {
     var c = this.curve;
     var next = [1 - c[2], 1 - c[3], 1 - c[0], 1 - c[1]];
-    this.setCurve(next);
+    this.setCurve(next, false, true);
     this.onCommit(next.slice());
   };
 
@@ -231,9 +289,11 @@
   BezierEditor.prototype._bindEvents = function () {
     var self = this;
     this.canvas.addEventListener("pointerdown", function (e) {
+      self._stopMorph(true);
       var hit = self._hit(self._pt(e));
       if (hit) {
         self.dragging = hit;
+        self._dragBox = self.getBox();
         self._dragStartCurve = self.curve.slice();
         if (self.canvas.setPointerCapture) self.canvas.setPointerCapture(e.pointerId);
         self.draw();
@@ -247,26 +307,29 @@
         var nx = n.x;
         var ny = n.y;
         if (self.autoHandle) {
-          nx = snapVal(nx, 0.025);
-          ny = snapVal(ny, 0.025);
+          var bNow = self.getBox();
+          var tol = Math.min(self.gridStep * 0.28, 8 / Math.max(40, bNow.size));
+          nx = Math.max(0, Math.min(1, snapToGridNear(nx, self.gridStep, tol)));
+          ny = Math.max(-0.8, Math.min(1.8, snapToGridNear(ny, self.gridStep, tol)));
         }
-        nx = Number(nx.toFixed(2));
-        ny = Number(ny.toFixed(2));
+        nx = Number(nx.toFixed(4));
+        ny = Number(ny.toFixed(4));
         if (self.dragging === "p1") {
           self.curve[0] = nx;
           self.curve[1] = ny;
           if (self.lockHandles) {
-            self.curve[2] = Number((1 - nx).toFixed(2));
-            self.curve[3] = Number(Math.max(-0.8, Math.min(1.8, 1 - ny)).toFixed(2));
+            self.curve[2] = Number((1 - nx).toFixed(4));
+            self.curve[3] = Number(Math.max(-0.8, Math.min(1.8, 1 - ny)).toFixed(4));
           }
         } else {
           self.curve[2] = nx;
           self.curve[3] = ny;
           if (self.lockHandles) {
-            self.curve[0] = Number((1 - nx).toFixed(2));
-            self.curve[1] = Number(Math.max(-0.8, Math.min(1.8, 1 - ny)).toFixed(2));
+            self.curve[0] = Number((1 - nx).toFixed(4));
+            self.curve[1] = Number(Math.max(-0.8, Math.min(1.8, 1 - ny)).toFixed(4));
           }
         }
+        self.renderCurve = self.curve.slice();
         self.draw();
         self.onChange(self.curve.slice());
       } else {
@@ -282,6 +345,8 @@
     window.addEventListener("pointerup", function () {
       if (self.dragging) {
         self.dragging = null;
+        self._dragBox = null;
+        self.renderCurve = self.curve.slice();
         self.draw();
         if (self._dragStartCurve) {
           var changed = self._dragStartCurve.some(function (v, idx) { return Math.abs(v - self.curve[idx]) > 0.001; });
@@ -298,62 +363,56 @@
     var accent = getAccent();
     ctx.clearRect(0, 0, this.width, this.height);
 
-    // 5x5 subtle dark studio grid matching modern curve viewport
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+    // Seamless full-viewport coordinate grid anchored at center (0.5, 0.5)
+    var rawStep = Number(this.gridStep);
+    var step = Math.max(0.05, Math.min(0.50, (isFinite(rawStep) && rawStep > 0) ? rawStep : 0.25));
+    var minUx = (0 - b.x) / b.size;
+    var maxUx = (this.width - b.x) / b.size;
+    var minUy = 1 - (this.height - b.y) / b.size;
+    var maxUy = 1 - (0 - b.y) / b.size;
+
+    var kMinX = Math.floor((minUx - 0.5) / step);
+    var kMaxX = Math.ceil((maxUx - 0.5) / step);
+    var kMinY = Math.floor((minUy - 0.5) / step);
+    var kMaxY = Math.ceil((maxUy - 0.5) / step);
+
+    // Subtle tint marking the core [0..1] easing region
+    ctx.fillStyle = "rgba(255, 255, 255, 0.018)";
+    ctx.fillRect(b.x, b.y, b.size, b.size);
+
     ctx.lineWidth = 1;
-    for (var g = 1; g < 5; g++) {
-      var gx = Math.round(b.x + (b.size * g) / 5) + 0.5;
-      var gy = Math.round(b.y + (b.size * g) / 5) + 0.5;
+    for (var kx = kMinX; kx <= kMaxX; kx++) {
+      var ux = 0.5 + kx * step;
+      var gx = Math.round(b.x + ux * b.size) + 0.5;
+      var isUnitX = Math.abs(ux) < 1e-4 || Math.abs(ux - 1) < 1e-4;
+      var isCenterX = kx === 0;
+      ctx.strokeStyle = isUnitX
+        ? "rgba(255, 255, 255, 0.12)"
+        : (isCenterX ? "rgba(255, 255, 255, 0.085)" : "rgba(255, 255, 255, 0.055)");
       ctx.beginPath();
-      ctx.moveTo(gx, b.y);
-      ctx.lineTo(gx, b.y + b.size);
-      ctx.moveTo(b.x, gy);
-      ctx.lineTo(b.x + b.size, gy);
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, this.height);
       ctx.stroke();
     }
 
-    // Center 0.5 crosshairs slightly stronger
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.075)";
-    var cxMid = Math.round(b.x + b.size * 0.5) + 0.5;
-    var cyMid = Math.round(b.y + b.size * 0.5) + 0.5;
-    ctx.beginPath();
-    ctx.moveTo(cxMid, b.y);
-    ctx.lineTo(cxMid, b.y + b.size);
-    ctx.moveTo(b.x, cyMid);
-    ctx.lineTo(b.x + b.size, cyMid);
-    ctx.stroke();
+    for (var ky = kMinY; ky <= kMaxY; ky++) {
+      var uy = 0.5 + ky * step;
+      var gy = Math.round(b.y + (1 - uy) * b.size) + 0.5;
+      var isUnitY = Math.abs(uy) < 1e-4 || Math.abs(uy - 1) < 1e-4;
+      var isCenterY = ky === 0;
+      ctx.strokeStyle = isUnitY
+        ? "rgba(255, 255, 255, 0.12)"
+        : (isCenterY ? "rgba(255, 255, 255, 0.085)" : "rgba(255, 255, 255, 0.055)");
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(this.width, gy);
+      ctx.stroke();
+    }
 
-    // Outer frame
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.11)";
-    ctx.strokeRect(Math.round(b.x) + 0.5, Math.round(b.y) + 0.5, Math.round(b.size), Math.round(b.size));
-
-    // Axis 0.0, 0.5, 1.0 labels
-    ctx.fillStyle = "rgba(255, 255, 255, 0.48)";
-    ctx.font = '600 9.5px "Cascadia Mono", Consolas, monospace';
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "right";
-    ctx.fillText("1.0", b.x - 6, b.y + 1);
-    ctx.fillText("0.5", b.x - 6, b.y + b.size * 0.5);
-    ctx.fillText("0.0", b.x - 6, b.y + b.size);
-
-    ctx.textBaseline = "top";
-    ctx.textAlign = "center";
-    ctx.fillText("0.0", b.x + 2, b.y + b.size + 6);
-    ctx.fillText("0.5", b.x + b.size * 0.5, b.y + b.size + 6);
-    ctx.fillText("1.0", b.x + b.size - 2, b.y + b.size + 6);
-
-    // Linear diagonal guide
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.11)";
-    ctx.beginPath();
-    ctx.moveTo(b.x, b.y + b.size);
-    ctx.lineTo(b.x + b.size, b.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
+    var dc = this.dragging ? this.curve : (this.renderCurve || this.curve);
     var p0 = this.toScreen(0, 0);
-    var p1 = this.toScreen(this.curve[0], this.curve[1]);
-    var p2 = this.toScreen(this.curve[2], this.curve[3]);
+    var p1 = this.toScreen(dc[0], dc[1]);
+    var p2 = this.toScreen(dc[2], dc[3]);
     var p3 = this.toScreen(1, 1);
 
     // Tangent lines
@@ -383,19 +442,15 @@
     this._drawHandle(p1, "#A8A8B3", "#1A1A1F", this.dragging === "p1" || this.hovering === "p1");
     this._drawHandle(p2, "#A8A8B3", "#1A1A1F", this.dragging === "p2" || this.hovering === "p2");
 
-    // Start & end anchor points (accent circular dot + glowing ringed end dot)
+    // Start & end anchor points (matching accent circular dots)
     ctx.fillStyle = accent;
     ctx.beginPath();
     ctx.arc(p0.x, p0.y, 4.2, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.arc(p3.x, p3.y, 5.2, 0, Math.PI * 2);
+    ctx.arc(p3.x, p3.y, 4.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = "#F5F3EE";
-    ctx.stroke();
 
     // Motion preview dot sliding directly along the curve during Preview playback
     if (this.previewPos) {
@@ -405,8 +460,8 @@
       ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(pp.x, b.y);
-      ctx.lineTo(pp.x, b.y + b.size);
+      ctx.moveTo(pp.x, Math.min(b.y, pp.y));
+      ctx.lineTo(pp.x, Math.max(b.y + b.size, pp.y));
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -436,15 +491,31 @@
   };
 
   BezierEditor.renderMiniSVG = function (v) {
-    var x1 = (v[0] * 34 + 4).toFixed(1);
-    var y1 = ((1 - v[1]) * 20 + 4).toFixed(1);
-    var x2 = (v[2] * 34 + 4).toFixed(1);
-    var y2 = ((1 - v[3]) * 20 + 4).toFixed(1);
+    var minY = Math.min(0, v[1], v[3]);
+    var maxY = Math.max(1, v[1], v[3]);
+    var spanY = Math.max(1, maxY - minY);
+    var pad = 5;
+    var box = 18;
+    var size = box / spanY;
+    var x0 = pad + (box - size) * 0.5;
+    var midY = (minY + maxY) * 0.5;
+    var y1Base = pad + box * 0.5 - (1 - midY) * size;
+    function sx(nx) { return (x0 + nx * size).toFixed(1); }
+    function sy(ny) { return (y1Base + (1 - ny) * size).toFixed(1); }
+
+    var axX = sx(0), axY0 = sy(0), axX1 = sx(1), axY1 = sy(1);
+    var hx1 = sx(v[0]), hy1 = sy(v[1]), hx2 = sx(v[2]), hy2 = sy(v[3]);
     return (
-      '<svg viewBox="0 0 42 28" shape-rendering="geometricPrecision">' +
-      '<line x1="4" y1="24" x2="38" y2="4" stroke="rgba(255,255,255,0.12)" stroke-width="1" stroke-dasharray="2 2"/>' +
-      '<path d="M 4 24 C ' + x1 + " " + y1 + ", " + x2 + " " + y2 + ', 38 4" ' +
-      'fill="none" stroke="var(--ivory)" stroke-width="2" stroke-linecap="round"/>' +
+      '<svg viewBox="0 0 28 28" shape-rendering="geometricPrecision">' +
+      '<path class="ce-mini-axis" d="M ' + axX + " " + axY1 + " L " + axX + " " + axY0 + " L " + axX1 + " " + axY0 + '" ' +
+      'fill="none" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"/>' +
+      '<path class="ce-mini-arm" d="M ' + axX + " " + axY0 + " L " + hx1 + " " + hy1 + " M " + axX1 + " " + axY1 + " L " + hx2 + " " + hy2 + '" ' +
+      'fill="none" stroke-width="0.9" stroke-linecap="round"/>' +
+      '<path class="ce-mini-curve" d="M ' + axX + " " + axY0 + " C " +
+      hx1 + " " + hy1 + ", " + hx2 + " " + hy2 + ", " + axX1 + " " + axY1 + '" ' +
+      'fill="none" stroke-width="2" stroke-linecap="round"/>' +
+      '<circle class="ce-mini-dot" cx="' + hx1 + '" cy="' + hy1 + '" r="1.45"/>' +
+      '<circle class="ce-mini-dot" cx="' + hx2 + '" cy="' + hy2 + '" r="1.45"/>' +
       "</svg>"
     );
   };

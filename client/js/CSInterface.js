@@ -23,3 +23,10 @@ CSInterface.prototype.addEventListener = function (type, listener, obj) {
     window.__adobe_cep__.addEventListener(type, listener, obj);
   }
 };
+
+CSInterface.prototype.setPanelFlyoutMenu = function (menu) {
+  if (typeof menu !== "string") return;
+  if (window.__adobe_cep__ && typeof window.__adobe_cep__.invokeSync === "function") {
+    window.__adobe_cep__.invokeSync("setPanelFlyoutMenu", menu);
+  }
+};

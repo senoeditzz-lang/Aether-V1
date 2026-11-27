@@ -241,11 +241,9 @@
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">01</span> CURVE ENGINE</span>
             <div class="head-chips">
-              <button type="button" class="icon-sq" id="btn-read-curve" title="Read curve from selected AE keyframes">READ</button>
-              <button type="button" class="icon-sq" id="btn-save-curve" title="Save current curve as preset">SAVE</button>
-              <button type="button" class="icon-sq" id="btn-zoom-out" title="Zoom Out">−</button>
-              <button type="button" class="icon-sq" id="btn-zoom-fit" title="Fit Curve">FIT</button>
-              <button type="button" class="icon-sq" id="btn-zoom-in" title="Zoom In">+</button>
+              <button type="button" class="icon-sq" id="btn-zoom-out" title="Smaller Grid (-0.05)">−</button>
+              <button type="button" class="icon-sq" id="btn-zoom-fit" title="Reset Grid (0.25)">FIT</button>
+              <button type="button" class="icon-sq" id="btn-zoom-in" title="Bigger Grid (+0.05)">+</button>
               <button type="button" class="icon-sq" id="btn-mirror" title="Mirror Curve Horizontally/Vertically"><span class="dot-icon dot-icon-sm" data-icon="mirror"></span></button>
             </div>
           </div>
@@ -257,7 +255,6 @@
                 <canvas id="bezier-canvas"></canvas>
               </div>
               <div class="ce-coords-bar">
-                <span class="ce-coords-lbl">BEZIER</span>
                 <input type="text" id="bezier-input" class="field-input mono" value="0.33, 0.00, 0.67, 1.00" spellcheck="false" aria-label="Cubic-Bezier coordinates" />
               </div>
 
@@ -271,9 +268,8 @@
                     <button type="button" class="ce-pill-btn" id="btn-curve-reset" title="Reset curve to default Easy Ease">↻ Reset</button>
                   </div>
                   <div class="ce-foot-io">
-                    <input type="file" id="curve-import-input" accept=".json,.aethercurves,.txt,.css" style="display:none;" />
-                    <button type="button" class="ce-pill-btn" id="btn-curve-import" title="Import Graph Library (.aethercurves / .json)">↓ Import</button>
-                    <button type="button" class="ce-pill-btn" id="btn-curve-export" title="Export Graph Library (.aethercurves)">↑ Export</button>
+                    <button type="button" class="ce-pill-btn" id="btn-read-curve" title="Read curve from selected AE keyframes">READ</button>
+                    <button type="button" class="ce-pill-btn" id="btn-save-curve" title="Save current curve as preset">SAVE</button>
                   </div>
                 </div>
                 <div class="ce-foot-cta">
@@ -283,15 +279,23 @@
               </div>
             </div>
 
-              <!-- SIDEBAR / BOTTOM: PRESETS (COMMON / CUSTOM / FAVORITES) + CURVE OPTIONS -->
+              <!-- SIDEBAR / BOTTOM: PRESETS (LIBRARIES + FAVORITES) + CURVE OPTIONS -->
               <div class="ce-side-col">
-                <div class="ce-panel-box">
+                <div class="ce-panel-box ce-presets-box">
                   <div class="ce-box-head">
-                    <span class="ce-box-title">Presets <span class="ce-info-dot" title="Click to load curve · Dbl-click to apply to AE · Click heart to Favorite">i</span></span>
+                    <div class="ce-box-io">
+                      <input type="file" id="curve-import-input" accept=".flow,.json,.aethercurves,.txt,.css" style="display:none;" />
+                      <button type="button" class="icon-sq ce-io-btn" id="btn-curve-import" title="Import Graph Library (.flow / .aethercurves / .json)">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8.5M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/></svg>
+                      </button>
+                      <button type="button" class="icon-sq ce-io-btn" id="btn-curve-export" title="Export Graph Library (.aethercurves)">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 11V2.5M4.5 6L8 2.5 11.5 6M3 13.5h10"/></svg>
+                      </button>
+                    </div>
+                    <button type="button" class="icon-sq ce-add-lib-btn" id="btn-add-curve-lib" title="Create New Curve Library">+ Library</button>
                   </div>
                   <div class="ce-ptab-bar" role="tablist">
-                    <button type="button" class="ce-ptab active" data-ptab="common">Common</button>
-                    <button type="button" class="ce-ptab" data-ptab="custom">Custom</button>
+                    <button type="button" class="ce-ptab active" data-ptab="presets">Presets</button>
                     <button type="button" class="ce-ptab" data-ptab="favorites">Favorites</button>
                   </div>
                   <div class="preset-grid ce-preset-grid" id="preset-grid"></div>
@@ -312,10 +316,10 @@
                         <option value="linear">Linear</option>
                       </select>
                     </div>
-                    <label class="ce-opt-row ce-switch-row" title="Snap handles softly to clean grid increments while dragging">
-                      <span>Auto Handle</span>
+                    <label class="ce-opt-row ce-switch-row" title="Snap handles directly to grid points while dragging">
+                      <span>Grid Snapping</span>
                       <span class="ce-switch">
-                        <input type="checkbox" id="chk-ce-auto" checked />
+                        <input type="checkbox" id="chk-ce-auto" />
                         <span class="ce-switch-track"></span>
                       </span>
                     </label>
@@ -1106,12 +1110,16 @@
           <span class="mod-title" id="curve-modal-title">SAVE CURVE</span>
           <button type="button" class="icon-sq" id="btn-modal-close"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
         </div>
-        <div class="modal-preview-row">
+        <div class="modal-preview-row" id="modal-preview-row">
           <div class="modal-svg-well" id="modal-curve-svg"></div>
           <div class="modal-meta">
             <span class="stat-k">CUBIC-BEZIER</span>
             <span class="mono-accent" id="modal-curve-vals">0.33, 0.00, 0.67, 1.00</span>
           </div>
+        </div>
+        <div class="modal-lib-row" id="curve-lib-row">
+          <span class="stat-k">LIBRARY</span>
+          <select id="curve-lib-select" class="ce-select modal-lib-select"></select>
         </div>
         <input type="text" id="curve-name-input" class="field-input" placeholder="e.g. Smooth 1, Whip In..." maxlength="24" />
         <div class="modal-actions">

@@ -1,22 +1,18 @@
-# Python bytecode & caches
-__pycache__/
-*.py[cod]
-*$py.class
+# OS / Explorer junk
+Thumbs.db
+Desktop.ini
+.DS_Store
 
-# Machine-specific runtime bindings & caches
-core_location.json
+# Logs / temp
 *.log
 *.tmp
+*.bak
 
-# Stale nested backup folder (if present)
-/com.aether.panel/
+# Python / Node caches
+__pycache__/
+*.py[cod]
+node_modules/
 
-# Packaged installers & archives
-*.exe
-*.zip
-*.rar
-*.ico
-
-# OS clutter
-Thumbs.db
-.DS_Store
+# Env / local secrets
+.env
+.env.*
