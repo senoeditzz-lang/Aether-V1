@@ -1,0 +1,4028 @@
+/**
+ * Aether v2.0 — Adobe After Effects ExtendScript Backend (Pure ES3 / AE 2020+)
+ */
+var Aether = (function () {
+  var copiedEffects = [];
+
+  // Smart AE Effect Abbreviation Map (for concise Shift+Rename)
+  var FX_ABBR = {
+    "Gaussian Blur": "GBlur",
+    "Fast Box Blur": "BoxBlur",
+    "Camera Lens Blur": "LensBlur",
+    "Directional Blur": "DirBlur",
+    "Radial Blur": "RadBlur",
+    "CC Radial Fast Blur": "RFBlur",
+    "CC Force Motion Blur": "FMB",
+    "Force Motion Blur": "FMB",
+    "Pixel Motion Blur": "PMB",
+    "RSMB": "RSMB",
+    "RSMB Pro": "RSMB",
+    "Deep Glow": "DGlow",
+    "Glow": "Glow",
+    "S_Glow": "SGlow",
+    "S_Shake": "Shake",
+    "S_Flicker": "Flicker",
+    "S_BlurMoCurves": "BMC",
+    "S_Halftone": "Halftone",
+    "S_Dissolve": "Dissolve",
+    "Lumetri Color": "Lumetri",
+    "Curves": "Crv",
+    "Levels": "Lvl",
+    "Hue/Saturation": "HSL",
+    "Brightness & Contrast": "B&C",
+    "Tint": "Tint",
+    "Fill": "Fill",
+    "Drop Shadow": "DShad",
+    "Transform": "Xform",
+    "Motion Tile": "MTile",
+    "Optics Compensation": "Optics",
+    "Turbulent Displace": "TurbD",
+    "Displacement Map": "DispMap",
+    "Exposure": "Expo",
+    "Twixtor": "Twix",
+    "Twixtor Pro": "TwixP",
+    "Optical Flares": "OF",
+    "Sharpen": "Sharp",
+    "Unsharp Mask": "Unsharp",
+    "Noise": "Noise",
+    "Fractal Noise": "FNoise",
+    "Vignette": "Vig",
+    "Magic Bullet Looks": "MBL",
+    "BCC Lens Blur": "BCCBlur",
+    "Invert": "Inv",
+    "Posterize Time": "PostT"
+  };
+
+  // ---------- Safe ES3 JSON Serializer ----------
+  function escStr(s) {
+    return String(s)
+      .replace(/\\/g, "\\\\")
+      .replace(/"/g, '\\"')
+      .replace(/\r/g, "\\r")
+      .replace(/\n/g, "\\n");
+  }
+
+  function toJSON(val) {
+    if (val === null || val === undefined) return "null";
+    var t = typeof val;
+    if (t === "number") return isFinite(val) ? String(val) : "0";
+    if (t === "boolean") return val ? "true" : "false";
+    if (t === "string") return '"' + escStr(val) + '"';
+    if (val instanceof Array) {
+      var a = [];
+      for (var i = 0; i < val.length; i++) a.push(toJSON(val[i]));
+      return "[" + a.join(",") + "]";
+    }
+    var pairs = [];
+    for (var k in val) {
+      if (val.hasOwnProperty(k)) {
+        pairs.push('"' + escStr(k) + '":' + toJSON(val[k]));
+      }
+    }
+    return "{" + pairs.join(",") + "}";
+  }
+
+  function ok(msg, data) {
+    return toJSON({ ok: true, msg: msg, data: data === undefined ? null : data });
+  }
+
+  function fail(msg) {
+    return toJSON({ ok: false, msg: msg, data: null });
+  }
+
+  function getActiveComp() {
+    var item = app.project ? app.project.activeItem : null;
+    if (!item || !(item instanceof CompItem)) return null;
+    return item;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function getSpanOfLayers(layers, comp, allowExtend, allowBeforeZero) {
+    if (!layers || !layers.length) {
+      return { minIn: 0, maxOut: comp.duration, duration: comp.duration };
+    }
+    var minIn = Math.min(layers[0].inPoint, layers[0].outPoint);
+    var maxOut = Math.max(layers[0].inPoint, layers[0].outPoint);
+    for (var i = 1; i < layers.length; i++) {
+      var lIn = Math.min(layers[i].inPoint, layers[i].outPoint);
+      var lOut = Math.max(layers[i].inPoint, layers[i].outPoint);
+      if (lIn < minIn) minIn = lIn;
+      if (lOut > maxOut) maxOut = lOut;
+    }
+    if (allowBeforeZero) {
+      if (maxOut <= minIn) {
+        return { minIn: 0, maxOut: comp.duration, duration: comp.duration };
+      }
+      return { minIn: minIn, maxOut: maxOut, duration: maxOut - minIn };
+    }
+    var maxCap = allowExtend ? 10800 : comp.duration;
+    minIn = clamp(minIn, 0, maxCap);
+    maxOut = clamp(maxOut, 0, maxCap);
+    if (maxOut <= minIn) {
+      minIn = 0;
+      maxOut = comp.duration;
+    }
+    return { minIn: minIn, maxOut: maxOut, duration: maxOut - minIn };
+  }
+
+  function getTopSelectedLayer(layers) {
+    var top = layers[0];
+    for (var i = 1; i < layers.length; i++) {
+      if (layers[i].index < top.index) top = layers[i];
+    }
+    return top;
+  }
+
+  // =========================================================================
+  // 1. LAYERS TAB
+  // =========================================================================
+
+  function setAnchorPoint(ax, ay) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select at least one layer.");
+
+    app.beginUndoGroup("Aether: Set Anchor Point");
+    try {
+      var moved = 0;
+      var t = comp.time;
+
+      for (var i = 0; i < sel.length; i++) {
+        var layer = sel[i];
+        if (layer instanceof CameraLayer || layer instanceof LightLayer) continue;
+
+        var rect;
+        try {
+          rect = layer.sourceRectAtTime(t, false);
+        } catch (e) {
+          continue;
+        }
+        if (!rect || (rect.width === 0 && rect.height === 0 && !layer.nullLayer)) continue;
+
+        var tf = layer.property("ADBE Transform Group");
+        var apProp = tf.property("ADBE Anchor Point");
+        var posProp = tf.property("ADBE Position");
+        var scaleProp = tf.property("ADBE Scale");
+
+        var oldAP = apProp.valueAtTime(t, false);
+        var newAPX = rect.left + rect.width * ax;
+        var newAPY = rect.top + rect.height * ay;
+        var newAP = oldAP.length === 3 ? [newAPX, newAPY, oldAP[2]] : [newAPX, newAPY];
+
+        var dx = newAPX - oldAP[0];
+        var dy = newAPY - oldAP[1];
+
+        var sc = scaleProp.valueAtTime(t, false);
+        var sx = sc[0] / 100.0;
+        var sy = sc[1] / 100.0;
+
+        var rotDeg = tf.property("ADBE Rotate Z").valueAtTime(t, false);
+        var rad = rotDeg * Math.PI / 180.0;
+        var cosR = Math.cos(rad);
+        var sinR = Math.sin(rad);
+
+        var scaledX = dx * sx;
+        var scaledY = dy * sy;
+        var posDeltaX = scaledX * cosR - scaledY * sinR;
+        var posDeltaY = scaledX * sinR + scaledY * cosR;
+
+        if (apProp.numKeys > 0) {
+          apProp.setValueAtTime(t, newAP);
+        } else {
+          apProp.setValue(newAP);
+        }
+
+        if (posProp.dimensionsSeparated) {
+          shift1DProp(tf.property("ADBE Position_0"), posDeltaX);
+          shift1DProp(tf.property("ADBE Position_1"), posDeltaY);
+        } else if (posProp.numKeys > 0) {
+          for (var k = 1; k <= posProp.numKeys; k++) {
+            var kv = posProp.keyValue(k);
+            var nv = kv.length === 3
+              ? [kv[0] + posDeltaX, kv[1] + posDeltaY, kv[2]]
+              : [kv[0] + posDeltaX, kv[1] + posDeltaY];
+            posProp.setValueAtKey(k, nv);
+          }
+        } else {
+          var pv = posProp.value;
+          posProp.setValue(pv.length === 3
+            ? [pv[0] + posDeltaX, pv[1] + posDeltaY, pv[2]]
+            : [pv[0] + posDeltaX, pv[1] + posDeltaY]);
+        }
+        moved++;
+      }
+
+      if (moved === 0) return fail("No compatible layers selected.");
+      return ok("Anchor updated on " + moved + " layer(s).");
+    } catch (err) {
+      return fail("Anchor error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function shift1DProp(prop, delta) {
+    if (prop.numKeys > 0) {
+      for (var k = 1; k <= prop.numKeys; k++) {
+        prop.setValueAtKey(k, prop.keyValue(k) + delta);
+      }
+    } else {
+      prop.setValue(prop.value + delta);
+    }
+  }
+
+  function layerParentDepth(layer) {
+    var d = 0;
+    var cur = layer;
+    while (cur && cur.parent) {
+      d++;
+      cur = cur.parent;
+      if (d > 64) break;
+    }
+    return d;
+  }
+
+  function rotPoint3D(px, py, pz, rx, ry, rz) {
+    var x1 = px, y1 = py, z1 = pz;
+    if (Math.abs(rx) > 1e-6) {
+      var crx = Math.cos(rx), srx = Math.sin(rx);
+      var ny = y1 * crx - z1 * srx;
+      var nz = y1 * srx + z1 * crx;
+      y1 = ny; z1 = nz;
+    }
+    if (Math.abs(ry) > 1e-6) {
+      var cry = Math.cos(ry), sry = Math.sin(ry);
+      var nx = x1 * cry + z1 * sry;
+      var nz2 = -x1 * sry + z1 * cry;
+      x1 = nx; z1 = nz2;
+    }
+    if (Math.abs(rz) > 1e-6) {
+      var crz = Math.cos(rz), srz = Math.sin(rz);
+      var nx2 = x1 * crz - y1 * srz;
+      var ny2 = x1 * srz + y1 * crz;
+      x1 = nx2; y1 = ny2;
+    }
+    return [x1, y1, z1];
+  }
+
+  function applyNodeLocalToParent(node, pt, t) {
+    var tf = node.property("ADBE Transform Group");
+    var ap = tf.property("ADBE Anchor Point").valueAtTime(t, false);
+    var pos = getLayerPos(node, t) || [0, 0, 0];
+    var sc = tf.property("ADBE Scale").valueAtTime(t, false);
+    var sx = (sc && sc.length > 0 ? sc[0] : 100) / 100.0;
+    var sy = (sc && sc.length > 1 ? sc[1] : 100) / 100.0;
+    var sz = (sc && sc.length > 2 ? sc[2] : 100) / 100.0;
+
+    var lx = (pt[0] - (ap ? ap[0] : 0)) * sx;
+    var ly = (pt[1] - (ap ? ap[1] : 0)) * sy;
+    var lz = ((pt[2] || 0) - (ap && ap.length > 2 ? ap[2] : 0)) * sz;
+
+    if (node.threeDLayer) {
+      var deg = Math.PI / 180.0;
+      var rx = (tf.property("ADBE Rotate X").valueAtTime(t, false) || 0) * deg;
+      var ry = (tf.property("ADBE Rotate Y").valueAtTime(t, false) || 0) * deg;
+      var rz = (tf.property("ADBE Rotate Z").valueAtTime(t, false) || 0) * deg;
+      var p1 = rotPoint3D(lx, ly, lz, rx, ry, rz);
+      var ori = tf.property("ADBE Orientation").valueAtTime(t, false);
+      if (ori && ori.length >= 3 && (Math.abs(ori[0]) > 1e-6 || Math.abs(ori[1]) > 1e-6 || Math.abs(ori[2]) > 1e-6)) {
+        p1 = rotPoint3D(p1[0], p1[1], p1[2], ori[0] * deg, ori[1] * deg, ori[2] * deg);
+      }
+      return [p1[0] + pos[0], p1[1] + pos[1], p1[2] + (pos[2] || 0)];
+    } else {
+      var rz2 = (tf.property("ADBE Rotate Z").valueAtTime(t, false) || 0) * Math.PI / 180.0;
+      var c = Math.cos(rz2), s = Math.sin(rz2);
+      return [
+        lx * c - ly * s + pos[0],
+        lx * s + ly * c + pos[1],
+        0
+      ];
+    }
+  }
+
+  function localPointToComp(layer, lx, ly, t) {
+    var pt = [lx, ly, 0];
+    var cur = layer;
+    var guard = 0;
+    while (cur && guard < 64) {
+      pt = applyNodeLocalToParent(cur, pt, t);
+      cur = cur.parent;
+      guard++;
+    }
+    return pt;
+  }
+
+  function getLayerCompBounds(layer, t) {
+    if (!layer || (layer instanceof CameraLayer) || (layer instanceof LightLayer)) return null;
+    var rect = null;
+    try {
+      rect = layer.sourceRectAtTime(t, false);
+    } catch (eR) {}
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      if (layer.nullLayer) {
+        var nw = layer.width || 100;
+        var nh = layer.height || 100;
+        rect = { left: 0, top: 0, width: nw, height: nh };
+      } else if (layer.width > 0 && layer.height > 0) {
+        rect = { left: 0, top: 0, width: layer.width, height: layer.height };
+      } else {
+        return null;
+      }
+    }
+
+    var corners = [
+      localPointToComp(layer, rect.left, rect.top, t),
+      localPointToComp(layer, rect.left + rect.width, rect.top, t),
+      localPointToComp(layer, rect.left, rect.top + rect.height, t),
+      localPointToComp(layer, rect.left + rect.width, rect.top + rect.height, t)
+    ];
+
+    var minX = corners[0][0], maxX = corners[0][0];
+    var minY = corners[0][1], maxY = corners[0][1];
+    for (var i = 1; i < 4; i++) {
+      if (corners[i][0] < minX) minX = corners[i][0];
+      if (corners[i][0] > maxX) maxX = corners[i][0];
+      if (corners[i][1] < minY) minY = corners[i][1];
+      if (corners[i][1] > maxY) maxY = corners[i][1];
+    }
+    return {
+      left: minX,
+      right: maxX,
+      top: minY,
+      bottom: maxY,
+      cx: (minX + maxX) * 0.5,
+      cy: (minY + maxY) * 0.5,
+      width: maxX - minX,
+      height: maxY - minY
+    };
+  }
+
+  function compDeltaToParentLocal(parentLayer, dxComp, dyComp, t) {
+    if (!parentLayer) return [dxComp, dyComp];
+    // Walk parent chain linear 2x2 matrix forward: v_comp = M * v_parent
+    var chain = [];
+    var cur = parentLayer;
+    var guard = 0;
+    while (cur && guard < 64) {
+      chain.push(cur);
+      cur = cur.parent;
+      guard++;
+    }
+    var m00 = 1.0, m01 = 0.0, m10 = 0.0, m11 = 1.0;
+    for (var i = chain.length - 1; i >= 0; i--) {
+      var node = chain[i];
+      var tf = node.property("ADBE Transform Group");
+      var sc = tf.property("ADBE Scale").valueAtTime(t, false);
+      var sx = (sc && sc.length > 0 ? sc[0] : 100) / 100.0;
+      var sy = (sc && sc.length > 1 ? sc[1] : 100) / 100.0;
+      var rz = (tf.property("ADBE Rotate Z").valueAtTime(t, false) || 0) * Math.PI / 180.0;
+      var c = Math.cos(rz), s = Math.sin(rz);
+      // node linear L = R * S = [[c*sx, -s*sy], [s*sx, c*sy]]
+      var l00 = c * sx, l01 = -s * sy;
+      var l10 = s * sx, l11 = c * sy;
+      var n00 = m00 * l00 + m01 * l10;
+      var n01 = m00 * l01 + m01 * l11;
+      var n10 = m10 * l00 + m11 * l10;
+      var n11 = m10 * l01 + m11 * l11;
+      m00 = n00; m01 = n01; m10 = n10; m11 = n11;
+    }
+    var det = m00 * m11 - m01 * m10;
+    if (Math.abs(det) < 1e-8) return [dxComp, dyComp];
+    return [
+      ( m11 * dxComp - m01 * dyComp) / det,
+      (-m10 * dxComp + m00 * dyComp) / det
+    ];
+  }
+
+  function shiftLayerByCompDelta(layer, dxComp, dyComp, t) {
+    if (Math.abs(dxComp) < 1e-5 && Math.abs(dyComp) < 1e-5) return;
+    if (layer.locked) return;
+    var loc = compDeltaToParentLocal(layer.parent, dxComp, dyComp, t);
+    var posDeltaX = loc[0];
+    var posDeltaY = loc[1];
+
+    var tf = layer.property("ADBE Transform Group");
+    var posProp = tf.property("ADBE Position");
+    if (posProp.dimensionsSeparated) {
+      if (Math.abs(posDeltaX) >= 1e-5) shift1DProp(tf.property("ADBE Position_0"), posDeltaX);
+      if (Math.abs(posDeltaY) >= 1e-5) shift1DProp(tf.property("ADBE Position_1"), posDeltaY);
+    } else if (posProp.numKeys > 0) {
+      for (var k = 1; k <= posProp.numKeys; k++) {
+        var kv = posProp.keyValue(k);
+        var nv = kv.length === 3
+          ? [kv[0] + posDeltaX, kv[1] + posDeltaY, kv[2]]
+          : [kv[0] + posDeltaX, kv[1] + posDeltaY];
+        posProp.setValueAtKey(k, nv);
+      }
+    } else {
+      var pv = posProp.value;
+      posProp.setValue(pv.length === 3
+        ? [pv[0] + posDeltaX, pv[1] + posDeltaY, pv[2]]
+        : [pv[0] + posDeltaX, pv[1] + posDeltaY]);
+    }
+  }
+
+  function alignLayers(mode, alignTo) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select at least one layer.");
+
+    var t = comp.time;
+    var items = [];
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].locked) continue;
+      var b = getLayerCompBounds(sel[i], t);
+      if (b) items.push({ layer: sel[i], bounds: b, depth: layerParentDepth(sel[i]) });
+    }
+    if (!items.length) return fail("No alignable layers selected.");
+
+    var useSelection = (alignTo === "selection");
+    if (useSelection && items.length < 2) {
+      return fail("Select 2+ layers to align to Selection.");
+    }
+
+    var target;
+    if (useSelection) {
+      var uL = items[0].bounds.left, uT = items[0].bounds.top;
+      var uR = items[0].bounds.right, uB = items[0].bounds.bottom;
+      for (var u = 1; u < items.length; u++) {
+        var ib = items[u].bounds;
+        if (ib.left < uL) uL = ib.left;
+        if (ib.top < uT) uT = ib.top;
+        if (ib.right > uR) uR = ib.right;
+        if (ib.bottom > uB) uB = ib.bottom;
+      }
+      target = { left: uL, top: uT, right: uR, bottom: uB, cx: (uL + uR) * 0.5, cy: (uT + uB) * 0.5 };
+    } else {
+      target = { left: 0, top: 0, right: comp.width, bottom: comp.height, cx: comp.width * 0.5, cy: comp.height * 0.5 };
+    }
+
+    // Move shallowest parents first so children re-sample accurate live bounds
+    items.sort(function (a, b) { return a.depth - b.depth; });
+
+    app.beginUndoGroup("Aether: Align Layers");
+    try {
+      for (var j = 0; j < items.length; j++) {
+        var it = items[j];
+        var cb = it.layer.parent ? getLayerCompBounds(it.layer, t) : it.bounds;
+        var dx = 0, dy = 0;
+        if (mode === "left") dx = target.left - cb.left;
+        else if (mode === "hcenter") dx = target.cx - cb.cx;
+        else if (mode === "right") dx = target.right - cb.right;
+        else if (mode === "top") dy = target.top - cb.top;
+        else if (mode === "vcenter") dy = target.cy - cb.cy;
+        else if (mode === "bottom") dy = target.bottom - cb.bottom;
+        shiftLayerByCompDelta(it.layer, dx, dy, t);
+      }
+      return ok("Aligned " + items.length + " layer(s) (" + mode + ").");
+    } catch (err) {
+      return fail("Align error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function distributeLayers(mode) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var t = comp.time;
+    var items = [];
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].locked) continue;
+      var b = getLayerCompBounds(sel[i], t);
+      if (b) {
+        var val = 0;
+        if (mode === "dist_top") val = b.top;
+        else if (mode === "dist_vcenter") val = b.cy;
+        else if (mode === "dist_bottom") val = b.bottom;
+        else if (mode === "dist_left") val = b.left;
+        else if (mode === "dist_hcenter") val = b.cx;
+        else if (mode === "dist_right") val = b.right;
+        items.push({ layer: sel[i], bounds: b, val: val });
+      }
+    }
+    if (items.length < 3) return fail("Select 3+ unlocked layers to distribute evenly.");
+
+    items.sort(function (a, b) { return a.val - b.val; });
+    var firstVal = items[0].val;
+    var lastVal = items[items.length - 1].val;
+    var step = (lastVal - firstVal) / (items.length - 1);
+    var isY = (mode === "dist_top" || mode === "dist_vcenter" || mode === "dist_bottom");
+
+    app.beginUndoGroup("Aether: Distribute Layers");
+    try {
+      for (var k = 1; k < items.length - 1; k++) {
+        var it = items[k];
+        var desired = firstVal + k * step;
+        var delta = desired - it.val;
+        shiftLayerByCompDelta(it.layer, isY ? 0 : delta, isY ? delta : 0, t);
+      }
+      return ok("Distributed " + items.length + " layers.");
+    } catch (err) {
+      return fail("Distribute error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function getLayerSourceSize(layer, t) {
+    var isTextOrShape = (layer instanceof TextLayer) || (layer instanceof ShapeLayer);
+    var srcW = 0, srcH = 0, srcL = 0, srcT = 0;
+    if (!isTextOrShape && layer.width > 0 && layer.height > 0) {
+      return { left: 0, top: 0, width: layer.width, height: layer.height };
+    }
+    try {
+      var sr = layer.sourceRectAtTime(t, false);
+      if (sr && sr.width > 0 && sr.height > 0) {
+        srcL = sr.left || 0;
+        srcT = sr.top || 0;
+        srcW = sr.width;
+        srcH = sr.height;
+        return { left: srcL, top: srcT, width: srcW, height: srcH };
+      }
+    } catch (eRect) {}
+    if (layer.width > 0 && layer.height > 0) {
+      return { left: 0, top: 0, width: layer.width, height: layer.height };
+    }
+    return null;
+  }
+
+  function resolveSubjectTarget(subjectSpec, layer) {
+    if (!subjectSpec) return null;
+    if (typeof subjectSpec.u === "number" && typeof subjectSpec.v === "number") return subjectSpec;
+    if (subjectSpec.length !== undefined) {
+      for (var i = 0; i < subjectSpec.length; i++) {
+        if (subjectSpec[i] && Number(subjectSpec[i].index) === layer.index) return subjectSpec[i];
+      }
+      for (var j = 0; j < subjectSpec.length; j++) {
+        if (subjectSpec[j] && subjectSpec[j].name === layer.name) return subjectSpec[j];
+      }
+    }
+    return null;
+  }
+
+  function centerLayerToCompTarget(layer, comp, subjectSpec, t) {
+    var subj = resolveSubjectTarget(subjectSpec, layer);
+    var b = getLayerCompBounds(layer, t);
+    if (subj) {
+      var sr = getLayerSourceSize(layer, t);
+      if (sr) {
+        var lx = sr.left + Number(subj.u) * sr.width;
+        var ly = sr.top + Number(subj.v) * sr.height;
+        var pt = localPointToComp(layer, lx, ly, t);
+        var dx = comp.width * 0.5 - pt[0];
+        var dy = comp.height * 0.5 - pt[1];
+        // Keep full-bleed layers covering the comp edges without introducing black bars
+        if (b) {
+          if (b.width >= comp.width - 0.5) {
+            dx = clamp(dx, comp.width - b.right, -b.left);
+          }
+          if (b.height >= comp.height - 0.5) {
+            dy = clamp(dy, comp.height - b.bottom, -b.top);
+          }
+        }
+        shiftLayerByCompDelta(layer, dx, dy, t);
+        return true;
+      }
+    }
+    if (b) {
+      shiftLayerByCompDelta(layer, comp.width * 0.5 - b.cx, comp.height * 0.5 - b.cy, t);
+      return true;
+    }
+    return false;
+  }
+
+  function fitSingleLayerToComp(layer, comp, containMode, t, subjectSpec) {
+    if (!layer || layer.locked || layer.nullLayer) return false;
+    if ((layer instanceof CameraLayer) || (layer instanceof LightLayer)) return false;
+
+    var sr = getLayerSourceSize(layer, t);
+    if (!sr || sr.width <= 0 || sr.height <= 0) return false;
+    var srcW = sr.width, srcH = sr.height;
+
+    var compW = comp.width;
+    var compH = comp.height;
+    var compPAR = comp.pixelAspect ? comp.pixelAspect : 1.0;
+
+    var tf = layer.property("ADBE Transform Group");
+    var scaleProp = tf.property("ADBE Scale");
+    var curScale = scaleProp.valueAtTime(t, false);
+    var signX = curScale && curScale[0] < 0 ? -1 : 1;
+    var signY = curScale && curScale.length > 1 && curScale[1] < 0 ? -1 : 1;
+
+    var layerPAR = compPAR;
+    try {
+      if (layer.source && layer.source.pixelAspect) {
+        layerPAR = layer.source.pixelAspect;
+      }
+    } catch (ePar) {}
+
+    // Account for parent chain linear scale if parented
+    var parSX = 1.0, parSY = 1.0;
+    var par = layer.parent;
+    var pGuard = 0;
+    while (par && pGuard < 64) {
+      try {
+        var psc = par.property("ADBE Transform Group").property("ADBE Scale").valueAtTime(t, false);
+        if (psc && psc.length >= 2) {
+          parSX *= Math.abs(psc[0]) / 100.0;
+          parSY *= Math.abs(psc[1]) / 100.0;
+        }
+      } catch (ePsc) {}
+      par = par.parent;
+      pGuard++;
+    }
+    if (parSX < 1e-4) parSX = 1.0;
+    if (parSY < 1e-4) parSY = 1.0;
+
+    var rotDeg = 0;
+    try { rotDeg = tf.property("ADBE Rotate Z").valueAtTime(t, false) || 0; } catch (eRz) {}
+    var rad = rotDeg * Math.PI / 180.0;
+    var swapAxes = Math.abs(Math.sin(rad)) > 0.7071;
+    var tgtW = swapAxes ? compH : compW;
+    var tgtH = swapAxes ? compW : compH;
+
+    var reqSX = (tgtW * (swapAxes ? 1.0 : compPAR)) / (srcW * (swapAxes ? 1.0 : layerPAR)) * 100.0;
+    var reqSY = (tgtH * (swapAxes ? compPAR : 1.0)) / (srcH * (swapAxes ? layerPAR : 1.0)) * 100.0;
+
+    // Never stretch or distort: keep uniform scale proportions (u = max to zoom-fill, min when containMode)
+    var u = containMode ? Math.min(reqSX, reqSY) : Math.max(reqSX, reqSY);
+    var newSX = signX * (u / parSX);
+    var newSY = signY * (u / parSY);
+
+    var nextScale = (layer.threeDLayer && curScale && curScale.length >= 3)
+      ? [newSX, newSY, curScale[2]]
+      : [newSX, newSY];
+    if (scaleProp.numKeys > 0) {
+      scaleProp.setValueAtTime(t, nextScale);
+    } else {
+      scaleProp.setValue(nextScale);
+    }
+
+    centerLayerToCompTarget(layer, comp, subjectSpec || null, t);
+    return true;
+  }
+
+  function parseSubjectArg(subjectJson) {
+    if (!subjectJson) return null;
+    if (typeof subjectJson === "object") return subjectJson;
+    if (typeof subjectJson === "string") {
+      try {
+        var s = subjectJson.replace(/^\s+|\s+$/g, "");
+        if (!s || s === "null" || s === "undefined") return null;
+        if (s.charAt(0) === "[" || s.charAt(0) === "{") {
+          return eval("(" + s + ")");
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function fitLayersToComp(containMode, subjectJson) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select at least one layer.");
+
+    var t = comp.time;
+    var subj = parseSubjectArg(subjectJson);
+    app.beginUndoGroup("Aether: Fit to Comp");
+    try {
+      var fitted = 0;
+      for (var i = 0; i < sel.length; i++) {
+        if (fitSingleLayerToComp(sel[i], comp, Boolean(containMode), t, subj)) fitted++;
+      }
+
+      if (fitted === 0) return fail("No compatible layers selected to fit.");
+      return ok("Fitted " + fitted + " layer(s) proportionally" + (containMode ? " (contain)." : " to fill comp."));
+    } catch (err) {
+      return fail("Fit error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function resolveLayerSize(src, compW, compH, compTime) {
+    if (!src) return { width: compW, height: compH };
+    if (src.nullLayer || (src instanceof CameraLayer) || (src instanceof LightLayer)) {
+      return { width: compW, height: compH };
+    }
+    if (src.width && src.height && src.width > 16 && src.height > 16) {
+      return { width: clamp(Math.round(src.width), 4, 30000), height: clamp(Math.round(src.height), 4, 30000) };
+    }
+    try {
+      var r = src.sourceRectAtTime(compTime, false);
+      if (r && r.width > 16 && r.height > 16) {
+        return { width: clamp(Math.round(r.width), 4, 30000), height: clamp(Math.round(r.height), 4, 30000) };
+      }
+    } catch (e) {}
+    return { width: compW, height: compH };
+  }
+
+  function getLayerPos(layer, t) {
+    try {
+      var tf = layer.property("ADBE Transform Group");
+      var posProp = tf.property("ADBE Position");
+      if (posProp.dimensionsSeparated) {
+        var x = tf.property("ADBE Position_0").valueAtTime(t, false);
+        var y = tf.property("ADBE Position_1").valueAtTime(t, false);
+        if (layer.threeDLayer) {
+          var z = tf.property("ADBE Position_2").valueAtTime(t, false);
+          return [x, y, z];
+        }
+        return [x, y];
+      }
+      return posProp.valueAtTime(t, false);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function hasZeroScale(layer, t) {
+    if (!layer || (layer instanceof CameraLayer) || (layer instanceof LightLayer)) return false;
+    try {
+      var sc = layer.property("ADBE Transform Group").property("ADBE Scale").valueAtTime(t, false);
+      if (!sc) return false;
+      if (Math.abs(sc[0]) < 1e-4 || Math.abs(sc[1]) < 1e-4) return true;
+      if (layer.threeDLayer && sc.length >= 3 && Math.abs(sc[2]) < 1e-4) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function safeSetParentKeepXform(child, parentLayer, compTime) {
+    if (!child || !parentLayer || child === parentLayer || child.locked) return "";
+    var t = compTime !== undefined ? compTime : (child.containingComp ? child.containingComp.time : 0);
+    var jumpErr = "";
+    if (!hasZeroScale(parentLayer, t)) {
+      try {
+        child.setParentWithJump(parentLayer);
+        return "";
+      } catch (ePar) {
+        jumpErr = ePar.toString();
+      }
+    }
+    try {
+      child.parent = parentLayer;
+      if (parentLayer.nullLayer) {
+        var ctf = child.property("ADBE Transform Group");
+        var ptf = parentLayer.property("ADBE Transform Group");
+        var pAnc = ptf.property("ADBE Anchor Point").valueAtTime(t, false);
+        var cPos = ctf.property("ADBE Position");
+        if (cPos.numKeys === 0 && !cPos.dimensionsSeparated && pAnc && pAnc.length >= 2) {
+          cPos.setValue(child.threeDLayer ? [pAnc[0], pAnc[1], pAnc.length >= 3 ? pAnc[2] : 0] : [pAnc[0], pAnc[1]]);
+        }
+      }
+    } catch (ePar2) {}
+    return jumpErr;
+  }
+
+  function trimLayerInOut(layer, tIn, tOut) {
+    if (!layer || tOut <= tIn) return;
+    if (tIn < layer.outPoint) {
+      layer.inPoint = tIn;
+      layer.outPoint = tOut;
+    } else {
+      layer.outPoint = tOut;
+      layer.inPoint = tIn;
+    }
+  }
+
+  function applyLayerTimingBounds(layer, srcIn, srcOut) {
+    if (!layer || srcOut <= srcIn) return;
+    if (srcIn < layer.startTime) {
+      layer.startTime = srcIn;
+    }
+    // Set inPoint first, then outPoint last so outPoint is never shifted by inPoint
+    if (srcIn < layer.outPoint) {
+      layer.inPoint = srcIn;
+      layer.outPoint = srcOut;
+    } else {
+      layer.outPoint = srcOut;
+      layer.inPoint = srcIn;
+    }
+  }
+
+  function shiftLayerPosAfterNullParent(child, dx, dy, dz) {
+    if (!child || (dx === 0 && dy === 0 && dz === 0)) return;
+    try {
+      var tf = child.property("ADBE Transform Group");
+      var posProp = tf.property("ADBE Position");
+      if (posProp.dimensionsSeparated) {
+        shift1DProp(tf.property("ADBE Position_0"), dx);
+        shift1DProp(tf.property("ADBE Position_1"), dy);
+        if (child.threeDLayer) shift1DProp(tf.property("ADBE Position_2"), dz);
+      } else if (posProp.numKeys > 0) {
+        for (var k = 1; k <= posProp.numKeys; k++) {
+          var kv = posProp.keyValue(k);
+          posProp.setValueAtKey(k, kv.length >= 3 ? [kv[0] + dx, kv[1] + dy, kv[2] + dz] : [kv[0] + dx, kv[1] + dy]);
+        }
+      } else {
+        var pv = posProp.value;
+        posProp.setValue(pv.length >= 3 ? [pv[0] + dx, pv[1] + dy, pv[2] + dz] : [pv[0] + dx, pv[1] + dy]);
+      }
+      // Also shift Point of Interest for Cameras / Spot & Parallel Lights
+      var poiProp = tf.property("ADBE Anchor Point");
+      if ((child instanceof CameraLayer) || (child instanceof LightLayer)) {
+        try {
+          if (poiProp && poiProp.canSetExpression !== undefined) {
+            if (poiProp.numKeys > 0) {
+              for (var pk = 1; pk <= poiProp.numKeys; pk++) {
+                var pkv = poiProp.keyValue(pk);
+                poiProp.setValueAtKey(pk, pkv.length >= 3 ? [pkv[0] + dx, pkv[1] + dy, pkv[2] + dz] : [pkv[0] + dx, pkv[1] + dy]);
+              }
+            } else {
+              var ppv = poiProp.value;
+              poiProp.setValue(ppv.length >= 3 ? [ppv[0] + dx, ppv[1] + dy, ppv[2] + dz] : [ppv[0] + dx, ppv[1] + dy]);
+            }
+          }
+        } catch (ePoi) {}
+      }
+    } catch (eShift) {}
+  }
+
+  function createSingleMatchedLayer(ctx, type, src, matchSel, parentMode) {
+    var comp = ctx.comp;
+    var fd = ctx.fd;
+    var compW = ctx.w;
+    var compH = ctx.h;
+    var compDur = ctx.dur;
+    var compPA = ctx.pa;
+    var compTime = ctx.time;
+
+    var doMatch = Boolean(matchSel && src);
+    var srcIn = doMatch ? src.inPoint : 0;
+    var srcOut = doMatch ? src.outPoint : compDur;
+    if (srcOut <= srcIn) srcOut = srcIn + fd;
+    // Ensure solid/null source duration covers up to srcOut without shifting startTime
+    var reqDur = doMatch ? Math.max(compDur, srcOut + fd) : compDur;
+    var sz = (doMatch && (type === "solid" || type === "adjustment")) ? resolveLayerSize(src, compW, compH, compTime) : { width: compW, height: compH };
+
+    // Walk up to top-most parent so new layers & Null controllers sit cleanly above the rig
+    var topTarget = src;
+    if (src) {
+      while (topTarget.parent) {
+        topTarget = topTarget.parent;
+      }
+    }
+
+    var newLayer = null;
+
+    if (type === "null") {
+      newLayer = comp.layers.addNull(reqDur);
+      newLayer.name = (src && parentMode) ? "Null Ctrl" : "Null";
+      try {
+        var refFor3D = topTarget || src;
+        var is3D = Boolean(refFor3D && (refFor3D.threeDLayer || (refFor3D instanceof CameraLayer) || (refFor3D instanceof LightLayer)));
+        if (is3D) newLayer.threeDLayer = true;
+        var ntf = newLayer.property("ADBE Transform Group");
+        ntf.property("ADBE Anchor Point").setValue(is3D ? [50, 50, 0] : [50, 50]);
+        if (refFor3D && parentMode) {
+          var p = null;
+          if (refFor3D instanceof CameraLayer) {
+            try { p = refFor3D.property("ADBE Transform Group").property("ADBE Anchor Point").valueAtTime(compTime, false); } catch (ePoi) {}
+          }
+          if (!p) p = getLayerPos(refFor3D, compTime);
+          if (p && p.length >= 2) {
+            ntf.property("ADBE Position").setValue(is3D ? [p[0], p[1], p.length >= 3 ? p[2] : 0] : [p[0], p[1]]);
+          }
+        }
+      } catch (eN) {}
+    } else if (type === "text") {
+      newLayer = comp.layers.addText("Text");
+      try {
+        var ttf = newLayer.property("ADBE Transform Group");
+        ttf.property("ADBE Position").setValue([compW / 2, compH / 2]);
+      } catch (eT) {}
+    } else if (type === "solid") {
+      newLayer = comp.layers.addSolid([0.08, 0.08, 0.09], "Solid", sz.width, sz.height, compPA, reqDur);
+    } else if (type === "adjustment") {
+      newLayer = comp.layers.addSolid([1, 1, 1], "Adjustment Layer", sz.width, sz.height, compPA, reqDur);
+      newLayer.adjustmentLayer = true;
+    } else if (type === "shape") {
+      newLayer = comp.layers.addShape();
+      newLayer.name = "Shape Layer";
+    } else if (type === "light") {
+      newLayer = comp.layers.addLight("Point Light", [compW / 2, compH / 2]);
+      newLayer.lightType = LightType.POINT;
+      try {
+        newLayer.property("ADBE Transform Group").property("ADBE Position").setValue([compW / 2, compH / 2, -500]);
+      } catch (eLt) {}
+    } else if (type === "camera") {
+      newLayer = comp.layers.addCamera("Camera", [compW / 2, compH / 2]);
+      try {
+        var camTf = newLayer.property("ADBE Transform Group");
+        var camPos = camTf.property("ADBE Position").value;
+        camTf.property("ADBE Position").setValue([compW / 2, compH / 2, camPos && camPos.length >= 3 ? camPos[2] : -2666.67]);
+      } catch (eCam) {}
+    } else {
+      return null;
+    }
+
+    if (doMatch) {
+      applyLayerTimingBounds(newLayer, srcIn, srcOut);
+    }
+
+    if (src && src !== newLayer) {
+      var placeRef = topTarget || src;
+      try {
+        if (newLayer.index !== placeRef.index - 1) newLayer.moveBefore(placeRef);
+      } catch (eMv) {}
+      if (parentMode) {
+        if (type === "null") {
+          if (!placeRef.locked) {
+            try {
+              var nPos = newLayer.property("ADBE Transform Group").property("ADBE Position").valueAtTime(compTime, false);
+              var nAnc = newLayer.property("ADBE Transform Group").property("ADBE Anchor Point").valueAtTime(compTime, false);
+              var ax = nAnc[0] || 0;
+              var ay = nAnc[1] || 0;
+              var az = nAnc.length >= 3 ? nAnc[2] : 0;
+              var nx = nPos[0] || 0;
+              var ny = nPos[1] || 0;
+              var nz = nPos.length >= 3 ? nPos[2] : 0;
+
+              // Read child world Position & Point of Interest BEFORE parenting
+              var prePos = getLayerPos(placeRef, compTime);
+              var prePoi = null;
+              if ((placeRef instanceof CameraLayer) || (placeRef instanceof LightLayer)) {
+                try { prePoi = placeRef.property("ADBE Transform Group").property("ADBE Anchor Point").valueAtTime(compTime, false); } catch (eP1) {}
+              }
+
+              placeRef.parent = newLayer;
+              var ctf = placeRef.property("ADBE Transform Group");
+              var cPos = ctf.property("ADBE Position");
+
+              if ((placeRef instanceof CameraLayer) || (placeRef instanceof LightLayer)) {
+                if (cPos.numKeys === 0 && !cPos.dimensionsSeparated && prePos && prePos.length >= 3) {
+                  cPos.setValue([ax + (prePos[0] - nx), ay + (prePos[1] - ny), az + (prePos[2] - nz)]);
+                }
+                if (prePoi && prePoi.length >= 3) {
+                  try {
+                    var poiProp = ctf.property("ADBE Anchor Point");
+                    if (poiProp && poiProp.numKeys === 0) {
+                      poiProp.setValue([ax + (prePoi[0] - nx), ay + (prePoi[1] - ny), az + (prePoi[2] - nz)]);
+                    }
+                  } catch (eP2) {}
+                }
+              } else if (cPos.dimensionsSeparated) {
+                var p0 = ctf.property("ADBE Position_0");
+                var p1 = ctf.property("ADBE Position_1");
+                var p2 = placeRef.threeDLayer ? ctf.property("ADBE Position_2") : null;
+                if (p0.numKeys === 0 && p1.numKeys === 0 && (!p2 || p2.numKeys === 0)) {
+                  p0.setValue(ax);
+                  p1.setValue(ay);
+                  if (p2) p2.setValue(az);
+                } else {
+                  shiftLayerPosAfterNullParent(placeRef, ax - nx, ay - ny, az - nz);
+                }
+              } else if (cPos.numKeys === 0) {
+                cPos.setValue(placeRef.threeDLayer ? [ax, ay, az] : [ax, ay]);
+              } else {
+                shiftLayerPosAfterNullParent(placeRef, ax - nx, ay - ny, az - nz);
+              }
+            } catch (eNP) {}
+          }
+        } else if (type !== "camera" && type !== "light") {
+          safeSetParentKeepXform(newLayer, src, compTime);
+        }
+      }
+    }
+
+    return newLayer;
+  }
+
+  /**
+   * 7-Layer Creation Suite with Per-Layer Duration/Size Matching & Shift Parenting
+   * Creates one individual layer above each selected layer (or 1 comp-sized layer if none selected).
+   * parentMode=true (default click):
+   *   - Null: each selected layer is parented TO its new Null (inserts into existing parent chain if any)
+   *   - Other layers: each new layer is parented TO its respective source layer
+   * parentMode=false (Shift+Click): created unparented
+   */
+  function createLayer(type, matchSel, parentMode) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+
+    var doMatch = (matchSel === undefined) ? true : Boolean(matchSel);
+    var sel = comp.selectedLayers;
+    var hasSel = sel.length > 0;
+    var selList = [];
+    for (var s = 0; s < sel.length; s++) selList.push(sel[s]);
+    if (selList.length > 1) {
+      selList.sort(function (a, b) { return a.index - b.index; });
+    }
+
+    var ctx = {
+      comp: comp,
+      fd: comp.frameDuration > 0 ? comp.frameDuration : (1 / Math.max(1, comp.frameRate)),
+      w: comp.width,
+      h: comp.height,
+      dur: comp.duration,
+      pa: comp.pixelAspect,
+      time: comp.time
+    };
+
+    app.beginUndoGroup("Aether: Create " + type);
+    try {
+      var created = [];
+      if (!hasSel) {
+        var single = createSingleMatchedLayer(ctx, type, null, false, false);
+        if (!single) return fail("Unknown layer type: " + type);
+        created.push(single);
+      } else {
+        for (var i = 0; i < selList.length; i++) {
+          var lyr = createSingleMatchedLayer(ctx, type, selList[i], doMatch, parentMode);
+          if (!lyr) return fail("Unknown layer type: " + type);
+          created.push(lyr);
+        }
+        // O(selected) deselection instead of iterating every layer in the comp
+        for (var d = 0; d < selList.length; d++) {
+          try { selList[d].selected = false; } catch (eDes) {}
+        }
+      }
+
+      for (var c = 0; c < created.length; c++) {
+        created[c].selected = true;
+      }
+
+      var suffix = hasSel ? (parentMode ? " (parented)." : " (unparented).") : ".";
+      var d0 = (created[0].outPoint - created[0].inPoint).toFixed(2);
+      var i0 = created[0].inPoint.toFixed(2);
+      var o0 = created[0].outPoint.toFixed(2);
+      if (created.length === 1) {
+        return ok("Created " + created[0].name + " [" + i0 + ".." + o0 + " = " + d0 + "s]" + suffix);
+      }
+      return ok("Created " + created.length + " " + created[0].name + " [" + i0 + ".." + o0 + " = " + d0 + "s]" + suffix);
+    } catch (err) {
+      return fail("Create error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function classifySettingsLayer(lyr) {
+    if (!lyr) return null;
+    if ((typeof CameraLayer !== "undefined") && (lyr instanceof CameraLayer)) {
+      return { label: "Camera Settings", cmds: ["Camera Settings...", "Camera Settings", "Layer Settings..."], fallbackId: 2021 };
+    }
+    if ((typeof LightLayer !== "undefined") && (lyr instanceof LightLayer)) {
+      return { label: "Light Settings", cmds: ["Light Settings...", "Light Settings", "Layer Settings..."], fallbackId: 2021 };
+    }
+    var isSolidBacked = false;
+    try {
+      if (lyr.source && lyr.source.mainSource) {
+        if (typeof SolidSource !== "undefined") {
+          isSolidBacked = (lyr.source.mainSource instanceof SolidSource);
+        } else {
+          isSolidBacked = Boolean(lyr.nullLayer || lyr.adjustmentLayer || lyr.source.mainSource.color !== undefined);
+        }
+      }
+    } catch (eSrc) {}
+    if (isSolidBacked) {
+      var solidLabel = lyr.nullLayer ? "Null / Solid Settings" : (lyr.adjustmentLayer ? "Adjustment / Solid Settings" : "Solid Settings");
+      return { label: solidLabel, cmds: ["Solid Settings...", "Solid Settings", "Layer Settings..."], fallbackId: 2021 };
+    }
+    return null;
+  }
+
+  function openLayerProperties() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+
+    var sel = comp.selectedLayers;
+    if (!sel || !sel.length) return fail("Select a Light, Solid, or Camera layer first.");
+
+    var target = null;
+    var info = null;
+    for (var i = 0; i < sel.length; i++) {
+      var cand = classifySettingsLayer(sel[i]);
+      if (cand) {
+        target = sel[i];
+        info = cand;
+        break;
+      }
+    }
+    if (!target || !info) {
+      return fail('"' + sel[0].name + '" does not have Light, Solid, or Camera settings.');
+    }
+
+    var origSel = [];
+    for (var s = 0; s < sel.length; s++) origSel.push(sel[s]);
+    var isolated = sel.length > 1;
+
+    try {
+      try {
+        if (typeof comp.openInViewer === "function") comp.openInViewer();
+      } catch (eV) {}
+
+      if (isolated) {
+        for (var d = 0; d < origSel.length; d++) {
+          if (origSel[d] !== target) {
+            try { origSel[d].selected = false; } catch (eD) {}
+          }
+        }
+        try { target.selected = true; } catch (eT) {}
+      }
+
+      var cmdId = 0;
+      for (var c = 0; c < info.cmds.length; c++) {
+        var found = app.findMenuCommandId(info.cmds[c]);
+        if (found) {
+          cmdId = found;
+          break;
+        }
+      }
+      if (!cmdId) cmdId = info.fallbackId;
+      if (!cmdId) return fail(info.label + " command unavailable in this After Effects version.");
+
+      app.executeCommand(cmdId);
+      return ok("Opened " + info.label + " for " + target.name + ".");
+    } catch (err) {
+      return fail("Properties error: " + err.toString());
+    } finally {
+      if (isolated) {
+        for (var r = 0; r < origSel.length; r++) {
+          try { origSel[r].selected = true; } catch (eR) {}
+        }
+      }
+    }
+  }
+
+  function precomposeLayerSet(comp, indices, baseName, span, savedTime) {
+    var fd = comp.frameDuration > 0 ? comp.frameDuration : (1 / Math.max(1, comp.frameRate));
+    var snapIn = span.minIn;
+    var rawDur = Math.max(span.maxOut - snapIn, fd);
+
+    // Temporarily expand work area so AE precompose does not clip keyframe/layer bounds
+    var oldWAStart = comp.workAreaStart;
+    var oldWADur = comp.workAreaDuration;
+    try {
+      comp.workAreaStart = 0;
+      comp.workAreaDuration = comp.duration;
+    } catch (eWa) {}
+
+    var newComp = comp.layers.precompose(indices, baseName, true);
+
+    try {
+      comp.workAreaStart = oldWAStart;
+      comp.workAreaDuration = oldWADur;
+    } catch (eWa2) {}
+
+    var precompLayer = null;
+    for (var j = 1; j <= comp.numLayers; j++) {
+      if (comp.layer(j).source === newComp) {
+        precompLayer = comp.layer(j);
+        break;
+      }
+    }
+
+    // Always start the precomp timeline from exact Frame 0 up to its exact duration
+    try { newComp.frameRate = comp.frameRate; } catch (eFr) {}
+    try { newComp.displayStartTime = 0; } catch (eDst) {}
+    try { newComp.displayStartFrame = 0; } catch (eDsf) {}
+
+    for (var k = 1; k <= newComp.numLayers; k++) {
+      newComp.layer(k).startTime -= snapIn;
+    }
+    var nfd = newComp.frameDuration > 0 ? newComp.frameDuration : fd;
+    var frameCount = Math.max(1, Math.round(rawDur / nfd));
+    newComp.duration = frameCount * nfd + nfd * 0.001;
+    if (newComp.duration + 1e-5 < rawDur) {
+      newComp.duration = newComp.duration + nfd;
+    }
+    newComp.workAreaStart = 0;
+    newComp.workAreaDuration = newComp.duration;
+    try {
+      var relTime = (savedTime !== undefined ? savedTime : comp.time) - snapIn;
+      newComp.time = clamp(relTime, 0, Math.max(0, newComp.duration - nfd));
+    } catch (eTm) {}
+
+    if (precompLayer) {
+      precompLayer.startTime = snapIn;
+      precompLayer.inPoint = span.minIn;
+      precompLayer.outPoint = span.maxOut;
+    }
+    return { newComp: newComp, precompLayer: precompLayer, duration: newComp.duration };
+  }
+
+  function precomposeClosed(groupAll) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select one or more layers to precompose.");
+
+    var savedTime = comp.time;
+    var isGroup = Boolean(groupAll);
+    app.beginUndoGroup(isGroup ? "Aether: Group Precompose" : "Aether: Individual Precompose");
+    try {
+      if (isGroup || sel.length === 1) {
+        var span = getSpanOfLayers(sel, comp);
+        var indices = [];
+        for (var i = 0; i < sel.length; i++) indices.push(sel[i].index);
+        indices.sort(function (a, b) { return a - b; });
+
+        var baseName = sel.length === 1 ? sel[0].name + " Precomp" : "Precomp " + comp.numLayers;
+        var res = precomposeLayerSet(comp, indices, baseName, span, savedTime);
+        try { comp.time = savedTime; } catch (eCT) {}
+        if (isGroup && sel.length > 1) {
+          return ok('Group-precomposed ' + sel.length + ' layers into "' + res.newComp.name + '" (' + span.duration.toFixed(2) + "s).");
+        }
+        return ok('Precomposed "' + res.newComp.name + '" (' + span.duration.toFixed(2) + "s).");
+      }
+
+      // Default when multiple layers are selected: precompose each layer individually (Shift overrides to Group)
+      var targets = [];
+      for (var t = 0; t < sel.length; t++) {
+        targets.push({ index: sel[t].index, name: sel[t].name });
+      }
+      targets.sort(function (a, b) { return a.index - b.index; });
+
+      var created = [];
+      for (var n = 0; n < targets.length; n++) {
+        var lyr = comp.layer(targets[n].index);
+        var singleSpan = getSpanOfLayers([lyr], comp);
+        var item = precomposeLayerSet(comp, [lyr.index], targets[n].name + " Precomp", singleSpan, savedTime);
+        if (item.precompLayer) created.push(item.precompLayer);
+      }
+
+      for (var c = 1; c <= comp.numLayers; c++) comp.layer(c).selected = false;
+      for (var s = 0; s < created.length; s++) created[s].selected = true;
+      try { comp.time = savedTime; } catch (eCT2) {}
+
+      return ok("Precomposed " + created.length + " layers individually.");
+    } catch (err) {
+      return fail("Precompose error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function decompSelected() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel || !sel.length) return fail("Select one or more Precomp layers to decomp.");
+
+    var preLayers = [];
+    for (var s = 0; s < sel.length; s++) {
+      if (sel[s].source && (sel[s].source instanceof CompItem)) {
+        preLayers.push(sel[s]);
+      }
+    }
+    if (!preLayers.length) {
+      return fail("Selected layer(s) do not contain Precomps.");
+    }
+    preLayers.sort(function (a, b) { return a.index - b.index; });
+
+    var savedTime = comp.time;
+    var fd = comp.frameDuration > 0 ? comp.frameDuration : (1 / Math.max(1, comp.frameRate));
+
+    app.beginUndoGroup("Aether: Decomp");
+    try {
+      // Deselect all layers first so child.copyToComp(comp) always inserts at comp.layer(1)
+      for (var ds = 0; ds < sel.length; ds++) {
+        try { sel[ds].selected = false; } catch (eDs) {}
+      }
+      var extractedAll = [];
+      var decompCount = 0;
+
+      for (var p = 0; p < preLayers.length; p++) {
+        var preLayer = preLayers[p];
+        var srcComp = preLayer.source;
+        if (!srcComp) continue;
+
+        var preWasLocked = Boolean(preLayer.locked);
+        if (preWasLocked) preLayer.locked = false;
+
+        var offset = preLayer.startTime;
+        var preStretch = (Math.abs(preLayer.stretch) > 0.01) ? (preLayer.stretch / 100.0) : 1.0;
+        var clipIn = preLayer.inPoint;
+        var clipOut = preLayer.outPoint;
+        var preParent = preLayer.parent;
+        var count = srcComp.numLayers;
+
+        var meta = {};
+        var pastedByIdx = {};
+
+        for (var m = 1; m <= count; m++) {
+          var ch = srcComp.layer(m);
+          var mType = null;
+          var mSrcIdx = 0;
+          try {
+            mType = ch.trackMatteType;
+            if (ch.trackMatteLayer) mSrcIdx = ch.trackMatteLayer.index;
+          } catch (eTmR) {}
+          meta[m] = {
+            parentIdx: ch.parent ? ch.parent.index : 0,
+            wasLocked: Boolean(ch.locked),
+            inPt: ch.inPoint,
+            outPt: ch.outPoint,
+            stPt: ch.startTime,
+            matteType: mType,
+            matteSrcIdx: mSrcIdx
+          };
+        }
+
+        // Copy top-to-bottom and place each directly above preLayer -> preserves exact original stack order!
+        for (var i = 1; i <= count; i++) {
+          var child = srcComp.layer(i);
+          var info = meta[i];
+          child.copyToComp(comp);
+          var pasted = (comp.selectedLayers.length === 1) ? comp.selectedLayers[0] : comp.layer(1);
+          try { pasted.selected = false; } catch (ePs) {}
+          pastedByIdx[i] = pasted;
+
+          if (pasted.locked) pasted.locked = false;
+
+          var newStart = offset + info.stPt * preStretch;
+          var newIn = offset + info.inPt * preStretch;
+          var newOut = offset + info.outPt * preStretch;
+          if (Math.abs(preStretch - 1.0) > 0.005) {
+            try { pasted.stretch = pasted.stretch * preStretch; } catch (eStr) {}
+          }
+
+          var finalIn = Math.max(newIn, clipIn);
+          var finalOut = Math.min(newOut, clipOut);
+
+          pasted.startTime = newStart;
+          if (finalOut > finalIn + 1e-5) {
+            trimLayerInOut(pasted, finalIn, finalOut);
+            try { pasted.moveBefore(preLayer); } catch (eMv) {}
+            extractedAll.push(pasted);
+          } else {
+            // Layer was completely outside trimmed preLayer bar — discard instead of leaving a dead layer at 00:00
+            pastedByIdx[i] = null;
+            try { pasted.remove(); } catch (eRm) {}
+          }
+        }
+
+        // Remap internal group parents + inherit parent comp's parent cleanly
+        for (var r = 1; r <= count; r++) {
+          var pl = pastedByIdx[r];
+          if (!pl) continue;
+          var rInfo = meta[r];
+          if (rInfo.parentIdx > 0 && pastedByIdx[rInfo.parentIdx]) {
+            try { pl.parent = pastedByIdx[rInfo.parentIdx]; } catch (eP1) {}
+          } else if (preParent) {
+            safeSetParentKeepXform(pl, preParent);
+          }
+        }
+
+        // Restore AE 2023+ Track Mattes cleanly
+        for (var t = 1; t <= count; t++) {
+          var tInfo = meta[t];
+          var tpl = pastedByIdx[t];
+          if (tpl && tInfo.matteSrcIdx > 0 && pastedByIdx[tInfo.matteSrcIdx] && tpl.setTrackMatte) {
+            try {
+              if (tInfo.matteType !== TrackMatteType.NO_TRACK_MATTE) {
+                tpl.setTrackMatte(pastedByIdx[tInfo.matteSrcIdx], tInfo.matteType);
+              }
+            } catch (eTmApply) {}
+          }
+          if (tpl && tInfo.wasLocked) {
+            try { tpl.locked = true; } catch (eLk) {}
+          }
+        }
+
+        preLayer.remove();
+        decompCount++;
+      }
+
+      for (var k = 0; k < extractedAll.length; k++) {
+        try { if (!extractedAll[k].locked) extractedAll[k].selected = true; } catch (eSel) {}
+      }
+      try { comp.time = savedTime; } catch (eTmRst) {}
+
+      if (decompCount === 1) {
+        return ok("Decomposed into " + extractedAll.length + " layer(s).");
+      }
+      return ok("Decomposed " + decompCount + " precomps into " + extractedAll.length + " layer(s).");
+    } catch (err) {
+      return fail("Decomp error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function sequenceLayers() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (sel.length < 2) return fail("Select 2+ layers to sequence.");
+
+    app.beginUndoGroup("Aether: Sequence Layers");
+    try {
+      var cursor = sel[0].inPoint;
+      for (var i = 0; i < sel.length; i++) {
+        var lyr = sel[i];
+        var dur = lyr.outPoint - lyr.inPoint;
+        lyr.startTime += (cursor - lyr.inPoint);
+        cursor += dur;
+      }
+      return ok("Sequenced " + sel.length + " layers.");
+    } catch (err) {
+      return fail("Sequence error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function invertLayerOrder() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (sel.length < 2) return fail("Select 2+ layers to invert.");
+
+    app.beginUndoGroup("Aether: Invert Layer Order");
+    try {
+      var sorted = sel.slice(0);
+      sorted.sort(function (a, b) { return a.index - b.index; });
+      var anchor = sorted[0];
+      for (var i = 1; i < sorted.length; i++) {
+        sorted[i].moveBefore(anchor);
+        anchor = sorted[i];
+      }
+      return ok("Inverted order of " + sorted.length + " layers.");
+    } catch (err) {
+      return fail("Invert error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function copyEffects() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (sel.length !== 1) return fail("Select 1 source layer to copy FX.");
+
+    var fxGroup = sel[0].property("ADBE Effect Parade");
+    if (!fxGroup || fxGroup.numProperties === 0) return fail("Selected layer has no effects.");
+
+    copiedEffects = [];
+    for (var i = 1; i <= fxGroup.numProperties; i++) {
+      var fx = fxGroup.property(i);
+      var props = [];
+      for (var p = 1; p <= fx.numProperties; p++) {
+        var sub = fx.property(p);
+        try {
+          if (sub.propertyValueType !== PropertyValueType.NO_VALUE && sub.propertyValueType !== PropertyValueType.CUSTOM_VALUE) {
+            props.push({ matchName: sub.matchName, value: sub.value });
+          }
+        } catch (e) {}
+      }
+      copiedEffects.push({ matchName: fx.matchName, name: fx.name, props: props });
+    }
+    return ok("Copied " + copiedEffects.length + " effect(s).");
+  }
+
+  function pasteEffects() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select target layer(s) to paste FX.");
+    if (!copiedEffects.length) return fail("No effects copied yet.");
+
+    app.beginUndoGroup("Aether: Paste Effects");
+    try {
+      for (var i = 0; i < sel.length; i++) {
+        var fxGroup = sel[i].property("ADBE Effect Parade");
+        if (!fxGroup) continue;
+        for (var e = 0; e < copiedEffects.length; e++) {
+          var item = copiedEffects[e];
+          var added = fxGroup.addProperty(item.matchName);
+          if (!added) continue;
+          added.name = item.name;
+          for (var p = 0; p < item.props.length; p++) {
+            try {
+              var targetProp = added.property(item.props[p].matchName);
+              if (targetProp && targetProp.canVaryOverTime) {
+                targetProp.setValue(item.props[p].value);
+              }
+            } catch (err) {}
+          }
+        }
+      }
+      return ok("Pasted " + copiedEffects.length + " effect(s) to " + sel.length + " layer(s).");
+    } catch (err) {
+      return fail("Paste FX error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function getDefaultLayerBaseName(layer) {
+    if ((typeof TextLayer !== "undefined") && (layer instanceof TextLayer)) return "Text";
+    if ((typeof ShapeLayer !== "undefined") && (layer instanceof ShapeLayer)) return "Shape";
+    if ((typeof CameraLayer !== "undefined") && (layer instanceof CameraLayer)) return "Camera";
+    if ((typeof LightLayer !== "undefined") && (layer instanceof LightLayer)) return "Light";
+    if (layer.adjustmentLayer) return "Adjustment";
+    if (layer.nullLayer) return "Null";
+    try {
+      if (layer.source && (typeof CompItem !== "undefined") && (layer.source instanceof CompItem)) return "Precomp";
+      if (layer.source && layer.source.mainSource && (typeof SolidSource !== "undefined") && (layer.source.mainSource instanceof SolidSource)) return "Solid";
+    } catch (eT) {}
+    return "Layer";
+  }
+
+  function applyLayerAndSourceName(layer, newName, renamedSources) {
+    var wasLocked = false;
+    try {
+      wasLocked = Boolean(layer.locked);
+      if (wasLocked) layer.locked = false;
+
+      if (layer.source && layer.source !== layer.containingComp) {
+        var alreadyRenamed = false;
+        if (renamedSources) {
+          for (var i = 0; i < renamedSources.length; i++) {
+            if (renamedSources[i] === layer.source) {
+              alreadyRenamed = true;
+              break;
+            }
+          }
+          if (!alreadyRenamed) renamedSources.push(layer.source);
+        }
+        if (!alreadyRenamed) {
+          try {
+            layer.source.name = newName;
+          } catch (eSrc) {}
+        }
+      }
+
+      layer.name = newName;
+    } finally {
+      if (wasLocked) {
+        try { layer.locked = true; } catch (eLk) {}
+      }
+    }
+  }
+
+  function batchRename(prefix) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select layers to rename.");
+
+    var selList = [];
+    for (var s = 0; s < sel.length; s++) selList.push(sel[s]);
+    if (selList.length > 1) {
+      selList.sort(function (a, b) { return a.index - b.index; });
+    }
+
+    var cleanPrefix = prefix ? String(prefix).replace(/^\s+|\s+$/g, "") : "";
+    var renamedSources = [];
+
+    app.beginUndoGroup("Aether: Batch Rename");
+    try {
+      for (var i = 0; i < selList.length; i++) {
+        var num = (i + 1) < 10 ? "0" + (i + 1) : String(i + 1);
+        var targetName = cleanPrefix
+          ? (selList.length === 1 ? cleanPrefix : (cleanPrefix + "_" + num))
+          : (getDefaultLayerBaseName(selList[i]) + "_" + num);
+
+        applyLayerAndSourceName(selList[i], targetName, renamedSources);
+      }
+      var srcCnt = renamedSources.length;
+      if (srcCnt > 0) {
+        return ok("Renamed " + selList.length + " layer(s) & " + srcCnt + " source item(s).");
+      }
+      return ok("Renamed " + selList.length + " layer(s).");
+    } catch (err) {
+      return fail("Rename error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function abbreviateFX(name) {
+    if (FX_ABBR.hasOwnProperty(name)) return FX_ABBR[name];
+    var clean = name.replace(/^(CC |S_|BCC |ADBE )/i, "").replace(/\s+/g, " ");
+    var parts = clean.split(" ");
+    if (parts.length === 1) return clean.length > 7 ? clean.substring(0, 7) : clean;
+    var out = "";
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].length > 0) out += parts[i].charAt(0).toUpperCase();
+    }
+    if (out.length < 3 && parts[0].length >= 3) out = parts[0].substring(0, 4);
+    return out;
+  }
+
+  function renameByEffects(maxLen) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select layers to rename by FX.");
+    var cap = maxLen || 16;
+
+    app.beginUndoGroup("Aether: Rename by Effects");
+    try {
+      var renamed = 0;
+      for (var i = 0; i < sel.length; i++) {
+        var fxGroup = sel[i].property("ADBE Effect Parade");
+        if (!fxGroup || fxGroup.numProperties === 0) continue;
+
+        var tokens = [];
+        for (var e = 1; e <= fxGroup.numProperties; e++) {
+          var fx = fxGroup.property(e);
+          if (fx.enabled) tokens.push(abbreviateFX(fx.name));
+        }
+        if (!tokens.length) continue;
+
+        var built = tokens[0];
+        var used = 1;
+        for (var t = 1; t < tokens.length; t++) {
+          var candidate = built + "+" + tokens[t];
+          var rem = tokens.length - (t + 1);
+          var reserve = rem > 0 ? (" +" + rem).length : 0;
+          if (candidate.length + reserve <= cap) {
+            built = candidate;
+            used++;
+          } else {
+            break;
+          }
+        }
+        var leftover = tokens.length - used;
+        if (leftover > 0) built += " +" + leftover;
+        sel[i].name = built;
+        renamed++;
+      }
+
+      if (!renamed) return fail("No enabled effects found on selected layer(s).");
+      return ok("FX-renamed " + renamed + " layer(s).");
+    } catch (err) {
+      return fail("FX Rename error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  // =========================================================================
+  // 1B. DEAD FRAME REMOVER (HIGH-ACCURACY 9-POINT AREA-AVERAGED ENGINE)
+  // =========================================================================
+
+  function dfComputeLayerRoi(comp, lyr, roiBox) {
+    if (!roiBox || roiBox.length !== 4) return null;
+    try {
+      var xform = lyr.property("ADBE Transform Group");
+      var posProp = xform.property("ADBE Position");
+      var ancProp = xform.property("ADBE Anchor Point");
+      var scProp = xform.property("ADBE Scale");
+      var rotProp = xform.property("ADBE Rotate Z");
+      if (lyr.threeDLayer || lyr.parent) return { complex: true };
+      if ((posProp && posProp.numKeys > 1) || (ancProp && ancProp.numKeys > 1) || (scProp && scProp.numKeys > 1) || (rotProp && rotProp.numKeys > 1)) {
+        return { complex: true };
+      }
+      var snapT = comp.time;
+      if (snapT < lyr.inPoint || snapT >= lyr.outPoint) {
+        snapT = lyr.inPoint + (lyr.outPoint - lyr.inPoint) * 0.5;
+      }
+      var rot = rotProp ? Number(rotProp.valueAtTime(snapT, false)) : 0;
+      if (Math.abs(rot) > 0.05) return { complex: true };
+
+      var pos = posProp.valueAtTime(snapT, false);
+      var anc = ancProp.valueAtTime(snapT, false);
+      var sc = scProp.valueAtTime(snapT, false);
+      var sx = sc[0] / 100.0;
+      var sy = sc[1] / 100.0;
+      if (Math.abs(sx) < 0.001 || Math.abs(sy) < 0.001) return { complex: true };
+
+      var cx0 = clamp(Number(roiBox[0]), 0, 1) * comp.width;
+      var cy0 = clamp(Number(roiBox[1]), 0, 1) * comp.height;
+      var cx1 = clamp(Number(roiBox[2]), 0, 1) * comp.width;
+      var cy1 = clamp(Number(roiBox[3]), 0, 1) * comp.height;
+
+      var lx0 = ((cx0 - pos[0]) / sx + anc[0]) / lyr.width;
+      var ly0 = ((cy0 - pos[1]) / sy + anc[1]) / lyr.height;
+      var lx1 = ((cx1 - pos[0]) / sx + anc[0]) / lyr.width;
+      var ly1 = ((cy1 - pos[1]) / sy + anc[1]) / lyr.height;
+
+      return {
+        complex: false,
+        roi: [
+          clamp(Math.min(lx0, lx1), 0, 1),
+          clamp(Math.min(ly0, ly1), 0, 1),
+          clamp(Math.max(lx0, lx1), 0, 1),
+          clamp(Math.max(ly0, ly1), 0, 1)
+        ]
+      };
+    } catch (eR) {
+      return { complex: true };
+    }
+  }
+
+  function dfLayerSupportsPython(comp, lyr, roiBox) {
+    try {
+      if (!lyr.source || !(lyr.source instanceof FootageItem)) return { ok: false };
+      if (!lyr.source.file || !lyr.source.file.exists) return { ok: false };
+      if (lyr.source.mainSource && lyr.source.mainSource.isStill) return { ok: false };
+      if (lyr.stretch <= 0 || Math.abs(lyr.stretch - 100) > 0.05) return { ok: false };
+      // Check if an Effect like Twixtor/Timewarp or Mask ROI is present
+      var fxP = lyr.property("ADBE Effect Parade");
+      if (fxP) {
+        for (var e = 1; e <= fxP.numProperties; e++) {
+          var fx = fxP.property(e);
+          if (!fx.enabled) continue;
+          var mn = fx.matchName || "";
+          if (/Timewarp|Twixtor|Posterize|Echo|CC Time|Time Blend/i.test(mn + " " + fx.name)) {
+            return { ok: false };
+          }
+        }
+      }
+      var maskInfo = !roiBox ? findSubjectMask(lyr) : null;
+      if (!roiBox && maskInfo && maskInfo.mask.name === "__AetherSubject") {
+        return { ok: false };
+      }
+      // For Full Frame scans, Python decodes source clip cleanly even if Pos/Scale is animated in AE
+      var roiMap = roiBox ? dfComputeLayerRoi(comp, lyr, roiBox) : null;
+      if (roiMap && roiMap.complex) return { ok: false };
+      return {
+        ok: true,
+        path: lyr.source.file.fsName,
+        srcWidth: lyr.width || (lyr.source.width || 0),
+        srcHeight: lyr.height || (lyr.source.height || 0),
+        layerRoi: roiMap ? roiMap.roi : null
+      };
+    } catch (eChk) {
+      return { ok: false };
+    }
+  }
+
+  function dfGetSelectedClips(roiBox) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select video/comp layers to scan.");
+
+    var out = [];
+    for (var i = 0; i < sel.length; i++) {
+      var lyr = sel[i];
+      if (lyr.canSetTimeRemapEnabled && lyr.hasVideo) {
+        var pyInfo = dfLayerSupportsPython(comp, lyr, roiBox || null);
+        out.push({
+          index: lyr.index,
+          name: lyr.name,
+          usePython: Boolean(pyInfo.ok)
+        });
+      }
+    }
+    if (!out.length) return fail("No Time-Remappable video/comp layers selected.");
+    return ok("Found " + out.length + " clip(s).", out);
+  }
+
+  function dfPrepareClip(layerIndex, roiBox) {
+    var comp = getActiveComp();
+    if (!comp) return fail("No active comp.");
+    var layer = comp.layer(layerIndex);
+    if (!layer || !layer.canSetTimeRemapEnabled || !layer.hasVideo) return fail("Layer not time-remappable.");
+    if (layer.locked) return fail("Unlock layer before scanning.");
+
+    if (layer.timeRemapEnabled) {
+      app.beginUndoGroup("Aether: Prepare DF Scan");
+      try {
+        layer.timeRemapEnabled = false;
+      } finally {
+        app.endUndoGroup();
+      }
+    }
+
+    var pyInfo = dfLayerSupportsPython(comp, layer, roiBox || null);
+    if (!pyInfo.ok) return fail("Use JSX analyzer for this layer.");
+
+    var fd = comp.frameDuration;
+    var startT = layer.inPoint;
+    var endT = layer.outPoint;
+    var totalFrames = Math.floor((endT - startT) / fd + 0.0001);
+    var stretchFactor = (Math.abs(layer.stretch) > 0.01) ? (100.0 / layer.stretch) : 1.0;
+    var srcStart = Math.max(0, (startT - layer.startTime) * stretchFactor);
+
+    return ok("Clip prepared.", {
+      path: pyInfo.path,
+      srcStart: srcStart,
+      totalFrames: totalFrames,
+      compFps: comp.frameRate,
+      stretchFactor: stretchFactor,
+      srcWidth: pyInfo.srcWidth,
+      srcHeight: pyInfo.srcHeight,
+      layerRoi: pyInfo.layerRoi
+    });
+  }
+
+  function dfApplyKeptFrames(layerIndex, keptIndices) {
+    var comp = getActiveComp();
+    if (!comp) return fail("No active comp.");
+    var layer = comp.layer(layerIndex);
+    if (!layer || !layer.canSetTimeRemapEnabled || !layer.hasVideo) return fail("Layer not time-remappable.");
+
+    var fd = comp.frameDuration;
+    app.beginUndoGroup("Aether: Dead Frame Remover");
+    try {
+      if (layer.timeRemapEnabled) layer.timeRemapEnabled = false;
+      var startT = layer.inPoint;
+      var endT = layer.outPoint;
+      var totalFrames = Math.floor((endT - startT) / fd + 0.0001);
+      if (totalFrames < 2) return ok("Clip too short.", { removed: 0 });
+
+      var stretchFactor = (Math.abs(layer.stretch) > 0.01) ? (100.0 / layer.stretch) : 1.0;
+      var kept = (keptIndices && keptIndices.length) ? keptIndices : [0];
+      var removedCount = totalFrames - kept.length;
+      if (removedCount <= 0) {
+        return ok("No dead frames in " + layer.name, { removed: 0 });
+      }
+
+      var values = [];
+      var keyTimes = [];
+      for (var u = 0; u < kept.length; u++) {
+        var fIdx = clamp(Number(kept[u]), 0, totalFrames - 1);
+        var t = startT + fIdx * fd;
+        var srcT = (t - layer.startTime) * stretchFactor + 0.0005;
+        values.push(srcT);
+        keyTimes.push(startT + u * fd);
+      }
+
+      var tr = replaceTimeRemapKeys(layer, keyTimes, values);
+      for (var k = 1; k <= tr.numKeys; k++) {
+        tr.setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR);
+      }
+
+      var newOut = startT + kept.length * fd;
+      if (startT > layer.outPoint) layer.outPoint = newOut;
+      layer.inPoint = startT;
+      layer.outPoint = newOut;
+      return ok("Removed " + removedCount + " dead frames from " + layer.name, { removed: removedCount });
+    } catch (err) {
+      return fail("DF apply error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function removeEffectByName(layer, targetName) {
+    try {
+      var fxParade = layer.property("ADBE Effect Parade");
+      if (!fxParade) return;
+      for (var i = fxParade.numProperties; i >= 1; i--) {
+        if (fxParade.property(i).name === targetName) {
+          fxParade.property(i).remove();
+        }
+      }
+    } catch (e) {}
+  }
+
+  function keyTimeMatchesList(kt, list) {
+    for (var i = 0; i < list.length; i++) {
+      if (Math.abs(kt - list[i]) < 1e-6) return true;
+    }
+    return false;
+  }
+
+  function replaceTimeRemapKeys(layer, keyTimes, values) {
+    if (!layer.timeRemapEnabled) layer.timeRemapEnabled = true;
+    if (Math.abs(layer.stretch - 100) > 0.01) layer.stretch = 100;
+    var tr = layer.property("ADBE Time Remapping");
+
+    // Keep at least 1 keyframe present at all times; removing all keys disables Time Remapping & hides the property!
+    while (tr.numKeys > 1) tr.removeKey(tr.numKeys);
+
+    tr.setValuesAtTimes(keyTimes, values);
+
+    for (var k = tr.numKeys; k >= 1 && tr.numKeys > 1; k--) {
+      if (!keyTimeMatchesList(tr.keyTime(k), keyTimes)) {
+        tr.removeKey(k);
+      }
+    }
+    return tr;
+  }
+
+  function removeMaskByName(layer, targetName) {
+    try {
+      var maskParade = layer.property("ADBE Mask Parade");
+      if (!maskParade) return;
+      for (var i = maskParade.numProperties; i >= 1; i--) {
+        if (maskParade.property(i).name === targetName) {
+          maskParade.property(i).remove();
+        }
+      }
+    } catch (e) {}
+  }
+
+  function findSubjectMask(layer) {
+    var maskParade = layer.property("ADBE Mask Parade");
+    if (!maskParade || maskParade.numProperties === 0) return null;
+    for (var i = 1; i <= maskParade.numProperties; i++) {
+      if (maskParade.property(i).name === "__AetherSubject") {
+        return { mask: maskParade.property(i), index: i };
+      }
+    }
+    return { mask: maskParade.property(1), index: 1 };
+  }
+
+  function dfSetupSubjectBox() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select video/comp layer(s) first.");
+
+    app.beginUndoGroup("Aether: Set Subject ROI");
+    try {
+      var configured = 0;
+      var createdNew = 0;
+      for (var i = 0; i < sel.length; i++) {
+        var lyr = sel[i];
+        if (!lyr.canSetTimeRemapEnabled || !lyr.hasVideo || !lyr.width || !lyr.height) continue;
+
+        var existing = findSubjectMask(lyr);
+        if (existing) {
+          existing.mask.selected = true;
+          configured++;
+          continue;
+        }
+
+        var maskParade = lyr.property("ADBE Mask Parade");
+        var newMask = maskParade.addProperty("ADBE Mask Atom");
+        newMask.name = "__AetherSubject";
+        newMask.maskMode = MaskMode.NONE;
+        try { newMask.color = [1.0, 0.35, 0.15]; } catch (eCol) {}
+
+        var w = lyr.width;
+        var h = lyr.height;
+        var x0 = w * 0.25, x1 = w * 0.75;
+        var y0 = h * 0.15, y1 = h * 0.85;
+        var sh = new Shape();
+        sh.vertices = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        sh.closed = true;
+        newMask.property("ADBE Mask Shape").setValue(sh);
+        newMask.selected = true;
+        configured++;
+        createdNew++;
+      }
+
+      if (!configured) return fail("Select at least one video/comp layer.");
+      if (createdNew > 0) {
+        return ok("Drag the Subject Mask box over your target subject, then click SCAN & REMOVE.");
+      }
+      return ok("Subject ROI active — using existing layer Mask.");
+    } catch (err) {
+      return fail("Subject ROI error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function dfClearSubjectBox() {
+    var comp = getActiveComp();
+    if (!comp) return ok("Cleared Subject ROI.");
+    var sel = comp.selectedLayers;
+    app.beginUndoGroup("Aether: Clear Subject ROI");
+    try {
+      for (var i = 0; i < sel.length; i++) {
+        removeMaskByName(sel[i], "__AetherSubject");
+      }
+      return ok("Cleared Subject box — switched to Full Frame.");
+    } catch (err) {
+      return fail("Clear ROI error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function waitForPngFile(fileObj, maxWaitMs) {
+    var maxSteps = Math.max(1, Math.floor((maxWaitMs || 4000) / 50));
+    var checkFile = new File(fileObj.fsName);
+    var lastLen = -1;
+    for (var w = 0; w < maxSteps; w++) {
+      if (checkFile.exists) {
+        var curLen = checkFile.length;
+        if (curLen > 0 && curLen === lastLen) return checkFile;
+        lastLen = curLen;
+      }
+      $.sleep(50);
+      checkFile = new File(fileObj.fsName);
+    }
+    return checkFile;
+  }
+
+  function dfCaptureFrame() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var target = null;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].canSetTimeRemapEnabled && sel[i].hasVideo) { target = sel[i]; break; }
+    }
+    if (!target) return fail("Select a video or precomp layer first.");
+
+    var snapT = comp.time;
+    if (snapT < target.inPoint || snapT >= target.outPoint) {
+      snapT = target.inPoint + (target.outPoint - target.inPoint) * 0.5;
+    }
+
+    var tmpPath = Folder.temp.fsName + "/aether_df_preview_" + (new Date().getTime()) + ".png";
+    var tmpFile = new File(tmpPath);
+    var prevSolo = target.solo;
+    var toggledSolo = false;
+    try {
+      if (comp.numLayers > 1 && !target.locked && !prevSolo) {
+        target.solo = true;
+        toggledSolo = true;
+      }
+      comp.saveFrameToPng(snapT, tmpFile);
+      var checkFile = waitForPngFile(tmpFile, 4000);
+      if (!checkFile.exists || checkFile.length <= 0) return fail("Could not capture frame preview.");
+
+      return ok("Frame captured.", {
+        path: checkFile.fsName,
+        width: comp.width,
+        height: comp.height,
+        layerName: target.name
+      });
+    } catch (err) {
+      return fail("Frame capture error: " + err.toString());
+    } finally {
+      if (toggledSolo) {
+        try { target.solo = prevSolo; } catch (eS) {}
+      }
+    }
+  }
+
+  function dfProcessClip(layerIndex, smallMov, roiBox) {
+    var comp = getActiveComp();
+    if (!comp) return fail("No active comp.");
+    var layer = comp.layer(layerIndex);
+    if (!layer || !layer.canSetTimeRemapEnabled || !layer.hasVideo) return fail("Layer not time-remappable.");
+    if (layer.locked) return fail("Unlock layer before scanning.");
+    if (!layer.width || !layer.height) return fail("Layer has zero dimensions.");
+
+    var fd = comp.frameDuration;
+
+    app.beginUndoGroup("Aether: Dead Frame Remover");
+    try {
+      // Reset existing time remap before capturing source span
+      if (layer.timeRemapEnabled) layer.timeRemapEnabled = false;
+      removeEffectByName(layer, "__AetherDFProbe");
+      removeEffectByName(layer, "__AetherDFRef");
+
+      var startT = layer.inPoint;
+      var endT = layer.outPoint;
+      var totalFrames = Math.floor((endT - startT) / fd + 0.0001);
+      if (totalFrames < 2) return ok("Clip too short.", { removed: 0 });
+
+      var stretchFactor = (Math.abs(layer.stretch) > 0.01) ? (100.0 / layer.stretch) : 1.0;
+
+      var hasROI = Boolean((roiBox && roiBox.length === 4));
+      var subjMaskInfo = !hasROI ? findSubjectMask(layer) : null;
+      var useMaskROI = Boolean(!hasROI && subjMaskInfo && subjMaskInfo.mask.name === "__AetherSubject");
+      var scopedROI = hasROI || useMaskROI;
+
+      var cols = scopedROI ? 8 : 9;
+      var rows = scopedROI ? 6 : 7;
+      var radDivX = "22.0";
+      var radDivY = "18.0";
+      var meanGate = smallMov ? "0.0085" : "0.013";
+      var cellGate = smallMov ? "0.013" : "0.020";
+      var firstThresh = (startT + fd * 0.5).toFixed(6);
+
+      var roiHeader = "";
+      var roiPointFilter = "";
+      if (hasROI) {
+        var nx0 = clamp(Number(roiBox[0]), 0, 1);
+        var ny0 = clamp(Number(roiBox[1]), 0, 1);
+        var nx1 = clamp(Number(roiBox[2]), 0, 1);
+        var ny1 = clamp(Number(roiBox[3]), 0, 1);
+        var cw = comp.width;
+        var ch = comp.height;
+        var cx0 = (nx0 * cw).toFixed(2);
+        var cy0 = (ny0 * ch).toFixed(2);
+        var cx1 = (nx1 * cw).toFixed(2);
+        var cy1 = (ny1 * ch).toFixed(2);
+
+        roiHeader =
+          "  var q0 = fromComp([" + cx0 + "," + cy0 + "]);\n" +
+          "  var q1 = fromComp([" + cx1 + "," + cy0 + "]);\n" +
+          "  var q2 = fromComp([" + cx1 + "," + cy1 + "]);\n" +
+          "  var q3 = fromComp([" + cx0 + "," + cy1 + "]);\n" +
+          "  var mPts = [[q0[0],q0[1]],[q1[0],q1[1]],[q2[0],q2[1]],[q3[0],q3[1]]];\n" +
+          "  var bx0 = w, bx1 = 0, by0 = h, by1 = 0;\n" +
+          "  for (var mi = 0; mi < 4; mi++) {\n" +
+          "    if (mPts[mi][0] < bx0) bx0 = mPts[mi][0];\n" +
+          "    if (mPts[mi][0] > bx1) bx1 = mPts[mi][0];\n" +
+          "    if (mPts[mi][1] < by0) by0 = mPts[mi][1];\n" +
+          "    if (mPts[mi][1] > by1) by1 = mPts[mi][1];\n" +
+          "  }\n" +
+          "  bx0 = Math.max(0, bx0); bx1 = Math.min(w, bx1);\n" +
+          "  by0 = Math.max(0, by0); by1 = Math.min(h, by1);\n" +
+          "  var bw = Math.max(4, bx1 - bx0), bh = Math.max(4, by1 - by0);\n" +
+          "  var ecx = bx0 + bw * 0.5, ecy = by0 + bh * 0.5, erx = Math.max(2, bw * 0.42), ery = Math.max(2, bh * 0.42);\n";
+        roiPointFilter =
+          "      var eu = (x - ecx) / erx, ev = (y - ecy) / ery;\n" +
+          "      if (eu * eu + ev * ev > 1.0) continue;\n";
+      } else if (useMaskROI) {
+        var mProp = subjMaskInfo.mask.property("ADBE Mask Shape");
+        var verts = mProp.value.vertices;
+        var bx0 = layer.width, bx1 = 0, by0 = layer.height, by1 = 0;
+        var vertStrs = [];
+        for (var vi = 0; vi < verts.length; vi++) {
+          var vx = verts[vi][0], vy = verts[vi][1];
+          if (vx < bx0) bx0 = vx; if (vx > bx1) bx1 = vx;
+          if (vy < by0) by0 = vy; if (vy > by1) by1 = vy;
+          vertStrs.push("[" + vx.toFixed(2) + "," + vy.toFixed(2) + "]");
+        }
+        bx0 = clamp(bx0, 0, layer.width); bx1 = clamp(bx1, 0, layer.width);
+        by0 = clamp(by0, 0, layer.height); by1 = clamp(by1, 0, layer.height);
+        roiHeader =
+          "  var mPts = [" + vertStrs.join(",") + "];\n" +
+          "  var bx0 = " + bx0.toFixed(2) + ", bw = " + Math.max(4, bx1 - bx0).toFixed(2) + ";\n" +
+          "  var by0 = " + by0.toFixed(2) + ", bh = " + Math.max(4, by1 - by0).toFixed(2) + ";\n";
+      } else {
+        roiHeader = "  var bx0 = 0, by0 = 0, bw = w, bh = h;\n";
+      }
+
+      var fxParade = layer.property("ADBE Effect Parade");
+      var probeFx = fxParade.addProperty("ADBE Slider Control");
+      probeFx.name = "__AetherDFProbe";
+      var diffSlider = probeFx.property("ADBE Slider Control-0001");
+
+      diffSlider.expression =
+        "var dt = thisComp.frameDuration;\n" +
+        "var res = 0;\n" +
+        "if (time > " + firstThresh + ") {\n" +
+        "  var w = width, h = height;\n" +
+        roiHeader +
+        "  var cols = " + cols + ", rows = " + rows + ";\n" +
+        "  var rad = [Math.max(1, bw / " + radDivX + "), Math.max(1, bh / " + radDivY + ")];\n" +
+        "  var cellGate = " + cellGate + ";\n" +
+        "  var vals = [], sumS = 0;\n" +
+        "  for (var r = 0; r < rows; r++) {\n" +
+        "    var y = by0 + bh * (r + 0.5) / rows;\n" +
+        "    for (var c = 0; c < cols; c++) {\n" +
+        "      var x = bx0 + bw * (c + 0.5) / cols;\n" +
+        roiPointFilter +
+        "      var c1 = sampleImage([x, y], rad, false, time);\n" +
+        "      var c2 = sampleImage([x, y], rad, false, time - dt);\n" +
+        "      var sd = ((c1[0]-c2[0])*0.299 + (c1[1]-c2[1])*0.587 + (c1[2]-c2[2])*0.114);\n" +
+        "      var dcol = (Math.abs(c1[0]-c2[0]) + Math.abs(c1[1]-c2[1]) + Math.abs(c1[2]-c2[2])) / 3 + Math.abs(c1[3]-c2[3]) * 0.5;\n" +
+        "      sumS += sd;\n" +
+        "      vals.push([sd, dcol]);\n" +
+        "    }\n" +
+        "  }\n" +
+        "  var tested = vals.length;\n" +
+        "  var meanShift = tested > 0 ? (sumS / tested) : 0;\n" +
+        "  var sumD = 0, hits = 0;\n" +
+        "  for (var vi = 0; vi < tested; vi++) {\n" +
+        "    var adj = Math.max(Math.abs(vals[vi][0] - meanShift), vals[vi][1] * 0.72);\n" +
+        "    sumD += adj;\n" +
+        "    if (adj >= cellGate) hits++;\n" +
+        "  }\n" +
+        "  var meanD = tested > 0 ? (sumD / tested) : 0;\n" +
+        "  var reqHits = tested > 0 ? Math.max(2, Math.floor(tested * 0.08)) : 3;\n" +
+        "  if (meanD >= " + meanGate + " || hits >= reqHits || Math.abs(meanShift) >= 0.085) res = 1;\n" +
+        "}\n" +
+        "res;";
+
+      var uniqueTimes = [];
+      for (var f = 0; f < totalFrames; f++) {
+        var t = startT + f * fd;
+        var tSample = t + fd * 0.25;
+        var srcT = (t - layer.startTime) * stretchFactor + 0.0005;
+
+        if (f === 0) {
+          uniqueTimes.push(srcT);
+          continue;
+        }
+
+        var isUnique = diffSlider.valueAtTime(tSample, false);
+        if (f === 1 && diffSlider.expressionError && diffSlider.expressionError.length > 0) {
+          throw new Error("Expression error: " + diffSlider.expressionError);
+        }
+        if (isUnique >= 0.5) {
+          uniqueTimes.push(srcT);
+        }
+      }
+
+      removeEffectByName(layer, "__AetherDFProbe");
+
+      var removedCount = totalFrames - uniqueTimes.length;
+      if (removedCount <= 0) {
+        return ok("No dead frames in " + layer.name, { removed: 0 });
+      }
+
+      var keyTimes = [];
+      for (var u = 0; u < uniqueTimes.length; u++) {
+        keyTimes.push(startT + u * fd);
+      }
+
+      var tr = replaceTimeRemapKeys(layer, keyTimes, uniqueTimes);
+
+      for (var k = 1; k <= tr.numKeys; k++) {
+        tr.setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR);
+      }
+
+      var newOut = startT + uniqueTimes.length * fd;
+      if (startT > layer.outPoint) layer.outPoint = newOut;
+      layer.inPoint = startT;
+      layer.outPoint = newOut;
+      return ok("Removed " + removedCount + " dead frames from " + layer.name, { removed: removedCount });
+    } catch (err) {
+      removeEffectByName(layer, "__AetherDFProbe");
+      return fail("DF error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function dfRemoveKeyframes(clearAll) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+
+    app.beginUndoGroup("Aether: Remove Time Remap KF");
+    try {
+      if (clearAll) {
+        var selAll = comp.selectedLayers;
+        if (!selAll.length) return fail("Select layers to clear Time Remap.");
+        var cleared = 0;
+        for (var i = 0; i < selAll.length; i++) {
+          if (selAll[i].timeRemapEnabled) {
+            selAll[i].timeRemapEnabled = false;
+            cleared++;
+          }
+        }
+        if (!cleared) return fail("No Time-Remapped layers selected.");
+        return ok("Cleared Time Remap on " + cleared + " layer(s).");
+      }
+
+      var targets = [];
+      var sel = comp.selectedLayers;
+      for (var s = 0; s < sel.length; s++) {
+        if (sel[s].timeRemapEnabled) {
+          var trSel = sel[s].property("ADBE Time Remapping");
+          if (trSel && trSel.selectedKeys && trSel.selectedKeys.length > 0) {
+            targets.push(sel[s]);
+          }
+        }
+      }
+      if (!targets.length) {
+        for (var l = 1; l <= comp.numLayers; l++) {
+          var cand = comp.layer(l);
+          if (cand.timeRemapEnabled) {
+            var trCand = cand.property("ADBE Time Remapping");
+            if (trCand && trCand.selectedKeys && trCand.selectedKeys.length > 0) {
+              targets.push(cand);
+            }
+          }
+        }
+      }
+
+      if (!targets.length) {
+        return fail("Select Time Remap keyframe(s) to remove (Shift+Click clears all).");
+      }
+
+      var fd = comp.frameDuration;
+      var removedTotal = 0;
+      var disabledCount = 0;
+
+      for (var t = 0; t < targets.length; t++) {
+        var layer = targets[t];
+        var tr = layer.property("ADBE Time Remapping");
+        var selKeys = tr.selectedKeys;
+        var selMap = {};
+        for (var sk = 0; sk < selKeys.length; sk++) selMap[selKeys[sk]] = true;
+
+        var n = tr.numKeys;
+        var times = [];
+        var vals = [];
+        var inInterps = [];
+        var outInterps = [];
+        var inEases = [];
+        var outEases = [];
+
+        for (var k = 1; k <= n; k++) {
+          times.push(tr.keyTime(k));
+          vals.push(tr.keyValue(k));
+          inInterps.push(tr.keyInInterpolationType(k));
+          outInterps.push(tr.keyOutInterpolationType(k));
+          inEases.push(tr.keyInTemporalEase(k));
+          outEases.push(tr.keyOutTemporalEase(k));
+        }
+
+        var endRef = layer.outPoint > (times[n - 1] + 0.0001) ? layer.outPoint : (times[n - 1] + fd);
+        var cursor = times[0];
+        var newTimes = [];
+        var newVals = [];
+        var newInInterps = [];
+        var newOutInterps = [];
+        var newInEases = [];
+        var newOutEases = [];
+
+        for (var idx = 0; idx < n; idx++) {
+          var nextT = (idx < n - 1) ? times[idx + 1] : endRef;
+          var segDur = Math.max(0, nextT - times[idx]);
+          if (selMap[idx + 1]) {
+            removedTotal++;
+          } else {
+            newTimes.push(cursor);
+            newVals.push(vals[idx]);
+            newInInterps.push(inInterps[idx]);
+            newOutInterps.push(outInterps[idx]);
+            newInEases.push(inEases[idx]);
+            newOutEases.push(outEases[idx]);
+            cursor += segDur;
+          }
+        }
+
+        if (newTimes.length === 0) {
+          layer.timeRemapEnabled = false;
+          disabledCount++;
+        } else {
+          tr = replaceTimeRemapKeys(layer, newTimes, newVals);
+          for (var nk = 1; nk <= tr.numKeys; nk++) {
+            var ii = newInInterps[nk - 1];
+            var oi = newOutInterps[nk - 1];
+            tr.setInterpolationTypeAtKey(nk, ii, oi);
+            if (ii === KeyframeInterpolationType.BEZIER && oi === KeyframeInterpolationType.BEZIER) {
+              try { tr.setTemporalEaseAtKey(nk, newInEases[nk - 1], newOutEases[nk - 1]); } catch (e3) {}
+            }
+          }
+          layer.outPoint = Math.max(layer.inPoint + fd, cursor);
+        }
+      }
+
+      if (disabledCount > 0 && disabledCount === targets.length) {
+        return ok("Removed all Time Remap keyframes & disabled Time Remap.");
+      }
+      return ok("Removed " + removedTotal + " keyframe(s) and rippled " + targets.length + " layer(s).");
+    } catch (err) {
+      return fail("RMV KF error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  // =========================================================================
+  // 2. MOTION TAB
+  // =========================================================================
+
+  function setLinear() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var props = comp.selectedProperties;
+    if (!props.length) return fail("Select keyframes first.");
+
+    app.beginUndoGroup("Aether: Linear Keyframes");
+    try {
+      var count = 0;
+      for (var i = 0; i < props.length; i++) {
+        var p = props[i];
+        if (!p.selectedKeys || !p.selectedKeys.length) continue;
+        for (var k = 0; k < p.selectedKeys.length; k++) {
+          p.setInterpolationTypeAtKey(p.selectedKeys[k], KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR);
+          count++;
+        }
+      }
+      if (!count) return fail("No keyframes selected.");
+      return ok("Set " + count + " keyframe(s) to Linear.");
+    } catch (err) {
+      return fail("Linear error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function isSpatialProp(prop) {
+    var t = prop.propertyValueType;
+    return t === PropertyValueType.TwoD_SPATIAL || t === PropertyValueType.ThreeD_SPATIAL;
+  }
+
+  function isArrayVal(v) {
+    return (v instanceof Array) || (v !== null && typeof v === "object" && typeof v.length === "number");
+  }
+
+  function sanitizeEaseArr(arr) {
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var inf = arr[i].influence;
+      if (!isFinite(inf) || inf < 0.1) inf = 33.33;
+      if (inf > 100) inf = 100;
+      var spd = isFinite(arr[i].speed) ? arr[i].speed : 0;
+      out.push(new KeyframeEase(spd, inf));
+    }
+    return out;
+  }
+
+  function spatialSegmentLength(prop, k1, k2, v1, v2) {
+    var dims = v1.length;
+    var tOut = [0, 0, 0];
+    var tIn = [0, 0, 0];
+    var hasTan = false;
+    try {
+      tOut = prop.keySpatialOutTangent(k1);
+      tIn = prop.keySpatialInTangent(k2);
+      for (var d = 0; d < dims; d++) {
+        if (Math.abs(tOut[d]) > 0.001 || Math.abs(tIn[d]) > 0.001) {
+          hasTan = true;
+          break;
+        }
+      }
+    } catch (e) {}
+
+    if (!hasTan) {
+      var sum = 0;
+      for (var j = 0; j < dims; j++) sum += (v2[j] - v1[j]) * (v2[j] - v1[j]);
+      return Math.sqrt(sum);
+    }
+
+    var steps = 16;
+    var len = 0;
+    var prev = [];
+    for (var p0 = 0; p0 < dims; p0++) prev.push(v1[p0]);
+    for (var s = 1; s <= steps; s++) {
+      var u = s / steps;
+      var iu = 1 - u;
+      var b0 = iu * iu * iu;
+      var b1 = 3 * iu * iu * u;
+      var b2 = 3 * iu * u * u;
+      var b3 = u * u * u;
+      var cur = [];
+      var seg = 0;
+      for (var c = 0; c < dims; c++) {
+        var c1 = v1[c] + (tOut[c] || 0);
+        var c2 = v2[c] + (tIn[c] || 0);
+        var val = b0 * v1[c] + b1 * c1 + b2 * c2 + b3 * v2[c];
+        cur.push(val);
+        seg += (val - prev[c]) * (val - prev[c]);
+      }
+      len += Math.sqrt(seg);
+      prev = cur;
+    }
+    return len;
+  }
+
+  function applyCubicBezier(x1, y1, x2, y2, mode) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var props = comp.selectedProperties;
+    if (!props.length) return fail("Select 2+ keyframes on any property.");
+
+    var isLinearCurve = (Math.abs(x1) < 0.001 && Math.abs(y1) < 0.001 && Math.abs(x2 - 1) < 0.001 && Math.abs(y2 - 1) < 0.001);
+    var outInf = clamp(x1 * 100, 0.1, 100);
+    var inInf = clamp((1 - x2) * 100, 0.1, 100);
+
+    var outSlope;
+    if (x1 > 0.001) {
+      outSlope = y1 / (outInf / 100);
+    } else if (Math.abs(y1) > 0.001) {
+      outSlope = y1 / 0.001;
+    } else {
+      outSlope = x2 > 0.001 ? (y2 / x2) : 1;
+    }
+
+    var inSlope;
+    if ((1 - x2) > 0.001) {
+      inSlope = (1 - y2) / (inInf / 100);
+    } else if (Math.abs(1 - y2) > 0.001) {
+      inSlope = (1 - y2) / 0.001;
+    } else {
+      inSlope = (1 - x1) > 0.001 ? ((1 - y1) / (1 - x1)) : 1;
+    }
+
+    app.beginUndoGroup("Aether: Apply Bezier Curve");
+    try {
+      var pairsApplied = 0;
+
+      for (var i = 0; i < props.length; i++) {
+        var prop = props[i];
+        if (!prop.canVaryOverTime || !prop.selectedKeys || prop.selectedKeys.length < 2) continue;
+
+        var keys = prop.selectedKeys;
+        var spatial = isSpatialProp(prop);
+
+        for (var j = 0; j < keys.length - 1; j++) {
+          var k1 = keys[j];
+          var k2 = keys[j + 1];
+          var dt = prop.keyTime(k2) - prop.keyTime(k1);
+          if (dt <= 0) continue;
+
+          if (isLinearCurve) {
+            prop.setInterpolationTypeAtKey(k1, prop.keyInInterpolationType(k1), KeyframeInterpolationType.LINEAR);
+            prop.setInterpolationTypeAtKey(k2, KeyframeInterpolationType.LINEAR, prop.keyOutInterpolationType(k2));
+            pairsApplied++;
+            continue;
+          }
+
+          var v1 = prop.keyValue(k1);
+          var v2 = prop.keyValue(k2);
+
+          try {
+            prop.setTemporalAutoBezierAtKey(k1, false);
+            prop.setTemporalAutoBezierAtKey(k2, false);
+            prop.setTemporalContinuousAtKey(k1, false);
+            prop.setTemporalContinuousAtKey(k2, false);
+          } catch (eAB) {}
+
+          prop.setInterpolationTypeAtKey(k1, prop.keyInInterpolationType(k1), KeyframeInterpolationType.BEZIER);
+          prop.setInterpolationTypeAtKey(k2, KeyframeInterpolationType.BEZIER, prop.keyOutInterpolationType(k2));
+
+          var curOut1 = prop.keyOutTemporalEase(k1);
+          var curIn1 = sanitizeEaseArr(prop.keyInTemporalEase(k1));
+          var curOut2 = sanitizeEaseArr(prop.keyOutTemporalEase(k2));
+
+          var newOut1 = [];
+          var newIn2 = [];
+
+          if (spatial) {
+            var segLen = spatialSegmentLength(prop, k1, k2, v1, v2);
+            var avgSpd = segLen / dt;
+            var sOut = outSlope * avgSpd;
+            var sIn = inSlope * avgSpd;
+            newOut1.push(new KeyframeEase(sOut, outInf));
+            newIn2.push(new KeyframeEase(sIn, inInf));
+            try {
+              prop.setTemporalEaseAtKey(k1, curIn1, newOut1);
+              prop.setTemporalEaseAtKey(k2, newIn2, curOut2);
+            } catch (eSp) {
+              prop.setTemporalEaseAtKey(k1, curIn1, [new KeyframeEase(Math.max(0, sOut), outInf)]);
+              prop.setTemporalEaseAtKey(k2, [new KeyframeEase(Math.max(0, sIn), inInf)], curOut2);
+            }
+          } else if (isArrayVal(v1)) {
+            if (curOut1.length === v1.length) {
+              for (var d2 = 0; d2 < curOut1.length; d2++) {
+                var avg = (v2[d2] - v1[d2]) / dt;
+                newOut1.push(new KeyframeEase(outSlope * avg, outInf));
+                newIn2.push(new KeyframeEase(inSlope * avg, inInf));
+              }
+            } else {
+              var sq = 0;
+              for (var dc = 0; dc < v1.length; dc++) sq += (v2[dc] - v1[dc]) * (v2[dc] - v1[dc]);
+              var avgVec = Math.sqrt(sq) / dt;
+              for (var de = 0; de < curOut1.length; de++) {
+                newOut1.push(new KeyframeEase(outSlope * avgVec, outInf));
+                newIn2.push(new KeyframeEase(inSlope * avgVec, inInf));
+              }
+            }
+            prop.setTemporalEaseAtKey(k1, curIn1, newOut1);
+            prop.setTemporalEaseAtKey(k2, newIn2, curOut2);
+          } else {
+            var avg1 = (v2 - v1) / dt;
+            newOut1.push(new KeyframeEase(outSlope * avg1, outInf));
+            newIn2.push(new KeyframeEase(inSlope * avg1, inInf));
+            prop.setTemporalEaseAtKey(k1, curIn1, newOut1);
+            prop.setTemporalEaseAtKey(k2, newIn2, curOut2);
+          }
+
+          pairsApplied++;
+        }
+      }
+
+      if (!pairsApplied) return fail("Select at least 2 keyframes on a property.");
+      return ok("Applied curve to " + pairsApplied + " segment(s) [" + mode + "].");
+    } catch (err) {
+      return fail("Bezier error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function sampleCurve() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var props = comp.selectedProperties;
+
+    for (var i = 0; i < props.length; i++) {
+      var p = props[i];
+      if (!p.canVaryOverTime || !p.selectedKeys || p.selectedKeys.length < 2) continue;
+
+      var k1 = p.selectedKeys[0];
+      var k2 = p.selectedKeys[1];
+      var dt = p.keyTime(k2) - p.keyTime(k1);
+      if (dt <= 0) continue;
+
+      if (p.keyOutInterpolationType(k1) === KeyframeInterpolationType.LINEAR &&
+          p.keyInInterpolationType(k2) === KeyframeInterpolationType.LINEAR) {
+        return ok("Sampled linear segment from " + p.name + ".", [0, 0, 1, 1]);
+      }
+
+      var outArr = p.keyOutTemporalEase(k1);
+      var inArr = p.keyInTemporalEase(k2);
+      var outE = outArr[0];
+      var inE = inArr[0];
+
+      var v1 = p.keyValue(k1);
+      var v2 = p.keyValue(k2);
+      var avg = 0;
+      if (isSpatialProp(p)) {
+        avg = spatialSegmentLength(p, k1, k2, v1, v2) / dt;
+      } else if (isArrayVal(v1)) {
+        if (outArr.length === v1.length) {
+          var bestIdx = 0;
+          var bestDiff = 0;
+          for (var d = 0; d < v1.length; d++) {
+            var df = Math.abs(v2[d] - v1[d]);
+            if (df > bestDiff) { bestDiff = df; bestIdx = d; }
+          }
+          outE = outArr[bestIdx];
+          inE = inArr[bestIdx];
+          avg = (v2[bestIdx] - v1[bestIdx]) / dt;
+        } else {
+          var sq = 0;
+          for (var dc = 0; dc < v1.length; dc++) sq += (v2[dc] - v1[dc]) * (v2[dc] - v1[dc]);
+          avg = Math.sqrt(sq) / dt;
+        }
+      } else {
+        avg = (v2 - v1) / dt;
+      }
+
+      var x1 = clamp(outE.influence / 100, 0, 1);
+      var x2 = clamp(1 - (inE.influence / 100), 0, 1);
+      var y1 = avg !== 0 ? clamp((outE.speed / avg) * x1, -0.8, 1.8) : 0;
+      var y2 = avg !== 0 ? clamp(1 - ((inE.speed / avg) * (1 - x2)), -0.8, 1.8) : 1;
+
+      return ok("Sampled curve from " + p.name + ".", [
+        Number(x1.toFixed(2)), Number(y1.toFixed(2)),
+        Number(x2.toFixed(2)), Number(y2.toFixed(2))
+      ]);
+    }
+    return fail("Select 2 keyframes on a property to read.");
+  }
+
+  function pad6(n) {
+    var s = String(Math.floor(n));
+    while (s.length < 6) s = "0" + s;
+    return s;
+  }
+
+  function interpGetTargetLayer() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var target = null;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
+        target = sel[i];
+        break;
+      }
+    }
+    if (!target) return fail("Select a video or precomp layer in timeline.");
+
+    var isStill = false;
+    try {
+      if (target.source && target.source.mainSource && target.source.mainSource.isStill) isStill = true;
+    } catch (eSt) {}
+    if (isStill) return fail("Select a video or precomp layer, not a still image.");
+
+    var filePath = "";
+    try {
+      if (target.source && target.source instanceof FootageItem && target.source.file && target.source.file.exists) {
+        filePath = target.source.file.fsName;
+      }
+    } catch (eFp) {}
+
+    var hasFx = false;
+    try {
+      var fxP = target.property("ADBE Effect Parade");
+      if (fxP && fxP.numProperties > 0) hasFx = true;
+    } catch (eFx) {}
+
+    var useAEFrames = !filePath || target.timeRemapEnabled || hasFx || Math.abs(target.stretch - 100) > 0.05;
+    var srcFps = comp.frameRate;
+    try {
+      if (!useAEFrames && target.source && target.source.frameRate > 0) {
+        srcFps = target.source.frameRate;
+      }
+    } catch (eFr) {}
+
+    var spanDur = Math.max(comp.frameDuration, target.outPoint - target.inPoint);
+    var totalFrames = Math.max(2, Math.round(spanDur / comp.frameDuration));
+    var w = (!useAEFrames && target.source && target.source.width > 0) ? target.source.width : comp.width;
+    var h = (!useAEFrames && target.source && target.source.height > 0) ? target.source.height : comp.height;
+    var srcStart = useAEFrames ? 0 : Math.max(0, target.inPoint - target.startTime);
+
+    return ok("Clip ready for AI interpolation.", {
+      layerIndex: target.index,
+      name: target.name,
+      path: filePath,
+      useAEFrames: useAEFrames,
+      srcStart: srcStart,
+      srcDur: spanDur,
+      srcFps: srcFps,
+      compFps: comp.frameRate,
+      width: w,
+      height: h,
+      totalFrames: totalFrames
+    });
+  }
+
+  function interpRenderFrameChunk(layerIndex, startIdx, endIdx, outDir) {
+    var comp = getActiveComp();
+    if (!comp) return fail("No active comp.");
+    var lyr = comp.layer(layerIndex);
+    if (!lyr || !lyr.hasVideo) return fail("Target layer not found.");
+
+    var fd = comp.frameDuration;
+    var maxEnd = lyr.outPoint - fd * 0.05;
+    var prevSolo = lyr.solo;
+    var toggledSolo = false;
+    var rendered = 0;
+
+    try {
+      if (comp.numLayers > 1 && !lyr.locked && !prevSolo) {
+        lyr.solo = true;
+        toggledSolo = true;
+      }
+      for (var f = startIdx; f <= endIdx; f++) {
+        var t = Math.min(maxEnd, lyr.inPoint + (f + 0.25) * fd);
+        var outFile = new File(outDir + "/f_" + pad6(f) + ".png");
+        comp.saveFrameToPng(t, outFile);
+        var ready = waitForPngFile(outFile, 4000);
+        if (!ready.exists || ready.length <= 0) {
+          return fail("Failed capturing frame " + f);
+        }
+        rendered++;
+      }
+      return ok("Rendered frames.", { rendered: rendered });
+    } catch (err) {
+      return fail("Frame render error: " + err.toString());
+    } finally {
+      if (toggledSolo) {
+        try { lyr.solo = prevSolo; } catch (eS) {}
+      }
+    }
+  }
+
+  function copyStaticPropIfUnkeyed(srcGroup, dstGroup, matchName) {
+    try {
+      var s = srcGroup.property(matchName);
+      var d = dstGroup.property(matchName);
+      if (s && d && !s.isTimeVarying && d.canSetValue) {
+        d.setValue(s.value);
+      }
+    } catch (e) {}
+  }
+
+  function importInterpolatedClip(filePath, targetLayerIndex, mult, enableTimeRemap, usedAEFrames) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var f = new File(filePath);
+    if (!f.exists) return fail("Interpolated file not found.");
+
+    app.beginUndoGroup("Aether: AI Interpolate (" + mult + "x)");
+    try {
+      var io = new ImportOptions(f);
+      var footage = app.project.importFile(io);
+      var newLyr = comp.layers.add(footage);
+
+      if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
+        var ref = comp.layer(targetLayerIndex + 1);
+        if (ref) {
+          var targetIn = ref.inPoint;
+          var targetOut = ref.outPoint;
+          newLyr.startTime = targetIn;
+          newLyr.inPoint = targetIn;
+          newLyr.outPoint = targetOut;
+          if (!usedAEFrames) {
+            var sXf = ref.property("ADBE Transform Group");
+            var dXf = newLyr.property("ADBE Transform Group");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Anchor Point");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Position");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Scale");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Rotate Z");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Opacity");
+          }
+          try { if (ref.parent) newLyr.parent = ref.parent; } catch (eP) {}
+          newLyr.moveBefore(ref);
+          try { if (ref.enabled) ref.enabled = false; } catch (eEn) {}
+          try { if (ref.hasAudio) ref.audioEnabled = false; } catch (eAu) {}
+        }
+      }
+
+      if (enableTimeRemap && newLyr.canSetTimeRemapEnabled) {
+        newLyr.timeRemapEnabled = true;
+      }
+
+      var fpsOut = footage.frameRate ? Number(footage.frameRate.toFixed(2)) : Math.round(comp.frameRate * mult);
+      return ok("Interpolated " + mult + "x (" + fpsOut + " fps) added to timeline.", {
+        fps: fpsOut,
+        name: footage.name
+      });
+    } catch (err) {
+      return fail("Import error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  // =========================================================================
+  // 3. AUDIO TAB (BEAT MARKERS + VOCAL ISOLATION IMPORT)
+  // =========================================================================
+
+  function findAudioLayer(comp) {
+    var sel = comp.selectedLayers;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].hasAudio) return sel[i];
+    }
+    for (var j = 1; j <= comp.numLayers; j++) {
+      if (comp.layer(j).hasAudio) return comp.layer(j);
+    }
+    return null;
+  }
+
+  function getSelectedAudioInfo() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var lyr = findAudioLayer(comp);
+    if (!lyr) return fail("No audio layer found in composition.");
+
+    var filePath = "";
+    try {
+      if (lyr.source && lyr.source.file) filePath = lyr.source.file.fsName;
+    } catch (e) {}
+
+    return ok("Audio layer ready.", {
+      name: lyr.name,
+      path: filePath,
+      layerIndex: lyr.index,
+      inPoint: lyr.inPoint,
+      outPoint: lyr.outPoint,
+      startTime: lyr.startTime
+    });
+  }
+
+  function addBeatMarkers(times) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var lyr = findAudioLayer(comp);
+    if (!lyr) return fail("Select an audio layer.");
+    if (!times || !times.length) return fail("No beats detected.");
+
+    app.beginUndoGroup("Aether: Add Beat Markers");
+    try {
+      var mProp = lyr.property("ADBE Marker");
+      var added = 0;
+      for (var i = 0; i < times.length; i++) {
+        var compT = lyr.startTime + times[i];
+        if (compT >= lyr.inPoint && compT <= lyr.outPoint) {
+          mProp.setValueAtTime(compT, new MarkerValue("Beat"));
+          added++;
+        }
+      }
+      return ok("Added " + added + " beat marker(s) to " + lyr.name + ".");
+    } catch (err) {
+      return fail("Marker error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function addBeatMarkersNative(sensitivity) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var lyr = findAudioLayer(comp);
+    if (!lyr) return fail("Select an audio layer.");
+
+    var cmdId = app.findMenuCommandId("Convert Audio to Keyframes");
+    if (!cmdId) return fail("AE command 'Convert Audio to Keyframes' not found.");
+
+    var prevSel = [];
+    for (var s = 0; s < comp.selectedLayers.length; s++) prevSel.push(comp.selectedLayers[s]);
+    var wasLocked = lyr.locked;
+    var wasAudio = lyr.audioEnabled;
+    var ampLayer = null;
+
+    app.beginUndoGroup("Aether: Native Beat Markers");
+    try {
+      if (wasLocked) lyr.locked = false;
+      if (!wasAudio) lyr.audioEnabled = true;
+
+      for (var i = 1; i <= comp.numLayers; i++) comp.layer(i).selected = false;
+      lyr.selected = true;
+      try { comp.openInViewer(); } catch (eV) {}
+      app.executeCommand(cmdId);
+
+      // AE places the newly generated Audio Amplitude layer at index 1
+      var cand = comp.layer(1);
+      if (cand && cand !== lyr && cand.property("ADBE Effect Parade")) {
+        var fxCand = cand.property("ADBE Effect Parade");
+        if (fxCand.property("Both Channels") || fxCand.numProperties >= 3) {
+          ampLayer = cand;
+        }
+      }
+      if (!ampLayer) ampLayer = comp.layer("Audio Amplitude");
+      if (!ampLayer) return fail("Could not generate Audio Amplitude layer.");
+
+      var fxParade = ampLayer.property("ADBE Effect Parade");
+      var bothEffect = fxParade.property("Both Channels") || fxParade.property(3);
+      if (!bothEffect) return fail("Both Channels slider missing on Audio Amplitude.");
+      var both = bothEffect.property("ADBE Slider Control-0001");
+      var n = both.numKeys;
+      if (n < 3) return fail("No amplitude keyframes generated.");
+
+      var times = [];
+      var vals = [];
+      var globalMax = 0;
+      for (var k = 1; k <= n; k++) {
+        var kt = both.keyTime(k);
+        if (kt < lyr.inPoint - 0.0001 || kt > lyr.outPoint + 0.0001) continue;
+        var kv = both.keyValue(k);
+        times.push(kt);
+        vals.push(kv);
+        if (kv > globalMax) globalMax = kv;
+      }
+
+      if (globalMax <= 0.0001 || vals.length < 3) {
+        return fail("Audio layer contains no audible transients.");
+      }
+
+      // Local adaptive peak & transient onset analysis
+      var sens = clamp(Number(sensitivity) || 65, 10, 100) / 100;
+      var winFrames = Math.max(4, Math.round(0.35 / comp.frameDuration));
+      var ratio = 1.65 - sens * 0.55;
+      var riseFrac = 0.28 - sens * 0.20;
+      var minGap = 0.28 - sens * 0.14;
+      var noiseFloor = globalMax * (0.12 - sens * 0.08);
+
+      // Prefix sums for O(1) sliding local mean
+      var prefix = [0];
+      for (var p = 0; p < vals.length; p++) {
+        prefix.push(prefix[p] + vals[p]);
+      }
+
+      var mProp = lyr.property("ADBE Marker");
+      for (var mk = mProp.numKeys; mk >= 1; mk--) {
+        try {
+          if (mProp.keyValue(mk).comment === "Beat") mProp.removeKey(mk);
+        } catch (eMk) {}
+      }
+
+      var lastT = -999;
+      var added = 0;
+      var beatOffsets = [];
+
+      for (var j = 1; j < vals.length - 1; j++) {
+        var val = vals[j];
+        if (val <= noiseFloor) continue;
+        if (val < vals[j - 1] || val < vals[j + 1]) continue;
+
+        var lo = Math.max(0, j - winFrames);
+        var hi = Math.min(vals.length - 1, j + winFrames);
+        var localMean = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1);
+
+        var prevFloor = Math.min(vals[j - 1], vals[Math.max(0, j - 2)]);
+        var rise = val - prevFloor;
+        var t = times[j];
+
+        if (val >= localMean * ratio && rise >= localMean * riseFrac && (t - lastT) >= minGap) {
+          mProp.setValueAtTime(t, new MarkerValue("Beat"));
+          lastT = t;
+          added++;
+          beatOffsets.push(Number((t - lyr.startTime).toFixed(3)));
+        }
+      }
+
+      return ok("Added " + added + " beat marker(s) to " + lyr.name + ".", {
+        added: added,
+        beats: beatOffsets,
+        duration: Number((lyr.outPoint - lyr.inPoint).toFixed(3)),
+        layerName: lyr.name
+      });
+    } catch (err) {
+      return fail("Native beat error: " + err.toString());
+    } finally {
+      if (ampLayer) try { ampLayer.remove(); } catch (eRm) {}
+      try { if (lyr.audioEnabled !== wasAudio) lyr.audioEnabled = wasAudio; } catch (eAu) {}
+      try { lyr.locked = wasLocked; } catch (eLk) {}
+      try {
+        for (var d = 1; d <= comp.numLayers; d++) comp.layer(d).selected = false;
+        for (var r = 0; r < prevSel.length; r++) {
+          if (prevSel[r]) prevSel[r].selected = true;
+        }
+      } catch (eSel) {}
+      app.endUndoGroup();
+    }
+  }
+
+  function layerHasMarkerComment(layer, comment) {
+    try {
+      var m = layer.property("ADBE Marker");
+      if (!m || m.numKeys === 0) return false;
+      if (!comment) return true;
+      for (var i = 1; i <= m.numKeys; i++) {
+        if (m.keyValue(i).comment === comment) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function findBeatMarkerInfo(comp) {
+    var sourceLayer = null;
+    var i, j, m;
+    var sel = comp.selectedLayers;
+
+    // 1. Prefer a selected audio layer that actually holds "Beat" markers
+    for (i = 0; i < sel.length; i++) {
+      if (sel[i].hasAudio && layerHasMarkerComment(sel[i], "Beat")) { sourceLayer = sel[i]; break; }
+    }
+    // 2. Otherwise any audio layer in the comp with "Beat" markers
+    if (!sourceLayer) {
+      for (j = 1; j <= comp.numLayers; j++) {
+        if (comp.layer(j).hasAudio && layerHasMarkerComment(comp.layer(j), "Beat")) { sourceLayer = comp.layer(j); break; }
+      }
+    }
+    // 3. Otherwise any layer with "Beat" markers
+    if (!sourceLayer) {
+      for (j = 1; j <= comp.numLayers; j++) {
+        if (layerHasMarkerComment(comp.layer(j), "Beat")) { sourceLayer = comp.layer(j); break; }
+      }
+    }
+    // 4. Otherwise check comp markers
+    if (!sourceLayer && comp.markerProperty && comp.markerProperty.numKeys > 0) {
+      var compTimes = [];
+      for (var c = 1; c <= comp.markerProperty.numKeys; c++) compTimes.push(comp.markerProperty.keyTime(c));
+      compTimes.sort(function (a, b) { return a - b; });
+      return { sourceLayer: null, times: compTimes };
+    }
+    // 5. Fallback: any audio layer with any markers
+    if (!sourceLayer) {
+      for (j = 1; j <= comp.numLayers; j++) {
+        if (comp.layer(j).hasAudio && layerHasMarkerComment(comp.layer(j), null)) { sourceLayer = comp.layer(j); break; }
+      }
+    }
+
+    var times = [];
+    if (sourceLayer) {
+      m = sourceLayer.property("ADBE Marker");
+      var onlyBeats = layerHasMarkerComment(sourceLayer, "Beat");
+      for (var k = 1; k <= m.numKeys; k++) {
+        if (!onlyBeats || m.keyValue(k).comment === "Beat") {
+          times.push(m.keyTime(k));
+        }
+      }
+    }
+    times.sort(function (a, b) { return a - b; });
+    return { sourceLayer: sourceLayer, times: times };
+  }
+
+  function snapLayersToBeats() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select layers to snap.");
+    var info = findBeatMarkerInfo(comp);
+    var beats = info.times;
+    if (!beats.length) return fail("No beat markers found. Click ADD MARKERS first.");
+
+    var targets = [];
+    for (var s = 0; s < sel.length; s++) {
+      if (info.sourceLayer && sel[s] === info.sourceLayer) continue;
+      if (!sel[s].locked) targets.push(sel[s]);
+    }
+    if (!targets.length) {
+      if (sel.length === 1 && info.sourceLayer && sel[0] === info.sourceLayer) {
+        return fail("Select target layer(s) to snap to beat markers.");
+      }
+      return fail("No unlocked target layers selected.");
+    }
+
+    app.beginUndoGroup("Aether: Snap Layers to Beats");
+    try {
+      for (var i = 0; i < targets.length; i++) {
+        var lyr = targets[i];
+        var best = beats[0];
+        var bestD = Math.abs(lyr.inPoint - best);
+        for (var b = 1; b < beats.length; b++) {
+          var d = Math.abs(lyr.inPoint - beats[b]);
+          if (d < bestD) { bestD = d; best = beats[b]; }
+        }
+        lyr.startTime += (best - lyr.inPoint);
+      }
+      return ok("Snapped " + targets.length + " layer(s) to nearest beat.");
+    } catch (err) {
+      return fail("Snap error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function sequenceLayersToBeats() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (sel.length < 2) return fail("Select 2+ layers to sequence on beats.");
+    var info = findBeatMarkerInfo(comp);
+    var beats = info.times;
+    if (beats.length < 2) return fail("Need at least 2 beat markers.");
+
+    var targets = [];
+    for (var s = 0; s < sel.length; s++) {
+      if (info.sourceLayer && sel[s] === info.sourceLayer) continue;
+      if (!sel[s].locked) targets.push(sel[s]);
+    }
+    if (targets.length < 2) return fail("Select 2+ target layers (excluding audio track).");
+
+    app.beginUndoGroup("Aether: Sequence Layers to Beats");
+    try {
+      var count = Math.min(targets.length, beats.length - 1);
+      for (var i = 0; i < count; i++) {
+        var lyr = targets[i];
+        var bIn = beats[i];
+        var bOut = beats[i + 1];
+        lyr.startTime += (bIn - lyr.inPoint);
+        lyr.inPoint = bIn;
+        lyr.outPoint = bOut;
+      }
+      return ok("Sequenced " + count + " layer(s) across beats.");
+    } catch (err) {
+      return fail("Seq beats error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function importIsolatedAudio(filePath, targetLayerIndex) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var f = new File(filePath);
+    if (!f.exists) return fail("Isolated WAV file not found.");
+
+    app.beginUndoGroup("Aether: Import Isolated Vocals");
+    try {
+      var io = new ImportOptions(f);
+      var footage = app.project.importFile(io);
+      var newLyr = comp.layers.add(footage);
+      if (targetLayerIndex > 0 && targetLayerIndex <= comp.numLayers) {
+        var ref = comp.layer(targetLayerIndex + 1); // shifted by 1 after add
+        if (ref) {
+          newLyr.startTime = ref.startTime;
+          newLyr.inPoint = ref.inPoint;
+          newLyr.outPoint = ref.outPoint;
+          newLyr.moveBefore(ref);
+        }
+      }
+      return ok("Imported " + footage.name + " to timeline.");
+    } catch (err) {
+      return fail("Import error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  // =========================================================================
+  // 4. PROJECT TAB & ASSET LIBRARY
+  // =========================================================================
+
+  function trimCompToLayers() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    if (comp.numLayers === 0) return fail("Composition has no layers.");
+
+    var targetLayers = [];
+    if (comp.selectedLayers.length > 0) {
+      targetLayers = comp.selectedLayers;
+    } else {
+      for (var i = 1; i <= comp.numLayers; i++) targetLayers.push(comp.layer(i));
+    }
+
+    var span = getSpanOfLayers(targetLayers, comp, true, true);
+    if (span.duration <= 0) return fail("Invalid layer time span.");
+
+    app.beginUndoGroup("Aether: Trim Comp to Layers");
+    try {
+      if (Math.abs(span.minIn) > 1e-5) {
+        for (var j = 1; j <= comp.numLayers; j++) {
+          var lyr = comp.layer(j);
+          var wasLocked = lyr.locked;
+          if (wasLocked) lyr.locked = false;
+          lyr.startTime -= span.minIn;
+          if (wasLocked) lyr.locked = true;
+        }
+      }
+
+      var newDur = clamp(Math.max(span.duration, comp.frameDuration), comp.frameDuration, 10800);
+      comp.workAreaStart = 0;
+      if (comp.workAreaDuration > newDur) comp.workAreaDuration = newDur;
+      comp.duration = newDur;
+      comp.workAreaStart = 0;
+      comp.workAreaDuration = comp.duration;
+      comp.time = 0;
+
+      return ok("Fitted comp to " + comp.duration.toFixed(2) + "s.");
+    } catch (err) {
+      return fail("Trim error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function compBgToHex(comp) {
+    try {
+      var c = comp.bgColor;
+      var toHex = function (v) {
+        var n = clamp(Math.round((Number(v) || 0) * 255), 0, 255);
+        var s = n.toString(16);
+        return s.length < 2 ? ("0" + s) : s;
+      };
+      return "#" + toHex(c[0]) + toHex(c[1]) + toHex(c[2]);
+    } catch (e) {
+      return "#000000";
+    }
+  }
+
+  function readCompFxCounts(comp) {
+    var totalFx = 0, enabledFx = 0;
+    try {
+      for (var i = 1; i <= comp.numLayers; i++) {
+        var fxParade = comp.layer(i).property("ADBE Effect Parade");
+        if (!fxParade || fxParade.numProperties <= 0) continue;
+        for (var e = 1; e <= fxParade.numProperties; e++) {
+          totalFx++;
+          try {
+            if (fxParade.property(e).enabled) enabledFx++;
+          } catch (eEn) {}
+        }
+      }
+    } catch (eAll) {}
+    return { total: totalFx, enabled: enabledFx, disabled: (totalFx > 0 && enabledFx === 0) };
+  }
+
+  function countProjectLayers() {
+    var total = 0;
+    try {
+      var proj = app.project;
+      if (!proj || !proj.numItems) return 0;
+      for (var i = 1; i <= proj.numItems; i++) {
+        var it = proj.item(i);
+        if (it && (it instanceof CompItem)) {
+          total += (it.numLayers || 0);
+        }
+      }
+    } catch (e) {}
+    return total;
+  }
+
+  function readCompPayload(comp) {
+    var rf = 1;
+    var cid = 0;
+    try { cid = comp.id || 0; } catch (eId) {}
+    try {
+      if (comp.resolutionFactor && comp.resolutionFactor.length) {
+        rf = Number(comp.resolutionFactor[0]) || 1;
+      }
+    } catch (eR) {}
+    var fxStats = readCompFxCounts(comp);
+    return {
+      id: cid,
+      name: comp.name,
+      width: comp.width,
+      height: comp.height,
+      fps: Number(comp.frameRate.toFixed(3)),
+      duration: comp.duration.toFixed(2),
+      layers: comp.numLayers,
+      projLayers: countProjectLayers(),
+      resFactor: clamp(Math.round(rf), 1, 4),
+      fxTotal: fxStats.total,
+      fxEnabled: fxStats.enabled,
+      fxDisabled: fxStats.disabled,
+      motionBlur: Boolean(comp.motionBlur),
+      bgColor: compBgToHex(comp)
+    };
+  }
+
+  function getCompWatch() {
+    var comp = getActiveComp();
+    var pTotal = countProjectLayers();
+    if (!comp) return ok("No active composition.", { active: false, projLayers: pTotal });
+    var cid = 0;
+    try { cid = comp.id || 0; } catch (eId) {}
+    return ok("ok", {
+      active: true,
+      id: cid,
+      name: comp.name,
+      layers: comp.numLayers,
+      projLayers: pTotal,
+      width: comp.width,
+      height: comp.height,
+      fps: Number(comp.frameRate.toFixed(3)),
+      duration: comp.duration.toFixed(2),
+      motionBlur: Boolean(comp.motionBlur),
+      bgColor: compBgToHex(comp)
+    });
+  }
+
+  function getCompInfo() {
+    var comp = getActiveComp();
+    if (!comp) return fail("No active composition.");
+    return ok("Comp refreshed.", readCompPayload(comp));
+  }
+
+  function toggleCompEffects(enableFlag) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition first.");
+    var stats = readCompFxCounts(comp);
+    if (stats.total === 0) {
+      return fail("No effects found on layers in this composition.");
+    }
+    var targetState = (enableFlag === true || enableFlag === false) ? enableFlag : stats.disabled;
+    app.beginUndoGroup(targetState ? "Aether: Enable All FX" : "Aether: Disable All FX");
+    try {
+      var changed = 0;
+      for (var i = 1; i <= comp.numLayers; i++) {
+        var lyr = comp.layer(i);
+        var fxParade = lyr.property("ADBE Effect Parade");
+        if (!fxParade || fxParade.numProperties <= 0) continue;
+        var wasLocked = lyr.locked;
+        if (wasLocked) lyr.locked = false;
+        try {
+          for (var e = 1; e <= fxParade.numProperties; e++) {
+            var fx = fxParade.property(e);
+            if (fx && fx.canSetEnabled !== false) {
+              fx.enabled = targetState;
+              changed++;
+            }
+          }
+        } finally {
+          if (wasLocked) lyr.locked = true;
+        }
+      }
+      var payload = readCompPayload(comp);
+      return ok((targetState ? "Enabled " : "Disabled ") + changed + " effect(s).", payload);
+    } catch (err) {
+      return fail("Toggle FX error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function compCaptureFrame() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var snapT = comp.time;
+    var tmpPath = Folder.temp.fsName + "/aether_comp_preview_" + (new Date().getTime()) + ".png";
+    var tmpFile = new File(tmpPath);
+    try {
+      comp.saveFrameToPng(snapT, tmpFile);
+      var checkFile = waitForPngFile(tmpFile, 4000);
+      if (!checkFile.exists || checkFile.length <= 0) return fail("Could not capture composition preview.");
+
+      var snapLayers = [];
+      for (var i = 1; i <= comp.numLayers; i++) {
+        var lyr = comp.layer(i);
+        if (!lyr || lyr.locked || lyr.nullLayer || lyr.parent) continue;
+        if ((lyr instanceof CameraLayer) || (lyr instanceof LightLayer) || (lyr instanceof TextLayer) || (lyr instanceof ShapeLayer)) continue;
+        var sr = getLayerSourceSize(lyr, snapT);
+        if (!sr || sr.width <= 0 || sr.height <= 0) continue;
+        var p0 = localPointToComp(lyr, 0, 0, snapT);
+        var px = localPointToComp(lyr, 1, 0, snapT);
+        var py = localPointToComp(lyr, 0, 1, snapT);
+        snapLayers.push({
+          index: lyr.index,
+          name: lyr.name,
+          left: sr.left,
+          top: sr.top,
+          w: sr.width,
+          h: sr.height,
+          p0x: p0[0], p0y: p0[1],
+          ax: px[0] - p0[0], ay: px[1] - p0[1],
+          bx: py[0] - p0[0], by: py[1] - p0[1]
+        });
+      }
+
+      return ok("Composition frame captured.", {
+        path: checkFile.fsName,
+        width: comp.width,
+        height: comp.height,
+        compName: comp.name,
+        snapLayers: snapLayers
+      });
+    } catch (err) {
+      return fail("Comp capture error: " + err.toString());
+    }
+  }
+
+  function centerCompSubject(subjectJson) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var subj = parseSubjectArg(subjectJson);
+    if (!subj) return fail("Invalid subject lock coordinates.");
+
+    app.beginUndoGroup("Aether: Center Locked Subject");
+    try {
+      var t = comp.time;
+      var count = 0;
+      for (var i = 1; i <= comp.numLayers; i++) {
+        var fl = comp.layer(i);
+        if (!fl || fl.locked || fl.nullLayer || fl.parent) continue;
+        if ((fl instanceof CameraLayer) || (fl instanceof LightLayer) || (fl instanceof TextLayer) || (fl instanceof ShapeLayer)) continue;
+        if (resolveSubjectTarget(subj, fl) && centerLayerToCompTarget(fl, comp, subj, t)) {
+          count++;
+        }
+      }
+      return ok("Locked subject centered on " + count + " layer(s).", readCompPayload(comp));
+    } catch (err) {
+      return fail("Subject center error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function updateCompSettings(nameStr, widthVal, heightVal, fpsVal, durVal, resFactorVal, motionBlurVal, bgHexVal, autoFitFootage, subjectJson) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition first.");
+
+    var subj = parseSubjectArg(subjectJson);
+
+    app.beginUndoGroup("Aether: Update Comp Settings");
+    try {
+      var oldW = comp.width;
+      var oldH = comp.height;
+
+      if (typeof nameStr === "string") {
+        var trimmedName = nameStr.replace(/^\s+|\s+$/g, "");
+        if (trimmedName.length > 0 && trimmedName !== comp.name) {
+          comp.name = trimmedName;
+        }
+      }
+
+      if (widthVal !== null && widthVal !== undefined && widthVal !== "") {
+        var nw = Number(widthVal);
+        if (!isNaN(nw) && isFinite(nw) && nw > 0) {
+          comp.width = clamp(Math.round(nw), 4, 30000);
+        }
+      }
+
+      if (heightVal !== null && heightVal !== undefined && heightVal !== "") {
+        var nh = Number(heightVal);
+        if (!isNaN(nh) && isFinite(nh) && nh > 0) {
+          comp.height = clamp(Math.round(nh), 4, 30000);
+        }
+      }
+
+      if (fpsVal !== null && fpsVal !== undefined && fpsVal !== "") {
+        var nfps = Number(fpsVal);
+        if (!isNaN(nfps) && isFinite(nfps) && nfps > 0) {
+          comp.frameRate = clamp(nfps, 1, 999);
+        }
+      }
+
+      if (durVal !== null && durVal !== undefined && durVal !== "") {
+        var ndur = Number(durVal);
+        if (!isNaN(ndur) && isFinite(ndur) && ndur > 0) {
+          var oldDur = comp.duration;
+          var fDur = comp.frameDuration > 0 ? comp.frameDuration : (1 / Math.max(1, comp.frameRate));
+          var targetDur = clamp(ndur, fDur, 10800);
+          var wasFullWA = comp.workAreaStart <= fDur && Math.abs(comp.workAreaDuration - oldDur) <= (fDur * 2.5);
+          if (targetDur < oldDur) {
+            if (comp.workAreaStart >= targetDur - fDur) comp.workAreaStart = 0;
+            var maxWA = Math.max(fDur, targetDur - comp.workAreaStart);
+            if (comp.workAreaDuration > maxWA) comp.workAreaDuration = maxWA;
+          }
+          comp.duration = targetDur;
+          if (wasFullWA) {
+            comp.workAreaStart = 0;
+            comp.workAreaDuration = comp.duration;
+          }
+        }
+      }
+
+      if (resFactorVal !== null && resFactorVal !== undefined && resFactorVal !== "") {
+        var nrf = Number(resFactorVal);
+        if (!isNaN(nrf) && isFinite(nrf) && nrf >= 1) {
+          nrf = clamp(Math.round(nrf), 1, 4);
+          comp.resolutionFactor = [nrf, nrf];
+        }
+      }
+
+      if (motionBlurVal === true || motionBlurVal === false) {
+        comp.motionBlur = motionBlurVal;
+      }
+
+      if (typeof bgHexVal === "string" && /^#?[0-9a-fA-F]{6}$/.test(bgHexVal)) {
+        var hx = bgHexVal.charAt(0) === "#" ? bgHexVal.substr(1) : bgHexVal;
+        comp.bgColor = [
+          parseInt(hx.substr(0, 2), 16) / 255,
+          parseInt(hx.substr(2, 2), 16) / 255,
+          parseInt(hx.substr(4, 2), 16) / 255
+        ];
+      }
+
+      var fittedCount = 0;
+      var dimChanged = (comp.width !== oldW || comp.height !== oldH);
+      var tNow = comp.time;
+      if (autoFitFootage === true || dimChanged) {
+        for (var fi = 1; fi <= comp.numLayers; fi++) {
+          var fl = comp.layer(fi);
+          if (!fl || fl.locked || fl.nullLayer || fl.parent) continue;
+          if ((fl instanceof CameraLayer) || (fl instanceof LightLayer) || (fl instanceof TextLayer) || (fl instanceof ShapeLayer)) continue;
+          var scProp = null;
+          try { scProp = fl.property("ADBE Transform Group").property("ADBE Scale"); } catch (eSc) {}
+          if (scProp && scProp.numKeys > 0 && dimChanged && oldW > 0 && oldH > 0) {
+            // Never distort or stretch: uniformly scale keyframes proportionally
+            var uRatio = Math.max(comp.width / oldW, comp.height / oldH);
+            for (var sk = 1; sk <= scProp.numKeys; sk++) {
+              var sv = scProp.keyValue(sk);
+              scProp.setValueAtKey(sk, fl.threeDLayer && sv.length >= 3 ? [sv[0] * uRatio, sv[1] * uRatio, sv[2]] : [sv[0] * uRatio, sv[1] * uRatio]);
+            }
+            if (subj) {
+              centerLayerToCompTarget(fl, comp, subj, tNow);
+            } else {
+              var rx = comp.width / oldW, ry = comp.height / oldH;
+              var posProp = fl.property("ADBE Transform Group").property("ADBE Position");
+              if (posProp.dimensionsSeparated) {
+                var p0 = fl.property("ADBE Transform Group").property("ADBE Position_0");
+                var p1 = fl.property("ADBE Transform Group").property("ADBE Position_1");
+                if (p0.numKeys > 0) {
+                  for (var pk0 = 1; pk0 <= p0.numKeys; pk0++) p0.setValueAtKey(pk0, comp.width * 0.5 + (p0.keyValue(pk0) - oldW * 0.5) * uRatio);
+                } else p0.setValue(comp.width * 0.5 + (p0.value - oldW * 0.5) * uRatio);
+                if (p1.numKeys > 0) {
+                  for (var pk1 = 1; pk1 <= p1.numKeys; pk1++) p1.setValueAtKey(pk1, comp.height * 0.5 + (p1.keyValue(pk1) - oldH * 0.5) * uRatio);
+                } else p1.setValue(comp.height * 0.5 + (p1.value - oldH * 0.5) * uRatio);
+              } else if (posProp.numKeys > 0) {
+                for (var pk = 1; pk <= posProp.numKeys; pk++) {
+                  var pv = posProp.keyValue(pk);
+                  posProp.setValueAtKey(pk, pv.length >= 3
+                    ? [comp.width * 0.5 + (pv[0] - oldW * 0.5) * uRatio, comp.height * 0.5 + (pv[1] - oldH * 0.5) * uRatio, pv[2]]
+                    : [comp.width * 0.5 + (pv[0] - oldW * 0.5) * uRatio, comp.height * 0.5 + (pv[1] - oldH * 0.5) * uRatio]);
+                }
+              } else {
+                var pv0 = posProp.value;
+                posProp.setValue(pv0.length >= 3
+                  ? [comp.width * 0.5 + (pv0[0] - oldW * 0.5) * uRatio, comp.height * 0.5 + (pv0[1] - oldH * 0.5) * uRatio, pv0[2]]
+                  : [comp.width * 0.5 + (pv0[0] - oldW * 0.5) * uRatio, comp.height * 0.5 + (pv0[1] - oldH * 0.5) * uRatio]);
+              }
+            }
+            fittedCount++;
+          } else {
+            if (fitSingleLayerToComp(fl, comp, false, tNow, subj)) fittedCount++;
+          }
+        }
+      } else if (subj) {
+        // Any other composition change while subject is locked keeps the locked subject centered
+        for (var si = 1; si <= comp.numLayers; si++) {
+          var sl = comp.layer(si);
+          if (!sl || sl.locked || sl.nullLayer || sl.parent) continue;
+          if ((sl instanceof CameraLayer) || (sl instanceof LightLayer) || (sl instanceof TextLayer) || (sl instanceof ShapeLayer)) continue;
+          if (resolveSubjectTarget(subj, sl) && centerLayerToCompTarget(sl, comp, subj, tNow)) fittedCount++;
+        }
+      }
+
+      var p = readCompPayload(comp);
+      var fitSuffix = fittedCount > 0 ? (" · Fitted " + fittedCount + " footage(s)") : "";
+      return ok("Comp updated: " + p.width + "×" + p.height + " · " + p.fps + "fps · " + p.duration + "s" + fitSuffix, p);
+    } catch (err) {
+      return fail("Comp update error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function getOrCreateFolder(name) {
+    for (var i = 1; i <= app.project.numItems; i++) {
+      var it = app.project.item(i);
+      if (it instanceof FolderItem && it.parentFolder === app.project.rootFolder && it.name === name) {
+        return it;
+      }
+    }
+    return app.project.items.addFolder(name);
+  }
+
+  function organizeProject() {
+    if (!app.project || app.project.numItems === 0) return fail("Project is empty.");
+
+    app.beginUndoGroup("Aether: Organize Project");
+    try {
+      var fComps = getOrCreateFolder("01_Comps");
+      var fFootage = getOrCreateFolder("02_Footage");
+      var fAudio = getOrCreateFolder("03_Audio");
+      var fSolids = getOrCreateFolder("04_Solids");
+
+      var moved = 0;
+      var rootItems = [];
+      for (var i = 1; i <= app.project.numItems; i++) {
+        var it = app.project.item(i);
+        if (it.parentFolder === app.project.rootFolder && !(it instanceof FolderItem)) {
+          rootItems.push(it);
+        }
+      }
+
+      for (var j = 0; j < rootItems.length; j++) {
+        var item = rootItems[j];
+        if (item instanceof CompItem) {
+          item.parentFolder = fComps; moved++;
+        } else if (item instanceof FootageItem) {
+          if (item.mainSource instanceof SolidSource) item.parentFolder = fSolids;
+          else if (item.hasAudio && !item.hasVideo) item.parentFolder = fAudio;
+          else item.parentFolder = fFootage;
+          moved++;
+        }
+      }
+      return ok("Organized " + moved + " project item(s).");
+    } catch (err) {
+      return fail("Organize error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function removeUnusedFootage() {
+    if (!app.project) return fail("No project open.");
+    app.beginUndoGroup("Aether: Remove Unused Footage");
+    try {
+      var count = app.project.removeUnusedFootage();
+      return ok("Removed " + count + " unused item(s).");
+    } catch (err) {
+      return fail("Cleanup error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function clearAECache() {
+    try {
+      // app.purge(PurgeTarget.ALL_CACHES) clears RAM only.
+      // executeCommand(10200) = Edit > Purge > All Memory & Disk Cache...
+      // It opens AE's native confirmation dialog so the user confirms.
+      app.executeCommand(10200);
+      return ok("AE cache purge dialog opened.");
+    } catch (err) {
+      return fail("Cache clear error: " + err.toString());
+    }
+  }
+
+  function sendToRenderQueue() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    app.beginUndoGroup("Aether: Queue Render");
+    try {
+      var rqi = app.project.renderQueue.items.add(comp);
+      rqi.timeSpanStart = comp.workAreaStart;
+      rqi.timeSpanDuration = comp.workAreaDuration;
+      return ok('Queued "' + comp.name + '" in Render Queue.');
+    } catch (err) {
+      return fail("Render Queue error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function getProjectBaseDir() {
+    try {
+      if (app.project && app.project.file && app.project.file.exists) {
+        return ok("Project dir.", { dir: app.project.file.parent.fsName });
+      }
+    } catch (e) {}
+    return ok("Unsaved project.", { dir: "" });
+  }
+
+  function pickFolder() {
+    var folder = Folder.selectDialog("Select Asset Library Folder");
+    if (!folder) return fail("Folder selection cancelled.");
+    return ok("Pinned " + folder.displayName, { name: folder.displayName, path: folder.fsName });
+  }
+
+  function importAsset(filePath, toComp) {
+    var f = new File(filePath);
+    if (!f.exists) return fail("File not found.");
+    var comp = getActiveComp();
+
+    app.beginUndoGroup("Aether: Import Asset");
+    try {
+      var item = app.project.importFile(new ImportOptions(f));
+      if (toComp && comp) {
+        var lyr = comp.layers.add(item);
+        lyr.startTime = comp.time;
+        return ok("Imported " + item.name + " to comp.");
+      }
+      return ok("Imported " + item.name + " to project.");
+    } catch (err) {
+      return fail("Import error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function applyFFXPreset(filePath) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var f = new File(filePath);
+    if (!f.exists) return fail("Preset file not found.");
+
+    app.beginUndoGroup("Aether: Apply FFX Preset");
+    try {
+      var sel = comp.selectedLayers;
+      if (!sel.length) {
+        var adj = comp.layers.addSolid([1, 1, 1], f.displayName.replace(/\.ffx$/i, ""), comp.width, comp.height, comp.pixelAspect, comp.duration);
+        adj.adjustmentLayer = true;
+        adj.applyPreset(f);
+        return ok("Applied " + f.displayName + " to new Adjustment Layer.");
+      }
+      for (var i = 0; i < sel.length; i++) {
+        sel[i].applyPreset(f);
+      }
+      return ok("Applied " + f.displayName + " to " + sel.length + " layer(s).");
+    } catch (err) {
+      return fail("Preset error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  // ---------- SHARE TAB: COLLECT / SELECTIVE / RELINK ----------
+  function isImageSequenceItem(item) {
+    try {
+      if (!item || !item.file || !item.mainSource || item.mainSource.isStill) return false;
+      return /\.(png|jpg|jpeg|tga|tif|tiff|exr|dpx|bmp|cin|sgi|iff)$/i.test(item.file.name);
+    } catch (e) { return false; }
+  }
+
+  function classifyFootageItem(item, isSeq) {
+    if (isSeq) return "Sequences";
+    if (item.hasAudio && !item.hasVideo) return "Audio";
+    if (item.mainSource && item.mainSource.isStill) return "Images";
+    return "Video";
+  }
+
+  function collectProjectForShare(stagingDirPath) {
+    if (!app.project) return fail("No After Effects project open.");
+    try {
+      var stagingFolder = new Folder(stagingDirPath);
+      if (!stagingFolder.exists) stagingFolder.create();
+
+      var srcAep = app.project.file;
+      if (!srcAep || !srcAep.exists) {
+        var saveTarget = File.saveDialog("Save After Effects project before sharing", "*.aep");
+        if (!saveTarget) return fail("Save your project first to share the whole AE project.");
+        app.project.save(saveTarget);
+        srcAep = app.project.file;
+      } else {
+        // Flush latest edits to user's own .aep, then copy cleanly so open path stays untouched
+        app.project.save();
+      }
+
+      if (!srcAep || !srcAep.exists) return fail("Could not locate saved .aep file.");
+
+      var aepName = srcAep.displayName || "SharedProject.aep";
+      var sep = (stagingFolder.fsName.indexOf("\\") !== -1) ? "\\" : "/";
+      var stagingAepPath = stagingFolder.fsName + sep + aepName;
+      var stagingAepFile = new File(stagingAepPath);
+      if (!srcAep.copy(stagingAepFile)) {
+        return fail("Failed to snapshot .aep file for sharing.");
+      }
+
+      var projDir = srcAep.parent;
+      var projDirFs = projDir ? projDir.fsName : "";
+      var seen = {};
+      var collected = [];
+
+      for (var i = 1; i <= app.project.numItems; i++) {
+        var item = app.project.item(i);
+        if (!(item instanceof FootageItem)) continue;
+        if (!item.mainSource || (item.mainSource instanceof SolidSource)) continue;
+        if (item.footageMissing || !item.file || !item.file.exists) continue;
+
+        var fs = item.file.fsName;
+        var key = fs.toLowerCase();
+        var isSeq = isImageSequenceItem(item);
+        var cat = classifyFootageItem(item, isSeq);
+
+        seen[key] = true;
+        collected.push({
+          id: item.id,
+          name: item.name,
+          absPath: fs,
+          category: cat,
+          isSeq: isSeq,
+          seqDir: isSeq && item.file.parent ? item.file.parent.fsName : ""
+        });
+      }
+
+      // Include any Aether-created temp / pasted / cleaned assets in project folder
+      if (projDir && projDir.exists) {
+        var subs = projDir.getFiles(function (f) {
+          return (f instanceof Folder) && /^Aether/i.test(f.displayName);
+        });
+        for (var s = 0; s < subs.length; s++) {
+          var subFiles = subs[s].getFiles();
+          for (var sf = 0; sf < subFiles.length; sf++) {
+            var tf = subFiles[sf];
+            if (!(tf instanceof File) || !tf.exists) continue;
+            var tfs = tf.fsName;
+            var tkey = tfs.toLowerCase();
+            if (seen[tkey]) continue;
+            seen[tkey] = true;
+            collected.push({
+              id: 0,
+              name: tf.displayName,
+              absPath: tfs,
+              category: "AetherTemp",
+              isSeq: false,
+              seqDir: ""
+            });
+          }
+        }
+      }
+
+      return ok("Collected .aep + " + collected.length + " asset(s).", {
+        aepPath: stagingAepFile.fsName,
+        aepName: aepName,
+        projectDir: projDirFs,
+        items: collected
+      });
+    } catch (err) {
+      return fail("Collect error: " + err.toString());
+    }
+  }
+
+  function getSelectedShareAssets() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition first.");
+    var sel = comp.selectedLayers;
+    if (!sel || !sel.length) return fail("Select one or more footage/audio layers in timeline.");
+
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < sel.length; i++) {
+      var lyr = sel[i];
+      var src = null;
+      try { src = lyr.source; } catch (e) { src = null; }
+      if (!(src instanceof FootageItem)) continue;
+      if (!src.mainSource || (src.mainSource instanceof SolidSource)) continue;
+      if (src.footageMissing || !src.file || !src.file.exists) continue;
+
+      var fs = src.file.fsName;
+      var k = fs.toLowerCase();
+      if (seen[k]) continue;
+      seen[k] = true;
+
+      var isSeq = isImageSequenceItem(src);
+      out.push({
+        id: src.id,
+        name: src.file.displayName || src.name,
+        path: fs,
+        category: classifyFootageItem(src, isSeq),
+        isSeq: isSeq,
+        layerName: lyr.name
+      });
+    }
+
+    if (!out.length) return fail("Selected layer(s) have no shareable disk footage/audio.");
+    return ok("Selected " + out.length + " shareable asset(s).", { items: out });
+  }
+
+  function pickShareFiles() {
+    try {
+      var picked = File.openDialog("Select file(s) to share via Aether", "*.*", true);
+      if (!picked) return fail("File picker cancelled.");
+      var list = (picked instanceof Array) ? picked : [picked];
+      var out = [];
+      for (var i = 0; i < list.length; i++) {
+        var f = list[i];
+        if (f && f.exists) {
+          out.push({ path: f.fsName, name: f.displayName || f.name });
+        }
+      }
+      if (!out.length) return fail("No valid file selected.");
+      return ok("Picked " + out.length + " file(s).", { items: out });
+    } catch (err) {
+      return fail("Picker error: " + err.toString());
+    }
+  }
+
+  function pickShareDestFolder() {
+    var folder = Folder.selectDialog("Select folder to save received shared files");
+    if (!folder) return fail("Folder selection cancelled.");
+    return ok("Destination: " + folder.displayName, { path: folder.fsName, name: folder.displayName });
+  }
+
+  function relinkSharedProject(aepPath, relinkItems) {
+    var aepFile = new File(aepPath);
+    if (!aepFile.exists) return fail("Shared .aep file not found.");
+
+    var suppressed = false;
+    try {
+      var list = (typeof relinkItems === "string") ? eval("(" + relinkItems + ")") : (relinkItems || []);
+      if (app.project && typeof app.project.close === "function") {
+        if (!app.project.close(CloseOptions.PROMPT_TO_SAVE_CHANGES)) {
+          return fail("Opening shared project cancelled.");
+        }
+      }
+      if (typeof app.beginSuppressDialogs === "function") {
+        app.beginSuppressDialogs();
+        suppressed = true;
+      }
+      app.open(aepFile);
+
+      var byId = {};
+      var byName = {};
+      var byBase = {};
+      for (var i = 0; i < list.length; i++) {
+        var ri = list[i];
+        if (!ri || !ri.localPath) continue;
+        if (ri.id && ri.id > 0) byId[String(ri.id)] = ri;
+        if (ri.name) byName[String(ri.name).toLowerCase()] = ri;
+        if (ri.srcBasename) byBase[String(ri.srcBasename).toLowerCase()] = ri;
+      }
+
+      var relinked = 0;
+      var failed = 0;
+      app.beginUndoGroup("Aether: Relink Shared Project");
+      try {
+        for (var j = 1; j <= app.project.numItems; j++) {
+          var item = app.project.item(j);
+          if (!(item instanceof FootageItem)) continue;
+          if (!item.mainSource || (item.mainSource instanceof SolidSource)) continue;
+
+          var match = byId[String(item.id)] || byName[String(item.name).toLowerCase()] || null;
+          if (!match && item.file) {
+            match = byBase[String(item.file.displayName).toLowerCase()] || null;
+          }
+          if (!match) continue;
+
+          var targetFile = new File(match.localPath);
+          if (!targetFile.exists) { failed++; continue; }
+          try {
+            if (match.isSeq) item.replaceWithSequence(targetFile, false);
+            else item.replace(targetFile);
+            relinked++;
+          } catch (repErr) {
+            failed++;
+          }
+        }
+      } finally {
+        app.endUndoGroup();
+      }
+
+      try { app.project.save(); } catch (saveErr) {}
+      if (suppressed && typeof app.endSuppressDialogs === "function") {
+        app.endSuppressDialogs(false);
+        suppressed = false;
+      }
+      return ok("Opened " + aepFile.displayName + " · relinked " + relinked + " item(s).", {
+        relinked: relinked,
+        failed: failed,
+        aepName: aepFile.displayName
+      });
+    } catch (err) {
+      if (suppressed && typeof app.endSuppressDialogs === "function") {
+        try { app.endSuppressDialogs(false); } catch (e2) {}
+      }
+      return fail("Open & relink error: " + err.toString());
+    }
+  }
+
+  return {
+    setAnchorPoint: setAnchorPoint,
+    alignLayers: alignLayers,
+    distributeLayers: distributeLayers,
+    createLayer: createLayer,
+    openLayerProperties: openLayerProperties,
+    precomposeClosed: precomposeClosed,
+    decompSelected: decompSelected,
+    sequenceLayers: sequenceLayers,
+    invertLayerOrder: invertLayerOrder,
+    copyEffects: copyEffects,
+    pasteEffects: pasteEffects,
+    batchRename: batchRename,
+    renameByEffects: renameByEffects,
+    dfGetSelectedClips: dfGetSelectedClips,
+    dfPrepareClip: dfPrepareClip,
+    dfApplyKeptFrames: dfApplyKeptFrames,
+    dfCaptureFrame: dfCaptureFrame,
+    dfSetupSubjectBox: dfSetupSubjectBox,
+    dfClearSubjectBox: dfClearSubjectBox,
+    dfProcessClip: dfProcessClip,
+    dfRemoveKeyframes: dfRemoveKeyframes,
+    setLinear: setLinear,
+    applyCubicBezier: applyCubicBezier,
+    sampleCurve: sampleCurve,
+    interpGetTargetLayer: interpGetTargetLayer,
+    interpRenderFrameChunk: interpRenderFrameChunk,
+    importInterpolatedClip: importInterpolatedClip,
+    getSelectedAudioInfo: getSelectedAudioInfo,
+    addBeatMarkers: addBeatMarkers,
+    addBeatMarkersNative: addBeatMarkersNative,
+    snapLayersToBeats: snapLayersToBeats,
+    sequenceLayersToBeats: sequenceLayersToBeats,
+    importIsolatedAudio: importIsolatedAudio,
+    trimCompToLayers: trimCompToLayers,
+    fitLayersToComp: fitLayersToComp,
+    getCompWatch: getCompWatch,
+    getCompInfo: getCompInfo,
+    updateCompSettings: updateCompSettings,
+    compCaptureFrame: compCaptureFrame,
+    centerCompSubject: centerCompSubject,
+    toggleCompEffects: toggleCompEffects,
+    organizeProject: organizeProject,
+    removeUnusedFootage: removeUnusedFootage,
+    clearAECache: clearAECache,
+    sendToRenderQueue: sendToRenderQueue,
+    getProjectBaseDir: getProjectBaseDir,
+    pickFolder: pickFolder,
+    importAsset: importAsset,
+    applyFFXPreset: applyFFXPreset,
+    collectProjectForShare: collectProjectForShare,
+    getSelectedShareAssets: getSelectedShareAssets,
+    pickShareFiles: pickShareFiles,
+    pickShareDestFolder: pickShareDestFolder,
+    relinkSharedProject: relinkSharedProject
+  };
+})();

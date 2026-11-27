@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="aether-shell" id="aether-shell">
+
+    <!-- CUSTOM BACKGROUND MEDIA LAYER -->
+    <div class="aether-bg-layer" id="aether-bg-layer" aria-hidden="true">
+      <img class="aether-bg-media" id="aether-bg-img" alt="" />
+      <video class="aether-bg-media" id="aether-bg-video" autoplay loop muted playsinline></video>
+      <div class="aether-bg-scrim" id="aether-bg-scrim"></div>
+    </div>
+
+    <!-- TWO-ROW NON-CLIPPING HEADER -->
+    <header class="panel-header">
+      <div class="header-row-1">
+        <button type="button" class="brand-btn brand-btn-compact" id="btn-open-settings" title="Aether Settings">
+          <span class="dot-icon dot-icon-sm" data-icon="logo"></span>
+        </button>
+
+        <!-- MAIN WORKSPACE / A.I TOOLS SWITCHER -->
+        <nav class="main-nav" id="main-nav" role="tablist" aria-label="Main Tabs">
+          <div class="main-nav-pill" id="main-nav-pill" aria-hidden="true"></div>
+          <button type="button" class="main-tab active" data-main="workspace">WORKSPACE</button>
+          <button type="button" class="main-tab" data-main="ai">A.I TOOLS</button>
+        </nav>
+
+        <div class="header-right">
+          <button type="button" class="shift-pill" id="btn-shift-toggle" title="Hold Shift (or click to lock) for unparented create &amp; FX rename">
+            <span>⇧</span><span class="shift-lbl">SHIFT</span>
+          </button>
+          <button type="button" class="gear-btn" id="btn-gear-settings" title="Settings">
+            <span class="dot-icon dot-icon-sm" data-icon="gear"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- DYNAMIC SUB-TAB BAR WITH GLIDING PILL -->
+      <nav class="seg-nav" id="seg-nav" role="tablist" aria-label="Sub Tabs">
+        <div class="seg-nav-pill" id="seg-nav-pill" aria-hidden="true"></div>
+      </nav>
+    </header>
+
+    <!-- SCROLLABLE BODY -->
+    <main class="panel-body">
+
+      <!-- ==================== LAYERS TAB ==================== -->
+      <section id="tab-layers" class="tab-panel active">
+
+        <!-- TOP SPLIT: 01 ANCHOR (LEFT) + 02 COMP (RIGHT) -->
+        <div class="top-split">
+          <div class="module anchor-mod">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">01</span> ANCHOR</span>
+              <span class="badge-tag">9-PT</span>
+            </div>
+            <div class="anchor-well" id="anchor-grid">
+              <button type="button" class="anchor-cell" data-ax="0"   data-ay="0"   title="Top Left"><span></span></button>
+              <button type="button" class="anchor-cell" data-ax="0.5" data-ay="0"   title="Top Center"><span></span></button>
+              <button type="button" class="anchor-cell" data-ax="1"   data-ay="0"   title="Top Right"><span></span></button>
+              <button type="button" class="anchor-cell" data-ax="0"   data-ay="0.5" title="Middle Left"><span></span></button>
+              <button type="button" class="anchor-cell is-center" data-ax="0.5" data-ay="0.5" title="Center"><span></span></button>
+              <button type="button" class="anchor-cell" data-ax="1"   data-ay="0.5" title="Middle Right"><span></span></button>
+              <button type="button" class="anchor-cell" data-ax="0"   data-ay="1"   title="Bottom Left"><span></span></button>
+              <button type="button" class="anchor-cell" data-ax="0.5" data-ay="1"   title="Bottom Center"><span></span></button>
+              <button type="button" class="anchor-cell" data-ax="1"   data-ay="1"   title="Bottom Right"><span></span></button>
+            </div>
+          </div>
+
+          <div class="module comp-mod">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">02</span> COMP</span>
+            </div>
+            <div class="comp-stack">
+              <button type="button" id="btn-precomp" class="tile-btn tile-accent" title="Click: Precompose each selected layer individually · Shift+Click: Group all selected into 1 Precomp">
+                <div class="tile-top">
+                  <span class="dot-icon dot-icon-sm" data-icon="precomp"></span>
+                  <span class="tile-title">Precompose</span>
+                  <span class="tile-arrow">↗</span>
+                </div>
+                <div class="tile-sub" id="precomp-sub">Individual · Trim</div>
+              </button>
+
+              <button type="button" id="btn-decomp" class="tile-btn tile-dark" title="Extract precomp layers back into parent comp">
+                <div class="tile-top">
+                  <span class="dot-icon dot-icon-sm" data-icon="decomp"></span>
+                  <span class="tile-title">Decomp</span>
+                  <span class="tile-arrow">↘</span>
+                </div>
+                <div class="tile-sub">Extract layers</div>
+              </button>
+
+              <button type="button" id="btn-trim-comp" class="tile-btn tile-dark" title="Sets work area to selected (or all) layers &amp; fits comp duration">
+                <div class="tile-top">
+                  <span class="dot-icon dot-icon-sm" data-icon="trim"></span>
+                  <span class="tile-title">Trim</span>
+                  <span class="tile-arrow">⇥</span>
+                </div>
+                <div class="tile-sub">Comp to layers</div>
+              </button>
+
+              <button type="button" id="btn-fit-comp" class="tile-btn tile-dark" title="Click: Zoom proportionally to fill comp (never distorts) · Shift+Click: Fit inside comp">
+                <div class="tile-top">
+                  <span class="dot-icon dot-icon-sm" data-icon="fitcomp"></span>
+                  <span class="tile-title">Fit</span>
+                  <span class="tile-arrow">⤢</span>
+                </div>
+                <div class="tile-sub" id="fit-comp-sub">Fill comp · Uniform</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 03 CREATE LAYER -->
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">03</span> CREATE LAYER</span>
+            <span class="parent-status" id="create-parent-status" title="Default: Parenting ON (green) · Hold Shift: Parenting OFF (red)">
+              <span class="parent-dot" aria-hidden="true"></span>
+              <span class="parent-lbl">Parenting</span>
+            </span>
+          </div>
+          <div class="create-grid">
+            <button type="button" class="create-tile" data-create="null" title="Click: Parent selected to Null · Shift+Click: Unparented">
+              <span class="dot-icon" data-icon="null"></span><span>Null</span>
+            </button>
+            <button type="button" class="create-tile" data-create="text" title="Click: Parent to source · Shift+Click: Unparented">
+              <span class="dot-icon" data-icon="text"></span><span>Text</span>
+            </button>
+            <button type="button" class="create-tile" data-create="solid" title="Click: Parent to source · Shift+Click: Unparented">
+              <span class="dot-icon" data-icon="solid"></span><span>Solid</span>
+            </button>
+            <button type="button" class="create-tile" data-create="adjustment" title="Click: Parent to source · Shift+Click: Unparented">
+              <span class="dot-icon" data-icon="adjust"></span><span>Adjust</span>
+            </button>
+            <button type="button" class="create-tile" data-create="shape" title="Click: Parent to source · Shift+Click: Unparented">
+              <span class="dot-icon" data-icon="shape"></span><span>Shape</span>
+            </button>
+            <button type="button" class="create-tile" data-create="light" title="Click: Parent to source · Shift+Click: Unparented">
+              <span class="dot-icon" data-icon="light"></span><span>Light</span>
+            </button>
+            <button type="button" class="create-tile" data-create="camera" title="Click: Parent to source · Shift+Click: Unparented">
+              <span class="dot-icon" data-icon="camera"></span><span>Camera</span>
+            </button>
+            <button type="button" class="create-tile create-props-tile" id="btn-layer-props" title="Open settings dialog for selected Light, Solid, Null, Adjustment, or Camera layer">
+              <span class="dot-icon" data-icon="props"></span><span>Properties</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 04 TIMELINE UTILS -->
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">04</span> TIMELINE UTILS</span>
+            <span class="badge-tag">⇧ FX RENAME</span>
+          </div>
+          <div class="util-row-4">
+            <button type="button" class="btn-dark" id="btn-sequence" title="Arrange selected layers end-to-end">Sequence</button>
+            <button type="button" class="btn-dark" id="btn-invert" title="Reverse layer order">Invert</button>
+            <button type="button" class="btn-dark" id="btn-copy-fx" title="Copy effects from selected layer">Copy FX</button>
+            <button type="button" class="btn-dark" id="btn-paste-fx" title="Paste copied effects to selected layers">Paste FX</button>
+          </div>
+          <div class="rename-row">
+            <input type="text" id="input-rename" class="field-input" placeholder="Prefix (Shift+Click = FX Name)" />
+            <button type="button" class="btn-dark btn-rename" id="btn-rename">
+              <span>Rename</span><span class="mini-badge" id="rename-fx-tag">⇧FX</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 05 ALIGN -->
+        <div class="module align-mod">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">05</span> ALIGN</span>
+            <span class="badge-tag">DISTRIBUTE</span>
+          </div>
+          <div class="align-panel">
+            <div class="align-to-row">
+              <span class="align-lbl">Align Layers to:</span>
+              <select id="align-to-select" class="align-select" title="After Effects Align Target">
+                <option value="composition">Composition</option>
+                <option value="selection">Selection</option>
+              </select>
+            </div>
+            <div class="align-row-6" role="group" aria-label="Align Layers">
+              <button type="button" class="align-btn" data-align="left" title="Align Left">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="2" width="1.8" height="16" fill="currentColor"/><rect x="6" y="4.5" width="11" height="4.5" rx="0.8" fill="currentColor"/><rect x="6" y="11" width="7" height="4.5" rx="0.8" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-align="hcenter" title="Align Horizontally">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="9.1" y="2" width="1.8" height="16" fill="currentColor"/><rect x="3.5" y="4.5" width="13" height="4.5" rx="0.8" fill="currentColor"/><rect x="5.5" y="11" width="9" height="4.5" rx="0.8" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-align="right" title="Align Right">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="15.2" y="2" width="1.8" height="16" fill="currentColor"/><rect x="3" y="4.5" width="11" height="4.5" rx="0.8" fill="currentColor"/><rect x="7" y="11" width="7" height="4.5" rx="0.8" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-align="top" title="Align Top">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="1.8" fill="currentColor"/><rect x="4.5" y="6" width="4.5" height="11" rx="0.8" fill="currentColor"/><rect x="11" y="6" width="4.5" height="7" rx="0.8" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-align="vcenter" title="Align Vertically">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="9.1" width="16" height="1.8" fill="currentColor"/><rect x="4.5" y="3.5" width="4.5" height="13" rx="0.8" fill="currentColor"/><rect x="11" y="5.5" width="4.5" height="9" rx="0.8" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-align="bottom" title="Align Bottom">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="15.2" width="16" height="1.8" fill="currentColor"/><rect x="4.5" y="3" width="4.5" height="11" rx="0.8" fill="currentColor"/><rect x="11" y="7" width="4.5" height="7" rx="0.8" fill="currentColor"/></svg>
+              </button>
+            </div>
+            <div class="align-sep"></div>
+            <div class="align-lbl">Distribute Layers:</div>
+            <div class="align-row-6" role="group" aria-label="Distribute Layers">
+              <button type="button" class="align-btn" data-distribute="dist_top" title="Distribute Top Edges">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="1.5" fill="currentColor"/><rect x="6" y="5.5" width="8" height="3.2" rx="0.7" fill="currentColor"/><rect x="2" y="11" width="16" height="1.5" fill="currentColor"/><rect x="4" y="13.5" width="12" height="3.5" rx="0.7" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-distribute="dist_vcenter" title="Distribute Vertical Centers">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="5.2" width="16" height="1.4" fill="currentColor"/><rect x="5" y="3.5" width="10" height="4.8" rx="0.7" fill="currentColor"/><rect x="2" y="13.4" width="16" height="1.4" fill="currentColor"/><rect x="3.5" y="11.7" width="13" height="4.8" rx="0.7" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-distribute="dist_bottom" title="Distribute Bottom Edges">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="3" width="8" height="3.2" rx="0.7" fill="currentColor"/><rect x="2" y="7.2" width="16" height="1.5" fill="currentColor"/><rect x="4" y="11.3" width="12" height="3.5" rx="0.7" fill="currentColor"/><rect x="2" y="15.8" width="16" height="1.5" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-distribute="dist_left" title="Distribute Left Edges">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="2" width="1.5" height="16" fill="currentColor"/><rect x="5.5" y="5" width="3.2" height="10" rx="0.7" fill="currentColor"/><rect x="11" y="2" width="1.5" height="16" fill="currentColor"/><rect x="13.5" y="3.5" width="3.5" height="13" rx="0.7" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-distribute="dist_hcenter" title="Distribute Horizontal Centers">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.2" y="2" width="1.4" height="16" fill="currentColor"/><rect x="3.5" y="5" width="4.8" height="10" rx="0.7" fill="currentColor"/><rect x="13.4" y="2" width="1.4" height="16" fill="currentColor"/><rect x="11.7" y="3.5" width="4.8" height="13" rx="0.7" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="align-btn" data-distribute="dist_right" title="Distribute Right Edges">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="3.2" height="10" rx="0.7" fill="currentColor"/><rect x="7.2" y="2" width="1.5" height="16" fill="currentColor"/><rect x="11.3" y="3.5" width="3.5" height="13" rx="0.7" fill="currentColor"/><rect x="15.8" y="2" width="1.5" height="16" fill="currentColor"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ==================== MOTION TAB ==================== -->
+      <section id="tab-motion" class="tab-panel">
+
+        <div class="module ce-studio" id="curve-engine-studio">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">01</span> CURVE ENGINE</span>
+            <div class="head-chips">
+              <button type="button" class="icon-sq" id="btn-read-curve" title="Read curve from selected AE keyframes">READ</button>
+              <button type="button" class="icon-sq" id="btn-save-curve" title="Save current curve as preset">SAVE</button>
+              <button type="button" class="icon-sq" id="btn-zoom-out" title="Zoom Out">−</button>
+              <button type="button" class="icon-sq" id="btn-zoom-fit" title="Fit Curve">FIT</button>
+              <button type="button" class="icon-sq" id="btn-zoom-in" title="Zoom In">+</button>
+              <button type="button" class="icon-sq" id="btn-mirror" title="Mirror Curve Horizontally/Vertically"><span class="dot-icon dot-icon-sm" data-icon="mirror"></span></button>
+            </div>
+          </div>
+
+          <div class="ce-main-split">
+            <!-- LEFT / TOP: GRAPH VIEWPORT + COORDS + ACTION CONTROLS -->
+            <div class="ce-graph-col">
+              <div class="canvas-well ce-canvas-well">
+                <canvas id="bezier-canvas"></canvas>
+              </div>
+              <div class="ce-coords-bar">
+                <span class="ce-coords-lbl">BEZIER</span>
+                <input type="text" id="bezier-input" class="field-input mono" value="0.33, 0.00, 0.67, 1.00" spellcheck="false" aria-label="Cubic-Bezier coordinates" />
+              </div>
+
+              <!-- COMFORTABLE ACTION BAR ALWAYS GLUED RIGHT UNDER THE GRAPH -->
+              <div class="ce-footer-bar">
+                <div class="ce-foot-top">
+                  <div class="ce-foot-left">
+                    <button type="button" class="ce-round-btn" id="btn-curve-undo" title="Undo Curve Edit (Ctrl+Z)" disabled>↩</button>
+                    <button type="button" class="ce-round-btn" id="btn-curve-redo" title="Redo Curve Edit (Ctrl+Y)" disabled>↪</button>
+                    <span class="ce-foot-sep" aria-hidden="true"></span>
+                    <button type="button" class="ce-pill-btn" id="btn-curve-reset" title="Reset curve to default Easy Ease">↻ Reset</button>
+                  </div>
+                  <div class="ce-foot-io">
+                    <input type="file" id="curve-import-input" accept=".json,.aethercurves,.txt,.css" style="display:none;" />
+                    <button type="button" class="ce-pill-btn" id="btn-curve-import" title="Import Graph Library (.aethercurves / .json)">↓ Import</button>
+                    <button type="button" class="ce-pill-btn" id="btn-curve-export" title="Export Graph Library (.aethercurves)">↑ Export</button>
+                  </div>
+                </div>
+                <div class="ce-foot-cta">
+                  <button type="button" class="ce-pill-btn ce-preview-btn" id="btn-curve-preview" title="Animate motion dot along curve (Space)">▶ Preview</button>
+                  <button type="button" class="btn-accent ce-apply-btn" id="btn-apply-curve" title="Apply curve to selected After Effects keyframes">✓ Apply</button>
+                </div>
+              </div>
+            </div>
+
+              <!-- SIDEBAR / BOTTOM: PRESETS (COMMON / CUSTOM / FAVORITES) + CURVE OPTIONS -->
+              <div class="ce-side-col">
+                <div class="ce-panel-box">
+                  <div class="ce-box-head">
+                    <span class="ce-box-title">Presets <span class="ce-info-dot" title="Click to load curve · Dbl-click to apply to AE · Click heart to Favorite">i</span></span>
+                  </div>
+                  <div class="ce-ptab-bar" role="tablist">
+                    <button type="button" class="ce-ptab active" data-ptab="common">Common</button>
+                    <button type="button" class="ce-ptab" data-ptab="custom">Custom</button>
+                    <button type="button" class="ce-ptab" data-ptab="favorites">Favorites</button>
+                  </div>
+                  <div class="preset-grid ce-preset-grid" id="preset-grid"></div>
+                </div>
+
+                <div class="ce-panel-box ce-opts-box" id="ce-opts-box">
+                  <button type="button" class="ce-opts-toggle" id="btn-ce-opts-toggle" aria-expanded="true">
+                    <span>Curve Options</span>
+                    <span class="ce-chevron">^</span>
+                  </button>
+                  <div class="ce-opts-body" id="ce-opts-body">
+                    <div class="ce-opt-row">
+                      <span>Interpolation</span>
+                      <select id="ce-interp-select" class="ce-select" title="Curve application method">
+                        <option value="bezier">Bezier</option>
+                        <option value="influence">Influence</option>
+                        <option value="velocity">Velocity</option>
+                        <option value="linear">Linear</option>
+                      </select>
+                    </div>
+                    <label class="ce-opt-row ce-switch-row" title="Snap handles softly to clean grid increments while dragging">
+                      <span>Auto Handle</span>
+                      <span class="ce-switch">
+                        <input type="checkbox" id="chk-ce-auto" checked />
+                        <span class="ce-switch-track"></span>
+                      </span>
+                    </label>
+                    <label class="ce-opt-row ce-switch-row" title="Mirror opposite handle symmetrically while dragging">
+                      <span>Lock Handles</span>
+                      <span class="ce-switch">
+                        <input type="checkbox" id="chk-ce-lock" />
+                        <span class="ce-switch-track"></span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ==================== A.I TOOLS (VIDEO AI & AUDIO AI) ==================== -->
+      <section id="tab-ai" class="tab-panel">
+
+        <!-- 01 BEAT MARKERS (AUDIO AI) -->
+        <div class="module" data-aicat="audio">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">01</span> BEAT MARKERS</span>
+            <div class="head-chips">
+              <span class="badge-tag badge-accent" id="beat-count-badge">0 BEATS</span>
+              <button type="button" class="icon-sq" id="btn-audio-load" title="Load selected audio layer from AE">LOAD</button>
+            </div>
+          </div>
+
+          <div class="wave-well" id="wave-well">
+            <canvas id="audio-wave-canvas"></canvas>
+            <div class="wave-overlay">
+              <span id="audio-track-name">No audio loaded — click LOAD</span>
+              <span class="mono-accent" id="audio-bpm-readout">—</span>
+            </div>
+          </div>
+
+          <div class="audio-ctrl-row">
+            <span class="ctrl-lbl">SENS</span>
+            <input type="range" id="beat-sens" class="aether-range" min="10" max="100" value="65" />
+            <span class="mono-val" id="beat-sens-val">65%</span>
+            <div class="band-seg">
+              <button type="button" class="band-btn active" data-band="all">ALL</button>
+              <button type="button" class="band-btn" data-band="kick">KICK</button>
+              <button type="button" class="band-btn" data-band="snare">SNR</button>
+            </div>
+          </div>
+
+          <div class="audio-btn-row">
+            <button type="button" class="btn-accent flex-1" id="btn-add-beats">ADD MARKERS</button>
+            <button type="button" class="btn-dark" id="btn-snap-beats" title="Snap selected layers to nearest beat marker">SNAP</button>
+            <button type="button" class="btn-dark" id="btn-seq-beats" title="Sequence selected layers across beat markers">SEQ BEATS</button>
+          </div>
+        </div>
+
+        <!-- 02 VOICE ISOLATION -->
+        <div class="module" data-aicat="audio">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">02</span> VOICE ISOLATION</span>
+            <div class="band-seg">
+              <button type="button" class="band-btn active" data-vmode="music">MUSIC</button>
+              <button type="button" class="band-btn" data-vmode="noise">NOISY SCENE</button>
+            </div>
+          </div>
+
+          <div class="vocal-top-row">
+            <button type="button" class="btn-accent flex-1" id="btn-isolate-vocals">
+              <span class="dot-icon" data-icon="mic"></span>
+              <span id="vocal-btn-lbl">ISOLATE VOCALS</span>
+            </button>
+            <div class="band-seg">
+              <button type="button" class="band-btn active" id="btn-aud-orig" title="Preview original audio">ORIG</button>
+              <button type="button" class="band-btn" id="btn-aud-vocal" title="Preview isolated vocals">VOCAL</button>
+              <button type="button" class="band-btn" id="btn-aud-play" title="Play / Stop preview">▶</button>
+            </div>
+          </div>
+
+          <div class="prog-meta">
+            <span id="vocal-status-txt">READY · SELECT AUDIO LAYER</span>
+            <span class="mono-accent" id="vocal-pct-txt">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="vocal-prog-fill"></div>
+          </div>
+        </div>
+
+        <!-- 01 AI INTERPOLATION (VIDEO AI) -->
+        <div class="module" data-aicat="video">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">01</span> AI INTERPOLATION</span>
+            <div class="head-chips">
+              <span class="badge-tag badge-accent">RIFE</span>
+            </div>
+          </div>
+
+          <div class="interp-row">
+            <div class="band-seg" id="interp-mult-seg" title="Frame rate multiplier">
+              <button type="button" class="band-btn" data-imult="2">2X</button>
+              <button type="button" class="band-btn active" data-imult="4">4X</button>
+              <button type="button" class="band-btn" data-imult="8">8X</button>
+              <button type="button" class="band-btn" data-imult="16">16X</button>
+            </div>
+          </div>
+
+          <div class="interp-opts">
+            <button type="button" class="chip-toggle is-on" id="btn-interp-dedup" title="Skip duplicate/dead anime cels before interpolating">DEDUP</button>
+            <button type="button" class="chip-toggle is-on" id="btn-interp-scene" title="Preserve hard cuts instead of warping across edits">SCENE</button>
+            <button type="button" class="chip-toggle is-on" id="btn-interp-tr" title="Auto-enable Time Remap for Curve Engine speed ramps">AUTO TR</button>
+            <div class="band-seg" id="interp-fmt-seg" title="Output format (ProRes 422 HQ scrubs fast in AE)">
+              <button type="button" class="band-btn active" data-ifmt="prores">PRORES</button>
+              <button type="button" class="band-btn" data-ifmt="mp4">MP4</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent" id="btn-interp-run">
+            <span class="dot-icon" data-icon="film"></span>
+            <span id="interp-run-lbl">INTERPOLATE CLIP</span>
+          </button>
+
+          <div class="prog-meta">
+            <span id="interp-status-txt">READY · RIFE PRO 4.9 GPU</span>
+            <span class="mono-accent" id="interp-pct-txt">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="interp-prog-fill"></div>
+          </div>
+        </div>
+
+        <!-- 02 DEAD FRAME REMOVER (VIDEO AI) -->
+        <div class="module" data-aicat="video">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">02</span> DEAD FRAME REMOVER</span>
+            <div class="head-chips">
+              <span class="badge-tag badge-accent">HIGH ACC</span>
+              <button type="button" class="chip-toggle" id="btn-df-small" title="Ultra-sensitive threshold for subtle motion">SMALL MOV</button>
+            </div>
+          </div>
+          <div class="df-actions">
+            <button type="button" class="btn-accent df-scan-btn" id="btn-df-scan">
+              <span class="dot-icon" data-icon="film"></span>
+              <span id="df-scan-label">SCAN &amp; REMOVE</span>
+            </button>
+            <button type="button" class="btn-dark df-rmv-btn" id="btn-df-rmv" title="Remove selected Time Remap keyframes (Shift+Click: Clear all)">RMV KF</button>
+          </div>
+          <div class="df-roi-row">
+            <button type="button" class="btn-dark df-subj-btn" id="btn-df-subject" title="Capture frame to pick a single subject (ignores background & other subjects)">
+              <span class="dot-icon dot-icon-sm" data-icon="target"></span>
+              <span id="df-subj-lbl">PICK SUBJECT (FULL FRAME)</span>
+            </button>
+            <button type="button" class="icon-sq df-subj-clr" id="btn-df-subj-refresh" title="Refresh frame at current playhead" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
+            <button type="button" class="icon-sq df-subj-clr" id="btn-df-subj-clr" title="Clear Subject ROI and reset to Full Frame" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+          </div>
+          <div class="df-roi-wrap" id="df-roi-wrap" style="display:none;">
+            <canvas id="df-roi-canvas"></canvas>
+            <div class="df-roi-hint" id="df-roi-hint">Click subject or drag box · Double-click to reset</div>
+          </div>
+          <div class="prog-meta">
+            <span id="df-status-txt">READY · SELECT VIDEO CLIPS</span>
+            <span class="mono-accent" id="df-count-txt">0/0 · 0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="df-prog-fill"></div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ==================== PROJECT TAB ==================== -->
+      <section id="tab-project" class="tab-panel">
+
+        <div class="sub-nav-2">
+          <button type="button" class="sub-pill active" data-projview="tools">Comp &amp; Tools</button>
+          <button type="button" class="sub-pill" data-projview="library">Asset Library</button>
+        </div>
+
+        <!-- VIEW 1: COMP & TOOLS -->
+        <div id="proj-view-tools" class="proj-view active">
+          <div class="module" id="comp-ctrl-module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">01</span> ACTIVE COMP</span>
+              <div class="head-chips comp-head-chips">
+                <div class="comp-lyr-pair">
+                  <span class="badge-tag badge-accent badge-compact" id="comp-lyr" title="Layers in active composition">—L</span>
+                  <span class="badge-tag badge-compact badge-proj" id="comp-proj-lyr" title="Total layers across all compositions in the project">—T</span>
+                </div>
+                <label class="comp-bg-pick" title="Composition background color">
+                  <input type="color" id="comp-bg-in" value="#000000" />
+                </label>
+                <button type="button" class="chip-toggle" id="btn-comp-mb" title="Toggle composition Motion Blur switch">MB</button>
+                <button type="button" class="icon-sq" id="btn-refresh-comp" title="Refresh from active composition"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
+              </div>
+            </div>
+
+            <div class="comp-name-row">
+              <input type="text" id="comp-name" class="field-input comp-name-in" placeholder="Open a comp or click ↻" spellcheck="false" title="Active composition name (Enter to apply)" />
+            </div>
+
+            <div class="comp-preset-row">
+              <div class="band-seg comp-res-presets" id="comp-res-presets" title="Quick composition resolution presets (auto-fits footage)">
+                <button type="button" class="band-btn" data-cw="1920" data-ch="1080">1080p</button>
+                <button type="button" class="band-btn" data-cw="3840" data-ch="2160">4K</button>
+                <button type="button" class="band-btn" data-cw="1080" data-ch="1920">9:16</button>
+                <button type="button" class="band-btn" data-cw="1080" data-ch="1080">1:1</button>
+              </div>
+              <button type="button" class="comp-fx-btn" id="btn-toggle-fx" title="Disable or enable all effects across all layers in the active composition">
+                <span class="dot-icon dot-icon-sm" data-icon="fx"></span>
+                <span id="btn-toggle-fx-lbl">Disable FX</span>
+              </button>
+            </div>
+
+            <div class="comp-params-grid">
+              <div class="comp-field-box comp-res-box">
+                <span class="stat-k">RESOLUTION</span>
+                <div class="comp-res-inputs">
+                  <input type="number" id="comp-w-in" class="comp-num-in" min="4" max="30000" step="1" placeholder="1920" title="Composition width in pixels (Enter to apply)" />
+                  <button type="button" class="icon-sq comp-swap-btn" id="btn-comp-swap" title="Swap Width &amp; Height (Landscape / Portrait)">⇄</button>
+                  <input type="number" id="comp-h-in" class="comp-num-in" min="4" max="30000" step="1" placeholder="1080" title="Composition height in pixels (Enter to apply)" />
+                </div>
+              </div>
+
+              <div class="comp-field-box">
+                <div class="comp-lbl-row">
+                  <span class="stat-k">FPS</span>
+                  <div class="comp-mini-pills" id="comp-fps-presets">
+                    <button type="button" class="comp-mini-btn" data-fps="23.976">23.98</button>
+                    <button type="button" class="comp-mini-btn" data-fps="30">30</button>
+                    <button type="button" class="comp-mini-btn" data-fps="60">60</button>
+                  </div>
+                </div>
+                <input type="number" id="comp-fps-in" class="comp-num-in" min="1" max="999" step="any" placeholder="30" title="Composition frame rate (Enter to apply)" />
+              </div>
+
+              <div class="comp-field-box">
+                <div class="comp-lbl-row">
+                  <span class="stat-k">DURATION</span>
+                  <button type="button" class="comp-mini-btn" id="btn-comp-fit" title="Fit comp duration to layers">FIT</button>
+                </div>
+                <input type="text" id="comp-dur-in" class="comp-num-in" placeholder="10.00s" spellcheck="false" title="Duration in seconds (e.g. 12.5) or mm:ss (Enter to apply)" />
+              </div>
+            </div>
+
+            <div class="df-roi-row comp-subj-row">
+              <button type="button" class="btn-dark df-subj-btn" id="btn-comp-subject" title="Capture active comp frame to lock a subject in the comp center across any comp change">
+                <span class="dot-icon dot-icon-sm" data-icon="target"></span>
+                <span id="comp-subj-lbl">LOCK SUBJECT (COMP CENTER)</span>
+              </button>
+              <button type="button" class="icon-sq df-subj-clr" id="btn-comp-subj-refresh" title="Refresh preview frame at current playhead" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
+              <button type="button" class="icon-sq df-subj-clr" id="btn-comp-subj-clr" title="Unlock subject centering" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+            </div>
+            <div class="df-roi-wrap comp-roi-wrap" id="comp-roi-wrap" style="display:none;">
+              <canvas id="comp-roi-canvas"></canvas>
+              <div class="df-roi-hint" id="comp-roi-hint">Click subject or drag a box · Auto-centers on any comp change</div>
+            </div>
+          </div>
+
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">02</span> PROJECT UTILITIES</span>
+            </div>
+            <div class="proj-3">
+              <button type="button" class="proj-tile" id="btn-organize">
+                <span class="dot-icon" data-icon="organize"></span>
+                <span>Organize</span>
+              </button>
+              <button type="button" class="proj-tile" id="btn-clean">
+                <span class="dot-icon" data-icon="clean"></span>
+                <span>Clean</span>
+              </button>
+              <button type="button" class="proj-tile" id="btn-render">
+                <span class="dot-icon" data-icon="render"></span>
+                <span>Render</span>
+              </button>
+            </div>
+            <div class="proj-2">
+              <button type="button" class="proj-tile proj-tile-warn" id="btn-remove-junk">
+                <span class="dot-icon" data-icon="trash"></span>
+                <span>Remove Junk</span>
+              </button>
+              <button type="button" class="proj-tile proj-tile-warn" id="btn-clear-ae-cache">
+                <span class="dot-icon" data-icon="purge"></span>
+                <span>Clear AE Cache</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">03</span> IMAGE PASTER</span>
+              <div class="mode-seg" id="paste-dest-seg" title="Where to add pasted images">
+                <button type="button" class="mode-opt active" data-pdest="comp">Comp</button>
+                <button type="button" class="mode-opt" data-pdest="proj">Proj</button>
+              </div>
+            </div>
+            <div class="paste-well" id="img-paste-zone" tabindex="0" title="Click Paste, press Ctrl+V, or drag &amp; drop any image or web URL">
+              <img id="img-paste-preview" class="paste-thumb" alt="" style="display:none;" />
+              <div class="paste-placeholder" id="img-paste-empty">
+                <span class="dot-icon dot-icon-sm" data-icon="image"></span>
+                <span>Ctrl+V · Drop Image / Web URL · Lossless PNG</span>
+              </div>
+            </div>
+            <div class="paste-meta-row" id="img-paste-meta" style="display:none;">
+              <span id="img-paste-dims">—</span>
+              <span class="mono-accent" id="img-paste-stat">IMPORTED</span>
+            </div>
+            <button type="button" class="btn-accent" id="btn-paste-img">
+              <span class="dot-icon dot-icon-sm" data-icon="clipboard"></span>
+              <span id="paste-btn-lbl">PASTE FROM CLIPBOARD</span>
+            </button>
+          </div>
+
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">04</span> MEDIA DOWNLOADER</span>
+              <div class="head-chips">
+                <span class="badge-tag badge-accent">YT · HLS · ANY</span>
+                <button type="button" class="chip-toggle is-on" id="btn-dl-autoimp" title="Auto-import finished download into After Effects">AUTO AE</button>
+              </div>
+            </div>
+
+            <div class="dl-url-row">
+              <input type="text" id="dl-url-input" class="field-input" placeholder="YouTube, IG, X, TikTok, .mp4, .m3u8 URL..." spellcheck="false" />
+              <button type="button" class="icon-sq" id="btn-dl-paste" title="Paste URL from clipboard &amp; auto-load preview"><span class="dot-icon dot-icon-sm" data-icon="clipboard"></span></button>
+              <button type="button" class="btn-dark" id="btn-dl-probe" title="Load live preview, duration &amp; available qualities">Load</button>
+            </div>
+
+            <div class="dl-info-bar" id="dl-info-bar" style="display:none;">
+              <span class="dl-info-title" id="dl-info-title">—</span>
+              <span class="mono-accent" id="dl-info-dur">—</span>
+            </div>
+
+            <div class="dl-preview-wrap" id="dl-preview-wrap" style="display:none;">
+              <div class="dl-video-stage" id="dl-video-stage" title="Click to Play / Pause preview">
+                <video id="dl-prev-vid" class="dl-prev-vid" playsinline preload="metadata"></video>
+                <audio id="dl-prev-aud" preload="metadata"></audio>
+                <div class="dl-aud-badge" id="dl-prev-audonly" style="display:none;">
+                  <span class="dot-icon dot-icon-sm" data-icon="audio"></span>
+                  <span>AUDIO STREAM</span>
+                </div>
+                <div class="dl-stage-overlay" id="dl-prev-loading" style="display:none;">
+                  <span id="dl-prev-load-txt">LOADING STREAM...</span>
+                </div>
+                <div class="dl-stage-tag" id="dl-prev-mode-tag" style="display:none;"></div>
+              </div>
+
+              <div class="dl-tl-box">
+                <div class="dl-tl-bar">
+                  <button type="button" class="icon-sq dl-tl-playbtn" id="btn-dl-play" title="Play / Pause preview">
+                    <span class="dot-icon dot-icon-sm" id="dl-play-icon" data-icon="play"></span>
+                  </button>
+                  <div class="dl-tl-readout">
+                    <span class="mono" id="dl-tl-time">0:00.0 / 0:00.0</span>
+                    <span class="mono-accent" id="dl-tl-span">FULL</span>
+                  </div>
+                  <div class="dl-tl-actions">
+                    <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setin" title="Cut Start (IN) at current playhead">[ IN</button>
+                    <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setout" title="Cut End (OUT) at current playhead">OUT ]</button>
+                    <button type="button" class="chip-toggle is-on" id="btn-dl-loop" title="Loop preview inside trimmed range">LOOP</button>
+                  </div>
+                </div>
+
+                <div class="dl-tl-track" id="dl-tl-track" title="Drag IN/OUT handles to trim · Drag selection to slide · Click/drag to scrub">
+                  <div class="dl-tl-rail"></div>
+                  <div class="dl-tl-shade dl-tl-shade-l" id="dl-tl-shade-l"></div>
+                  <div class="dl-tl-shade dl-tl-shade-r" id="dl-tl-shade-r"></div>
+                  <div class="dl-tl-sel" id="dl-tl-sel">
+                    <div class="dl-tl-handle dl-tl-handle-l" id="dl-tl-in" title="Drag Start point (IN)"></div>
+                    <div class="dl-tl-handle dl-tl-handle-r" id="dl-tl-out" title="Drag End point (OUT)"></div>
+                  </div>
+                  <div class="dl-tl-playhead" id="dl-tl-playhead">
+                    <div class="dl-tl-headcap"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="dl-ctrl-row">
+              <div class="band-seg" id="dl-kind-seg" title="Download stream mode">
+                <button type="button" class="band-btn active" data-dkind="video">VIDEO</button>
+                <button type="button" class="band-btn" data-dkind="video_noaudio">NO AUD</button>
+                <button type="button" class="band-btn" data-dkind="audio">MUSIC</button>
+              </div>
+              <div class="band-seg" id="dl-qual-seg" title="Maximum video resolution">
+                <button type="button" class="band-btn active" data-dqual="best">MAX</button>
+                <button type="button" class="band-btn" data-dqual="1080">1080</button>
+                <button type="button" class="band-btn" data-dqual="720">720</button>
+                <button type="button" class="band-btn" data-dqual="480">480</button>
+              </div>
+              <div class="band-seg" id="dl-afmt-seg" style="display:none;" title="Music output format">
+                <button type="button" class="band-btn active" data-dafmt="wav">WAV</button>
+                <button type="button" class="band-btn" data-dafmt="mp3">MP3</button>
+                <button type="button" class="band-btn" data-dafmt="m4a">M4A</button>
+              </div>
+            </div>
+
+            <div class="dl-trim-row" title="Optional Start / End trim (e.g. 0:15 to 0:45 or seconds)">
+              <span class="ctrl-lbl">IN</span>
+              <input type="text" id="dl-start-input" class="field-input mono dl-time-in" placeholder="0:00" spellcheck="false" />
+              <span class="ctrl-lbl">OUT</span>
+              <input type="text" id="dl-end-input" class="field-input mono dl-time-in" placeholder="Full" spellcheck="false" />
+              <button type="button" class="icon-sq" id="btn-dl-clrtrim" title="Clear Start/End trim"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+              <button type="button" class="icon-sq" id="btn-dl-folder" title="Choose save folder (default: Project or Downloads)"><span class="dot-icon dot-icon-sm" data-icon="folder"></span></button>
+            </div>
+
+            <button type="button" class="btn-accent" id="btn-dl-run">
+              <span class="dot-icon dot-icon-sm" data-icon="download"></span>
+              <span id="dl-run-lbl">DOWNLOAD MEDIA</span>
+            </button>
+
+            <div class="prog-meta">
+              <span id="dl-status-txt">READY · YT, SOCIAL, MP4, M3U8 SUPPORTED</span>
+              <span class="mono-accent" id="dl-pct-txt">0%</span>
+            </div>
+            <div class="prog-track">
+              <div class="prog-fill" id="dl-prog-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 2: ASSET LIBRARY (MINI FILE EXPLORER) -->
+        <div id="proj-view-library" class="proj-view">
+          <div class="module lib-module" id="lib-explorer-root">
+            <div class="lib-top-row">
+              <div class="folder-chips" id="folder-chips"></div>
+              <button type="button" class="btn-dark btn-add-folder" id="btn-add-folder" title="Pin a local root folder">+ Folder</button>
+            </div>
+
+            <div class="lib-search-row">
+              <input type="text" id="lib-search" class="field-input" placeholder="Search files, extensions, folders..." />
+              <div class="mode-seg" title="After Effects import destination">
+                <button type="button" class="mode-opt active" data-impmode="comp">Comp</button>
+                <button type="button" class="mode-opt" data-impmode="proj">Proj</button>
+              </div>
+              <div class="mode-seg" id="lib-view-seg" title="Switch Grid or Details view">
+                <button type="button" class="mode-opt active" data-lview="grid">Grid</button>
+                <button type="button" class="mode-opt" data-lview="list">List</button>
+              </div>
+            </div>
+
+            <div class="lib-filter-bar">
+              <div class="lib-filter-row" id="lib-filters">
+                <button type="button" class="filter-chip active" data-ftype="all">All</button>
+                <button type="button" class="filter-chip" data-ftype="video">Video</button>
+                <button type="button" class="filter-chip" data-ftype="audio">Audio</button>
+                <button type="button" class="filter-chip" data-ftype="image">Image</button>
+                <button type="button" class="filter-chip" data-ftype="fx">FX</button>
+                <button type="button" class="filter-chip" data-ftype="other" title="Projects, LUTs, 3D, Docs, Archives &amp; Other file types">Other</button>
+              </div>
+              <div class="lib-sort-wrap">
+                <select id="lib-sort-by" class="lib-select" title="Sort items by">
+                  <option value="name">Name</option>
+                  <option value="date">Date</option>
+                  <option value="size">Size</option>
+                  <option value="type">Type</option>
+                </select>
+                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-sortdir" title="Toggle ascending / descending sort">↑</button>
+                <button type="button" class="filter-chip lib-hidden-btn" id="btn-lib-hidden" title="Show hidden / dotfiles">.*</button>
+              </div>
+            </div>
+
+            <div class="lib-crumb" id="lib-crumb" style="display:none;">
+              <div class="lib-nav-btns">
+                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-back" title="Back (Alt+Left)">←</button>
+                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-fwd" title="Forward (Alt+Right)" disabled>→</button>
+                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-up" title="Up one folder (Backspace)">↑</button>
+              </div>
+              <div class="lib-crumb-trail" id="lib-crumb-path"></div>
+              <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-refresh" title="Refresh folder (F5)">↻</button>
+            </div>
+
+            <div class="lib-cmd-bar" id="lib-cmd-bar">
+              <button type="button" class="lib-cmd-btn" id="btn-lib-newfolder" title="New Folder (Ctrl+Shift+N)">+ New Folder</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-rename" title="Rename selected item (F2)" disabled>Rename</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-move" title="Move selected item(s) to another folder" disabled>Move</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-cut" title="Cut (Ctrl+X)" disabled>Cut</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-copy" title="Copy (Ctrl+C)" disabled>Copy</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-paste" title="Paste into current folder (Ctrl+V)" disabled>Paste</button>
+              <button type="button" class="lib-cmd-btn is-danger" id="btn-lib-delete" title="Delete / Recycle selected item(s) (Del)" disabled>Del</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-props" title="Properties &amp; File Type Info (Alt+Enter)" disabled>Info</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-explorer" title="Open in Windows Explorer">Explorer</button>
+            </div>
+
+            <div class="lib-grid" id="lib-grid" tabindex="0"></div>
+
+            <div class="lib-footer" id="lib-footer">
+              <span class="lib-footer-info" id="lib-footer-info">Pin a folder to browse</span>
+              <span class="lib-footer-clip" id="lib-footer-clip" style="display:none;"></span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- TAB 5: SHARE (TOKEN P2P PROJECT & FILE SHARING) -->
+      <section id="tab-share" class="tab-panel" role="tabpanel">
+        <div class="sub-nav-2" id="share-role-nav">
+          <button type="button" class="sub-tab-btn active" data-shview="send">Send (Host)</button>
+          <button type="button" class="sub-tab-btn" data-shview="receive">Receive (Join)</button>
+        </div>
+
+        <!-- VIEW 1: SENDER / HOST -->
+        <div id="share-view-send" class="share-view active">
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">01</span> TOKEN PAIRING</span>
+              <div class="head-chips">
+                <div class="mode-seg" id="share-mode-seg" title="Tunnel works over Internet (Zero DB); LAN Direct works instantly on local Wi-Fi / Tailscale">
+                  <button type="button" class="mode-opt active" data-shmode="tunnel">Tunnel</button>
+                  <button type="button" class="mode-opt" data-shmode="lan">LAN</button>
+                </div>
+                <span class="chip chip-live" id="share-host-badge">IDLE</span>
+              </div>
+            </div>
+
+            <div class="share-gen-row">
+              <button type="button" class="btn-accent flex-1" id="btn-share-gen" title="Generate a secure encrypted token for 1-to-1 connection">
+                <span class="dot-icon dot-icon-sm" data-icon="share"></span>
+                <span id="share-gen-lbl">GENERATE SHARE TOKEN</span>
+              </button>
+              <button type="button" class="icon-sq" id="btn-share-stop" title="Stop session &amp; revoke token" style="display:none;">
+                <span class="dot-icon dot-icon-sm" data-icon="close"></span>
+              </button>
+            </div>
+
+            <div class="share-token-box" id="share-token-box" style="display:none;">
+              <input type="text" id="share-token-out" class="field-input mono share-token-in" readonly spellcheck="false" title="Share this secret token privately with one Aether user" />
+              <button type="button" class="btn-dark share-copy-btn" id="btn-share-copy" title="Copy Share Token">
+                <span class="dot-icon dot-icon-sm" data-icon="copy"></span>
+                <span id="share-copy-lbl">Copy</span>
+              </button>
+            </div>
+
+            <div class="share-peer-bar" id="share-peer-bar">
+              <span class="share-lock-ico dot-icon dot-icon-sm" data-icon="lock"></span>
+              <span class="share-peer-txt" id="share-peer-txt">Generate a token to accept 1-to-1 peer</span>
+              <button type="button" class="btn-dark share-kick-btn" id="btn-share-kick" style="display:none;">Disconnect</button>
+            </div>
+
+            <div class="share-block-alert" id="share-block-alert" style="display:none;">
+              <span class="dot-icon dot-icon-sm" data-icon="shield"></span>
+              <span id="share-block-txt"></span>
+            </div>
+          </div>
+
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">02</span> SHARE QUEUE</span>
+              <div class="head-chips">
+                <span class="chip" id="share-outbox-count">0 ITEMS</span>
+              </div>
+            </div>
+
+            <div class="share-add-grid">
+              <button type="button" class="btn-accent btn-share-proj" id="btn-share-proj" title="Collect .aep, footage, audio, sequences &amp; Aether temp assets cleanly">
+                <span class="dot-icon dot-icon-sm" data-icon="package"></span>
+                <span>WHOLE PROJECT</span>
+              </button>
+              <button type="button" class="btn-dark" id="btn-share-layer" title="Add selected timeline clip or audio source">
+                <span class="dot-icon dot-icon-sm" data-icon="film"></span>
+                <span>Selected Clip</span>
+              </button>
+              <button type="button" class="btn-dark" id="btn-share-pick" title="Pick any video, audio, image, .ffx or .aep file">
+                <span class="dot-icon dot-icon-sm" data-icon="folder"></span>
+                <span>Pick File</span>
+              </button>
+            </div>
+
+            <div class="share-dropzone" id="share-dropzone" title="Drop files here to add to Share Queue">
+              <span>Drop video, audio, image or .ffx files here</span>
+            </div>
+
+            <div class="share-list" id="share-outbox-list"></div>
+
+            <div class="prog-meta">
+              <span id="share-prog-txt">READY · TOKEN P2P 1-TO-1</span>
+              <span class="mono-accent" id="share-prog-pct">0%</span>
+            </div>
+            <div class="prog-track">
+              <div class="prog-fill" id="share-prog-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 2: RECEIVER / JOIN -->
+        <div id="share-view-receive" class="share-view">
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">01</span> CONNECT VIA TOKEN</span>
+              <div class="head-chips">
+                <button type="button" class="pill-toggle active" id="btn-share-autoae" title="Auto-open &amp; relink AE project or auto-import selective media">AUTO AE</button>
+                <span class="chip chip-live" id="share-rx-badge">OFFLINE</span>
+              </div>
+            </div>
+
+            <div class="dl-url-row">
+              <input type="text" id="share-token-in" class="field-input mono" placeholder="Paste AE-T-... or AE-L-... token" spellcheck="false" />
+              <button type="button" class="icon-sq" id="btn-share-paste" title="Paste Share Token from clipboard">
+                <span class="dot-icon dot-icon-sm" data-icon="clipboard"></span>
+              </button>
+              <button type="button" class="btn-accent dl-load-btn" id="btn-share-conn">Connect</button>
+            </div>
+
+            <div class="share-block-alert" id="share-rx-alert" style="display:none;">
+              <span class="dot-icon dot-icon-sm" data-icon="shield"></span>
+              <span id="share-rx-alert-txt"></span>
+            </div>
+
+            <div class="share-dest-row">
+              <span class="stat-k">SAVE TO</span>
+              <span class="share-dest-path" id="share-dest-lbl">Downloads/Aether_Shared</span>
+              <button type="button" class="icon-sq" id="btn-share-dest" title="Choose save destination folder">
+                <span class="dot-icon dot-icon-sm" data-icon="folder"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">02</span> SHARED FILES &amp; INBOX</span>
+              <div class="head-chips">
+                <span class="chip" id="share-remote-count">0 READY</span>
+              </div>
+            </div>
+
+            <div class="share-list" id="share-remote-list"></div>
+
+            <div class="share-sendback-row" id="share-sendback-row" style="display:none;">
+              <button type="button" class="btn-dark flex-1" id="btn-share-sendback-pick" title="Send a file back through the connected 1-to-1 session">
+                <span class="dot-icon dot-icon-sm" data-icon="share"></span>
+                <span>Send File Back to Peer</span>
+              </button>
+            </div>
+
+            <div class="share-hist-head" id="share-hist-head" style="display:none;">RECEIVED HISTORY</div>
+            <div class="share-list" id="share-history-list"></div>
+
+            <div class="prog-meta">
+              <span id="share-rx-prog-txt">ENTER TOKEN TO PAIR 1-TO-1</span>
+              <span class="mono-accent" id="share-rx-prog-pct">0%</span>
+            </div>
+            <div class="prog-track">
+              <div class="prog-fill" id="share-rx-prog-fill"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- STATUS FOOTER -->
+    <footer class="status-bar" id="status-bar">
+      <span class="status-dot"></span>
+      <span class="status-text" id="status-text">Ready</span>
+    </footer>
+
+    <!-- SETTINGS OVERLAY -->
+    <div class="overlay" id="settings-overlay" aria-hidden="true">
+      <div class="overlay-head">
+        <span class="mod-title"><span class="dot-icon dot-icon-sm mod-num" data-icon="gear"></span> AETHER SETTINGS</span>
+        <button type="button" class="icon-sq" id="btn-close-settings" title="Close Settings"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+      </div>
+      <div class="overlay-body">
+        <div class="module">
+          <div class="mod-head"><span class="mod-title"><span class="mod-num">01</span> THEME &amp; ACCENT</span></div>
+          <div class="pref-block-lbl">Base Surface</div>
+          <div class="surface-grid" id="surface-list"></div>
+          <div class="pref-block-lbl">Accent Color</div>
+          <div class="swatch-grid" id="theme-list"></div>
+          <div class="pref-row">
+            <span>Custom Accent</span>
+            <label class="color-pick-wrap" title="Pick any custom accent color">
+              <input type="color" id="accent-color-picker" value="#FF4D2A" />
+              <span class="mono-val" id="accent-hex-lbl">#FF4D2A</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">02</span> CUSTOM BACKGROUND</span>
+            <span class="badge-tag" id="bg-type-badge">SOLID</span>
+          </div>
+          <div class="bg-file-pill" id="bg-drop-zone" title="Drop an image or video here, or click Choose">
+            <span class="dot-icon dot-icon-sm" data-icon="image"></span>
+            <span class="bg-file-name" id="bg-file-name">None — Solid Surface</span>
+          </div>
+          <input type="file" id="bg-file-input" style="display:none;" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.mp4,.webm,.mov,.m4v" />
+          <div class="bg-btn-row">
+            <button type="button" class="btn-accent flex-1" id="btn-pick-bg">Choose Image / Video</button>
+            <button type="button" class="btn-dark" id="btn-toggle-bg-vid" style="display:none;" title="Play/Pause Background Video">Pause</button>
+            <button type="button" class="btn-dark" id="btn-clear-bg" title="Reset to solid theme background">Clear</button>
+          </div>
+          <div class="pref-slider-row">
+            <span>BG Opacity</span>
+            <input type="range" id="bg-opacity-range" class="aether-range" min="10" max="100" value="85" />
+            <span class="mono-val pref-num" id="bg-opacity-val">85%</span>
+          </div>
+          <div class="pref-slider-row">
+            <span>BG Blur</span>
+            <input type="range" id="bg-blur-range" class="aether-range" min="0" max="32" value="6" />
+            <span class="mono-val pref-num" id="bg-blur-val">6px</span>
+          </div>
+          <div class="pref-slider-row">
+            <span>UI Glass</span>
+            <input type="range" id="bg-glass-range" class="aether-range" min="20" max="96" value="72" />
+            <span class="mono-val pref-num" id="bg-glass-val">72%</span>
+          </div>
+          <div class="pref-slider-row">
+            <span>BG Dim</span>
+            <input type="range" id="bg-dim-range" class="aether-range" min="0" max="80" value="30" />
+            <span class="mono-val pref-num" id="bg-dim-val">30%</span>
+          </div>
+          <div class="pref-row">
+            <span>Media Fit</span>
+            <div class="mode-seg" id="bg-fit-seg">
+              <button type="button" class="mode-opt active" data-bgfit="cover">Cover</button>
+              <button type="button" class="mode-opt" data-bgfit="contain">Contain</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="mod-head"><span class="mod-title"><span class="mod-num">03</span> DISPLAY &amp; STYLE</span></div>
+          <div class="pref-row">
+            <span>UI Blur Glass</span>
+            <button type="button" class="chip-toggle is-on" id="btn-toggle-glass" title="Toggle ColorOS 17 frosted UI blur glass (animations stay active)">ON · FROSTED</button>
+          </div>
+          <div class="pref-row">
+            <span>Icon Style</span>
+            <div class="mode-seg" id="iconstyle-seg">
+              <button type="button" class="mode-opt active" data-iconstyle="vector">Crisp SVG</button>
+              <button type="button" class="mode-opt" data-iconstyle="dot">Dot Matrix</button>
+            </div>
+          </div>
+          <div class="pref-row">
+            <span>UI Scale</span>
+            <div class="mode-seg" id="scale-seg">
+              <button type="button" class="mode-opt" data-scale="0.92">90%</button>
+              <button type="button" class="mode-opt active" data-scale="1">100%</button>
+              <button type="button" class="mode-opt" data-scale="1.08">110%</button>
+              <button type="button" class="mode-opt" data-scale="1.15">115%</button>
+            </div>
+          </div>
+          <div class="pref-row">
+            <span>Corners</span>
+            <div class="mode-seg" id="corners-seg">
+              <button type="button" class="mode-opt" data-corners="sharp">Sharp</button>
+              <button type="button" class="mode-opt active" data-corners="standard">Std</button>
+              <button type="button" class="mode-opt" data-corners="round">Soft</button>
+            </div>
+          </div>
+          <div class="pref-row">
+            <span>Density</span>
+            <div class="mode-seg" id="compact-seg">
+              <button type="button" class="mode-opt active" data-compact="0">Normal</button>
+              <button type="button" class="mode-opt" data-compact="1">Compact</button>
+            </div>
+          </div>
+          <div class="pref-row">
+            <span>FX Name Max</span>
+            <div class="mode-seg" id="fxcap-seg">
+              <button type="button" class="mode-opt active" data-fxcap="16">16ch</button>
+              <button type="button" class="mode-opt" data-fxcap="22">22ch</button>
+              <button type="button" class="mode-opt" data-fxcap="30">30ch</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="module">
+          <div class="mod-head"><span class="mod-title"><span class="mod-num">04</span> TABS &amp; RESET</span></div>
+          <div class="pref-row">
+            <span>Startup Tab</span>
+            <div class="mode-seg" id="starttab-seg">
+              <button type="button" class="mode-opt active" data-starttab="first">First Tab</button>
+              <button type="button" class="mode-opt" data-starttab="last">Last Used</button>
+            </div>
+          </div>
+          <div class="tab-order-list" id="tab-order-list"></div>
+          <button type="button" class="btn-dark" id="btn-reset-prefs" title="Restore default visual &amp; background settings">Reset Settings to Default</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAVE / RENAME CURVE MODAL -->
+    <div class="modal-backdrop" id="curve-modal" aria-hidden="true">
+      <div class="modal-box">
+        <div class="mod-head">
+          <span class="mod-title" id="curve-modal-title">SAVE CURVE</span>
+          <button type="button" class="icon-sq" id="btn-modal-close"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+        </div>
+        <div class="modal-preview-row">
+          <div class="modal-svg-well" id="modal-curve-svg"></div>
+          <div class="modal-meta">
+            <span class="stat-k">CUBIC-BEZIER</span>
+            <span class="mono-accent" id="modal-curve-vals">0.33, 0.00, 0.67, 1.00</span>
+          </div>
+        </div>
+        <input type="text" id="curve-name-input" class="field-input" placeholder="e.g. Smooth 1, Whip In..." maxlength="24" />
+        <div class="modal-actions">
+          <button type="button" class="btn-dark flex-1" id="btn-modal-cancel">Cancel</button>
+          <button type="button" class="btn-accent flex-1" id="btn-modal-confirm">Save Preset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXPLORER CONTEXT MENU & MODAL -->
+    <div class="lib-ctx-menu" id="lib-ctx-menu" role="menu" aria-hidden="true"></div>
+    <div class="modal-backdrop" id="lib-modal" aria-hidden="true">
+      <div class="modal-box lib-modal-box">
+        <div class="mod-head">
+          <span class="mod-title" id="lib-modal-title">EXPLORER</span>
+          <button type="button" class="icon-sq" id="btn-lib-modal-close"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+        </div>
+        <div class="lib-modal-body" id="lib-modal-body"></div>
+        <div class="modal-actions" id="lib-modal-actions"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="./js/CSInterface.js"></script>
+  <script src="./js/core_paths.js"></script>
+  <script src="./js/bezier.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/interp.js"></script>
+  <script src="./js/library.js"></script>
+  <script src="./js/share.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>

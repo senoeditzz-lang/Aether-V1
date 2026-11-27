@@ -1,0 +1,10 @@
+# Third-party packages imported by host/*.py.
+# No version pins: CPython 3.14-compatible minimums are not verified here.
+imageio-ffmpeg
+numpy
+onnxruntime-directml  # provides the `onnxruntime` import with DirectML
+Pillow
+yt-dlp
+
+# host/share_tools.py is stdlib-only.
+# OpenCV (`cv2`) and `soundfile` are not currently imported.

@@ -1,0 +1,22 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Machine-specific runtime bindings & caches
+core_location.json
+*.log
+*.tmp
+
+# Stale nested backup folder (if present)
+/com.aether.panel/
+
+# Packaged installers & archives
+*.exe
+*.zip
+*.rar
+*.ico
+
+# OS clutter
+Thumbs.db
+.DS_Store
