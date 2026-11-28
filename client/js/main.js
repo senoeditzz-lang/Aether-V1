@@ -719,6 +719,199 @@
     );
   }
 
+  function bindDraggableSlider(opts) {
+    var navEl = opts.navEl;
+    var pillEl = opts.pillEl;
+    if (!navEl || !pillEl || navEl._hasDragSlider) return;
+    navEl._hasDragSlider = true;
+
+    navEl.addEventListener("click", function (e) {
+      if (navEl._suppressClickUntil && performance.now() < navEl._suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    navEl.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      var btns = Array.prototype.slice.call(navEl.querySelectorAll(opts.itemSelector)).filter(function (b) {
+        return b.offsetWidth > 0;
+      });
+      if (btns.length < 2) return;
+
+      var activeIdx = 0;
+      for (var k = 0; k < btns.length; k++) {
+        if (btns[k].classList.contains("active")) { activeIdx = k; break; }
+      }
+
+      var startX = e.clientX;
+      var lastX = startX;
+      var lastTime = performance.now();
+      var vx = 0;
+      var isDragging = false;
+      var pillStartLeft = btns[activeIdx].offsetLeft;
+      var minLeft = btns[0].offsetLeft;
+      var maxLeft = btns[btns.length - 1].offsetLeft;
+      var currentLeft = pillStartLeft;
+      var currentWidth = btns[activeIdx].offsetWidth;
+
+      function onMove(ev) {
+        var dx = ev.clientX - startX;
+        if (!isDragging) {
+          if (Math.abs(dx) < 4) return;
+          isDragging = true;
+          navEl.classList.add("is-dragging");
+          navEl.classList.add("has-pill");
+          if (navEl.setPointerCapture) {
+            try { navEl.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        }
+
+        var now = performance.now();
+        var dt = Math.max(1, now - lastTime);
+        vx = (ev.clientX - lastX) / dt;
+        lastX = ev.clientX;
+        lastTime = now;
+
+        var rawLeft = pillStartLeft + dx;
+        var clampedLeft = rawLeft;
+        if (rawLeft < minLeft) clampedLeft = minLeft - Math.min(8, (minLeft - rawLeft) * 0.22);
+        else if (rawLeft > maxLeft) clampedLeft = maxLeft + Math.min(8, (rawLeft - maxLeft) * 0.22);
+
+        var segIdx = 0;
+        for (var i = 0; i < btns.length - 1; i++) {
+          if (clampedLeft >= btns[i].offsetLeft || i === 0) segIdx = i;
+        }
+        var b0 = btns[segIdx];
+        var b1 = btns[Math.min(btns.length - 1, segIdx + 1)];
+        var span = Math.max(1, b1.offsetLeft - b0.offsetLeft);
+        var localT = Math.max(0, Math.min(1, (clampedLeft - b0.offsetLeft) / span));
+        var interpWidth = b0.offsetWidth + (b1.offsetWidth - b0.offsetWidth) * localT;
+        var stretch = Math.min(6, Math.abs(vx) * 2.5) + Math.sin(localT * Math.PI) * 3;
+
+        currentLeft = clampedLeft;
+        currentWidth = interpWidth;
+        pillEl.style.width = (interpWidth + stretch).toFixed(2) + "px";
+        pillEl.style.transform = "translate3d(" + (clampedLeft - stretch * 0.5).toFixed(2) + "px, 0, 0)";
+
+        var pillCenter = clampedLeft + interpWidth * 0.5;
+        var nearestIdx = 0;
+        var bestDist = Infinity;
+        for (var j = 0; j < btns.length; j++) {
+          var c = btns[j].offsetLeft + btns[j].offsetWidth * 0.5;
+          var d = Math.abs(pillCenter - c);
+          if (d < bestDist) { bestDist = d; nearestIdx = j; }
+        }
+        for (var m = 0; m < btns.length; m++) {
+          btns[m].classList.toggle("active", m === nearestIdx);
+        }
+
+        if (opts.onScrub) {
+          var overall = Math.max(0, Math.min(1, (segIdx + localT) / (btns.length - 1)));
+          opts.onScrub({
+            progress: overall,
+            localT: localT,
+            clampedLeft: clampedLeft,
+            startLeft: pillStartLeft
+          });
+        }
+      }
+
+      function onEnd() {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onEnd);
+        window.removeEventListener("pointercancel", onEnd);
+        if (navEl.releasePointerCapture) {
+          try { navEl.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+        if (!isDragging) return;
+
+        navEl.classList.remove("is-dragging");
+        navEl._suppressClickUntil = performance.now() + 90;
+
+        var projectedCenter = currentLeft + currentWidth * 0.5 + vx * 90;
+        var targetIdx = 0;
+        var bestDist = Infinity;
+        for (var j = 0; j < btns.length; j++) {
+          var c = btns[j].offsetLeft + btns[j].offsetWidth * 0.5;
+          var d = Math.abs(projectedCenter - c);
+          if (d < bestDist) { bestDist = d; targetIdx = j; }
+        }
+
+        if (opts.onScrub) opts.onScrub(null);
+        if (opts.onCommit) opts.onCommit(btns[targetIdx], targetIdx);
+        requestAnimationFrame(positionTabIndicator);
+      }
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onEnd);
+    });
+  }
+
+  function scrubActiveTabPanel(info) {
+    var activePanel = document.querySelector(".tab-panel.active");
+    if (!activePanel) return;
+    if (!info) {
+      activePanel.style.transition = "";
+      activePanel.style.opacity = "";
+      activePanel.style.transform = "";
+      return;
+    }
+    var midDip = Math.sin(info.localT * Math.PI);
+    var shiftPx = -(info.clampedLeft - info.startLeft) * 0.08;
+    activePanel.style.transition = "none";
+    activePanel.style.opacity = (1 - midDip * 0.22).toFixed(3);
+    activePanel.style.transform = "translate3d(" + shiftPx.toFixed(1) + "px, 0, 0) scale(" + (1 - midDip * 0.012).toFixed(4) + ")";
+  }
+
+  bindDraggableSlider({
+    navEl: document.getElementById("main-nav"),
+    pillEl: document.getElementById("main-nav-pill"),
+    itemSelector: ".main-tab",
+    onScrub: scrubActiveTabPanel,
+    onCommit: function (btn) { switchMainTab(btn.getAttribute("data-main") || "workspace"); }
+  });
+
+  bindDraggableSlider({
+    navEl: document.getElementById("seg-nav"),
+    pillEl: document.getElementById("seg-nav-pill"),
+    itemSelector: ".nav-tab",
+    onScrub: scrubActiveTabPanel,
+    onCommit: function (btn) { switchTab(btn.getAttribute("data-tabid")); }
+  });
+
+  bindDraggableSlider({
+    navEl: document.getElementById("ap-switch-nav"),
+    pillEl: document.getElementById("ap-switch-pill"),
+    itemSelector: ".ap-switch-tab",
+    onScrub: function (info) {
+      var track = document.getElementById("ap-doors-track");
+      var anchorPane = document.querySelector('.ap-door-pane[data-appane="anchor"]');
+      var pasterPane = document.querySelector('.ap-door-pane[data-appane="paster"]');
+      if (!track) return;
+      if (!info) {
+        track.classList.remove("is-dragging");
+        track.style.transform = "";
+        if (anchorPane) { anchorPane.style.opacity = ""; anchorPane.style.transform = ""; }
+        if (pasterPane) { pasterPane.style.opacity = ""; pasterPane.style.transform = ""; }
+        return;
+      }
+      var p = info.progress;
+      track.classList.add("is-dragging");
+      track.style.transform = "translate3d(" + (-p * 50).toFixed(3) + "%, 0, 0)";
+      if (anchorPane) {
+        anchorPane.style.opacity = (1 - p * 0.45).toFixed(3);
+        anchorPane.style.transform = "scale(" + (1 - p * 0.03).toFixed(4) + ")";
+      }
+      if (pasterPane) {
+        pasterPane.style.opacity = (0.55 + p * 0.45).toFixed(3);
+        pasterPane.style.transform = "scale(" + (0.97 + p * 0.03).toFixed(4) + ")";
+      }
+    },
+    onCommit: function (btn) { setAnchorPasterView(btn.getAttribute("data-apview") || "anchor"); }
+  });
+
   function getSubTabsForMain(mainId) {
     if (mainId === "ai") return AI_SUB_ORDER;
     if (mainId === "assets") return ASSETS_SUB_ORDER;

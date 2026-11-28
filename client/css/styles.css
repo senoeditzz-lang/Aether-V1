@@ -191,6 +191,22 @@ input[type="text"] {
   background: var(--well);
   border: 1px solid var(--border);
   border-radius: 999px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.main-nav.is-dragging {
+  cursor: grabbing;
+}
+
+.main-nav.is-dragging .main-nav-pill {
+  transition: none !important;
+}
+
+.main-nav.is-dragging .main-tab {
+  transition: color 60ms linear !important;
 }
 
 .main-nav-pill {
@@ -307,6 +323,22 @@ input[type="text"] {
   background: var(--well);
   border: 1px solid var(--border);
   border-radius: 999px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.seg-nav.is-dragging {
+  cursor: grabbing;
+}
+
+.seg-nav.is-dragging .seg-nav-pill {
+  transition: none !important;
+}
+
+.seg-nav.is-dragging .nav-tab {
+  transition: color 60ms linear !important;
 }
 
 .seg-nav-pill {
@@ -402,6 +434,7 @@ input[type="text"] {
 .tab-panel.active {
   display: flex;
   flex: 1 0 auto;
+  transition: opacity 220ms var(--ease-flow), transform 260ms var(--ease-flow);
 }
 
 #tab-project.tab-panel.active.is-lib-view {
@@ -573,6 +606,22 @@ input[type="text"] {
   background: var(--well);
   border: 1px solid var(--border);
   border-radius: 999px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.ap-switch-nav.is-dragging {
+  cursor: grabbing;
+}
+
+.ap-switch-nav.is-dragging .ap-switch-pill {
+  transition: none !important;
+}
+
+.ap-switch-nav.is-dragging .ap-switch-tab {
+  transition: color 60ms linear !important;
 }
 
 .ap-switch-pill {
@@ -630,8 +679,13 @@ input[type="text"] {
   width: 200%;
   flex: 1;
   min-height: 0;
-  transition: transform 300ms var(--ease-flow);
+  transition: transform 340ms var(--ease-flow);
   will-change: transform;
+}
+
+.ap-doors-track.is-dragging,
+.ap-doors-track.is-dragging .ap-door-pane {
+  transition: none !important;
 }
 
 .ap-doors-track.is-paster {
@@ -646,6 +700,14 @@ input[type="text"] {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  opacity: 0.55;
+  transform: scale(0.97);
+  transition: opacity 320ms var(--ease-flow), transform 320ms var(--ease-flow);
+}
+
+.ap-door-pane.is-active {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .ap-door-pane .mod-head {
