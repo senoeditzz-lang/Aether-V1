@@ -845,6 +845,7 @@
           var overall = Math.max(0, Math.min(1, (segIdx + localT) / (btns.length - 1)));
           opts.onScrub({
             progress: overall,
+            segIdx: segIdx,
             localT: localT,
             clampedLeft: clampedLeft,
             startLeft: pillStartLeft,
@@ -891,86 +892,120 @@
     });
   }
 
-  var _dragPreviewEl = null;
-  var _dragPreviewId = "";
+  var _dragPreviews = [];
 
-  function clearDragPreview() {
-    if (_dragPreviewEl) {
-      _dragPreviewEl.classList.remove("is-drag-preview");
-      _dragPreviewEl.style.transition = "";
-      _dragPreviewEl.style.opacity = "";
-      _dragPreviewEl.style.transform = "";
-      _dragPreviewEl = null;
+  function clearDragPreviews() {
+    for (var i = 0; i < _dragPreviews.length; i++) {
+      var el = _dragPreviews[i];
+      el.classList.remove("is-drag-preview");
+      el.style.transition = "";
+      el.style.opacity = "";
+      el.style.transform = "";
+      el.style.top = "";
     }
-    _dragPreviewId = "";
+    _dragPreviews = [];
   }
 
-  function scrubSubTabPanels(info) {
+  function resolvePanelForSubId(subId) {
+    if (!subId) return null;
+    if (isAiSubTab(subId)) {
+      var aiCat = subId === "audio_ai" ? "audio" : "video";
+      document.querySelectorAll("#tab-ai [data-aicat]").forEach(function (mod) {
+        mod.style.display = mod.getAttribute("data-aicat") === aiCat ? "" : "none";
+      });
+      return document.getElementById("tab-ai");
+    }
+    return document.getElementById("tab-" + subId);
+  }
+
+  function resolveSubIdForMainBtn(btn) {
+    var mainId = btn ? (btn.getAttribute("data-main") || "workspace") : "workspace";
+    var subIds = getSubTabsForMain(mainId);
+    var remembered = state.activeSubByMain[mainId];
+    return (subIds.indexOf(remembered) !== -1) ? remembered : subIds[0];
+  }
+
+  function scrubPagerPanels(info, getSubIdFromBtn) {
     var activePanel = document.querySelector(".tab-panel.active");
     if (!activePanel) return;
     if (!info) {
       activePanel.style.transition = "";
       activePanel.style.opacity = "";
       activePanel.style.transform = "";
-      clearDragPreview();
+      clearDragPreviews();
       return;
     }
 
-    var deltaLeft = info.clampedLeft - info.startLeft;
     var btns = info.btns;
-    var activeIdx = info.activeIdx;
-    var dir = deltaLeft > 0 ? 1 : (deltaLeft < 0 ? -1 : 0);
-    var nextIdx = activeIdx + dir;
+    var segIdx = info.segIdx;
+    var t = info.localT;
+    var leftSubId = getSubIdFromBtn(btns[segIdx]);
+    var rightBtn = btns[Math.min(btns.length - 1, segIdx + 1)];
+    var rightSubId = getSubIdFromBtn(rightBtn);
 
-    if (dir === 0 || nextIdx < 0 || nextIdx >= btns.length) {
-      clearDragPreview();
-      var edgeShift = -deltaLeft * 0.15;
+    if (info.clampedLeft < info.startLeft && segIdx === 0 && info.activeIdx === 0) {
+      clearDragPreviews();
+      var edgeL = -(info.clampedLeft - info.startLeft) * 0.16;
       activePanel.style.transition = "none";
       activePanel.style.opacity = "";
-      activePanel.style.transform = "translate3d(" + edgeShift.toFixed(1) + "px, 0, 0)";
+      activePanel.style.transform = "translate3d(" + edgeL.toFixed(1) + "px, 0, 0)";
       return;
     }
-
-    var span = Math.max(1, Math.abs(btns[nextIdx].offsetLeft - btns[activeIdx].offsetLeft));
-    var t = Math.max(0, Math.min(1, Math.abs(deltaLeft) / span));
-
-    activePanel.style.transition = "none";
-    activePanel.style.opacity = (1 - t * 0.78).toFixed(3);
-    activePanel.style.transform = "translate3d(" + (-dir * t * 24).toFixed(2) + "%, 0, 0) scale(" + (1 - t * 0.03).toFixed(4) + ")";
-
-    var nextTabId = btns[nextIdx].getAttribute("data-tabid");
-    var nextPanel = nextTabId ? document.getElementById(isAiSubTab(nextTabId) ? "tab-ai" : "tab-" + nextTabId) : null;
-    if (nextPanel && nextPanel !== activePanel) {
-      if (_dragPreviewEl !== nextPanel) {
-        clearDragPreview();
-        _dragPreviewEl = nextPanel;
-        _dragPreviewId = nextTabId;
-        nextPanel.classList.add("is-drag-preview");
-        if (nextTabId === "motion" && typeof bezier !== "undefined" && bezier) bezier.resize();
-        if (nextTabId === "project" && typeof drawCompSubjectPreview === "function") drawCompSubjectPreview();
-      }
-      nextPanel.style.transition = "none";
-      nextPanel.style.opacity = (0.18 + t * 0.82).toFixed(3);
-      nextPanel.style.transform = "translate3d(" + (dir * (1 - t) * 24).toFixed(2) + "%, 0, 0) scale(" + (0.97 + t * 0.03).toFixed(4) + ")";
-    } else {
-      clearDragPreview();
-    }
-  }
-
-  function scrubMainTabPanel(info) {
-    var activePanel = document.querySelector(".tab-panel.active");
-    if (!activePanel) return;
-    if (!info) {
-      activePanel.style.transition = "";
+    if (info.clampedLeft > info.startLeft && segIdx === btns.length - 1) {
+      clearDragPreviews();
+      var edgeR = -(info.clampedLeft - info.startLeft) * 0.16;
+      activePanel.style.transition = "none";
       activePanel.style.opacity = "";
-      activePanel.style.transform = "";
+      activePanel.style.transform = "translate3d(" + edgeR.toFixed(1) + "px, 0, 0)";
       return;
     }
-    var midDip = Math.sin(info.localT * Math.PI);
-    var shiftPx = -(info.clampedLeft - info.startLeft) * 0.1;
-    activePanel.style.transition = "none";
-    activePanel.style.opacity = (1 - midDip * 0.25).toFixed(3);
-    activePanel.style.transform = "translate3d(" + shiftPx.toFixed(1) + "px, 0, 0) scale(" + (1 - midDip * 0.015).toFixed(4) + ")";
+
+    var leftPanel = resolvePanelForSubId(leftSubId);
+    var rightPanel = (rightSubId !== leftSubId) ? resolvePanelForSubId(rightSubId) : null;
+    if (!leftPanel || !rightPanel || leftPanel === rightPanel) {
+      clearDragPreviews();
+      return;
+    }
+
+    var panelBody = activePanel.parentElement;
+    var padTop = (shell && shell.classList.contains("is-compact")) ? 7 : 10;
+    var previewTop = (padTop + (panelBody ? panelBody.scrollTop : 0)) + "px";
+
+    var wanted = [];
+    if (leftPanel !== activePanel) wanted.push(leftPanel);
+    if (rightPanel !== activePanel) wanted.push(rightPanel);
+
+    var sameSet = wanted.length === _dragPreviews.length && wanted.every(function (el, idx) {
+      return _dragPreviews[idx] === el;
+    });
+    if (!sameSet) {
+      clearDragPreviews();
+      _dragPreviews = wanted;
+      for (var w = 0; w < _dragPreviews.length; w++) {
+        _dragPreviews[w].classList.add("is-drag-preview");
+        _dragPreviews[w].style.top = previewTop;
+      }
+      if ((leftSubId === "motion" || rightSubId === "motion") && typeof bezier !== "undefined" && bezier) {
+        bezier.resize();
+      }
+      if ((leftSubId === "project" || rightSubId === "project") && typeof drawCompSubjectPreview === "function") {
+        drawCompSubjectPreview();
+      }
+    }
+
+    if (activePanel !== leftPanel && activePanel !== rightPanel) {
+      activePanel.style.transition = "none";
+      activePanel.style.opacity = "0";
+      activePanel.style.transform = "";
+    }
+
+    leftPanel.style.transition = "none";
+    leftPanel.style.opacity = (1 - t * 0.25).toFixed(3);
+    leftPanel.style.transform = "translate3d(" + (-t * 104).toFixed(2) + "%, 0, 0)";
+
+    rightPanel.style.transition = "none";
+    rightPanel.style.opacity = (0.75 + t * 0.25).toFixed(3);
+    rightPanel.style.transform = "translate3d(" + ((1 - t) * 104).toFixed(2) + "%, 0, 0)";
   }
 
   bindDraggableSlider({
@@ -978,7 +1013,9 @@
     pillEl: document.getElementById("main-nav-pill"),
     itemSelector: ".main-tab",
     getActiveRgb: function (cs) { return parseCssRgb(cs.getPropertyValue("--accent-fg"), [13, 13, 14]); },
-    onScrub: scrubMainTabPanel,
+    onScrub: function (info) {
+      scrubPagerPanels(info, resolveSubIdForMainBtn);
+    },
     onCommit: function (btn) { switchMainTab(btn.getAttribute("data-main") || "workspace"); }
   });
 
@@ -987,7 +1024,9 @@
     pillEl: document.getElementById("seg-nav-pill"),
     itemSelector: ".nav-tab",
     getActiveRgb: function () { return [13, 13, 14]; },
-    onScrub: scrubSubTabPanels,
+    onScrub: function (info) {
+      scrubPagerPanels(info, function (b) { return b ? b.getAttribute("data-tabid") : ""; });
+    },
     onCommit: function (btn) { switchTab(btn.getAttribute("data-tabid")); }
   });
 
@@ -1089,6 +1128,7 @@
 
   function switchTab(id) {
     var prevTab = state.activeTab;
+    var prevMain = state.activeMainTab;
     var mainId = mainForSubTab(id);
     state.activeMainTab = mainId;
     state.activeTab = id;
@@ -1115,12 +1155,22 @@
       if (match) targetPanel = p;
     });
     if (targetPanel && prevTab !== id) {
-      var subOrder = getSubTabsForMain(mainId);
-      var fromIdx = subOrder.indexOf(prevTab);
-      var toIdx = subOrder.indexOf(id);
-      var enterX = (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx)
-        ? (toIdx > fromIdx ? "26px" : "-26px")
-        : "0px";
+      var enterX = "0px";
+      if (prevMain !== mainId) {
+        var mainOrder = ["workspace", "ai", "assets"];
+        var mFrom = mainOrder.indexOf(prevMain);
+        var mTo = mainOrder.indexOf(mainId);
+        if (mFrom !== -1 && mTo !== -1 && mFrom !== mTo) {
+          enterX = mTo > mFrom ? "28px" : "-28px";
+        }
+      } else {
+        var subOrder = getSubTabsForMain(mainId);
+        var fromIdx = subOrder.indexOf(prevTab);
+        var toIdx = subOrder.indexOf(id);
+        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+          enterX = toIdx > fromIdx ? "26px" : "-26px";
+        }
+      }
       targetPanel.style.setProperty("--tab-enter-x", enterX);
       targetPanel.classList.remove("is-popping");
       void targetPanel.offsetWidth;
