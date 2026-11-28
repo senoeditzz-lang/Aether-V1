@@ -908,12 +908,12 @@ input[type="text"] {
 
 /* Lime / green accent fallback so default parenting indicator contrasts with Shift-active green */
 .aether-shell.is-green-theme .parent-status {
-  border-color: rgba(248, 113, 113, 0.38);
+  border-color: rgba(230, 25, 46, 0.55);
 }
 
 .aether-shell.is-green-theme .parent-dot {
-  background: var(--err);
-  box-shadow: 0 0 8px rgba(248, 113, 113, 0.72);
+  background: #E6192E;
+  box-shadow: 0 0 8px rgba(230, 25, 46, 0.75);
 }
 
 .parent-status.is-off,
@@ -3908,8 +3908,8 @@ body.ce-dragging * {
 }
 
 .aether-shell.is-green-theme .shift-indicator-dot {
-  background: var(--err);
-  box-shadow: 0 0 6px rgba(248, 113, 113, 0.72);
+  background: #E6192E;
+  box-shadow: 0 0 6px rgba(230, 25, 46, 0.75);
 }
 
 .shift-indicator-fixed.is-active .shift-indicator-dot,
