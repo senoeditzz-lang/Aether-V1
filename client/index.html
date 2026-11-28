@@ -23,11 +23,12 @@
           <span class="dot-icon dot-icon-sm" data-icon="logo"></span>
         </button>
 
-        <!-- MAIN WORKSPACE / A.I TOOLS SWITCHER -->
+        <!-- MAIN WORKSPACE / A.I TOOLS / ASSETS SWITCHER -->
         <nav class="main-nav" id="main-nav" role="tablist" aria-label="Main Tabs">
           <div class="main-nav-pill" id="main-nav-pill" aria-hidden="true"></div>
           <button type="button" class="main-tab active" data-main="workspace">WORKSPACE</button>
           <button type="button" class="main-tab" data-main="ai">A.I TOOLS</button>
+          <button type="button" class="main-tab" data-main="assets">ASSETS</button>
         </nav>
 
         <div class="header-right">
@@ -51,21 +52,59 @@
 
         <!-- TOP SPLIT: 01 ANCHOR (LEFT) + 02 COMP (RIGHT) -->
         <div class="top-split">
-          <div class="module anchor-mod">
-            <div class="mod-head">
-              <span class="mod-title"><span class="mod-num">01</span> ANCHOR</span>
-              <span class="badge-tag">9-PT</span>
+          <div class="module anchor-mod" id="anchor-paster-mod">
+            <div class="ap-switch-nav" id="ap-switch-nav" role="tablist" aria-label="Anchor or Image Paster">
+              <div class="ap-switch-pill" id="ap-switch-pill" aria-hidden="true"></div>
+              <button type="button" class="ap-switch-tab active" data-apview="anchor">Anchor</button>
+              <button type="button" class="ap-switch-tab" data-apview="paster">Paster</button>
             </div>
-            <div class="anchor-well" id="anchor-grid">
-              <button type="button" class="anchor-cell" data-ax="0"   data-ay="0"   title="Top Left"><span></span></button>
-              <button type="button" class="anchor-cell" data-ax="0.5" data-ay="0"   title="Top Center"><span></span></button>
-              <button type="button" class="anchor-cell" data-ax="1"   data-ay="0"   title="Top Right"><span></span></button>
-              <button type="button" class="anchor-cell" data-ax="0"   data-ay="0.5" title="Middle Left"><span></span></button>
-              <button type="button" class="anchor-cell is-center" data-ax="0.5" data-ay="0.5" title="Center"><span></span></button>
-              <button type="button" class="anchor-cell" data-ax="1"   data-ay="0.5" title="Middle Right"><span></span></button>
-              <button type="button" class="anchor-cell" data-ax="0"   data-ay="1"   title="Bottom Left"><span></span></button>
-              <button type="button" class="anchor-cell" data-ax="0.5" data-ay="1"   title="Bottom Center"><span></span></button>
-              <button type="button" class="anchor-cell" data-ax="1"   data-ay="1"   title="Bottom Right"><span></span></button>
+            <div class="ap-doors-viewport">
+              <div class="ap-doors-track" id="ap-doors-track">
+                <!-- DOOR 1: 01 ANCHOR -->
+                <div class="ap-door-pane is-active" data-appane="anchor">
+                  <div class="mod-head">
+                    <span class="mod-title"><span class="mod-num">01</span> ANCHOR</span>
+                    <span class="badge-tag">9-PT</span>
+                  </div>
+                  <div class="anchor-well" id="anchor-grid">
+                    <button type="button" class="anchor-cell" data-ax="0"   data-ay="0"   title="Top Left"><span></span></button>
+                    <button type="button" class="anchor-cell" data-ax="0.5" data-ay="0"   title="Top Center"><span></span></button>
+                    <button type="button" class="anchor-cell" data-ax="1"   data-ay="0"   title="Top Right"><span></span></button>
+                    <button type="button" class="anchor-cell" data-ax="0"   data-ay="0.5" title="Middle Left"><span></span></button>
+                    <button type="button" class="anchor-cell is-center" data-ax="0.5" data-ay="0.5" title="Center"><span></span></button>
+                    <button type="button" class="anchor-cell" data-ax="1"   data-ay="0.5" title="Middle Right"><span></span></button>
+                    <button type="button" class="anchor-cell" data-ax="0"   data-ay="1"   title="Bottom Left"><span></span></button>
+                    <button type="button" class="anchor-cell" data-ax="0.5" data-ay="1"   title="Bottom Center"><span></span></button>
+                    <button type="button" class="anchor-cell" data-ax="1"   data-ay="1"   title="Bottom Right"><span></span></button>
+                  </div>
+                </div>
+
+                <!-- DOOR 2: 01 IMAGE PASTER -->
+                <div class="ap-door-pane" data-appane="paster">
+                  <div class="mod-head">
+                    <span class="mod-title"><span class="mod-num">01</span> PASTER</span>
+                    <div class="mode-seg" id="paste-dest-seg" title="Where to add pasted images">
+                      <button type="button" class="mode-opt active" data-pdest="comp">Comp</button>
+                      <button type="button" class="mode-opt" data-pdest="proj">Proj</button>
+                    </div>
+                  </div>
+                  <div class="paste-well ap-paste-well" id="img-paste-zone" tabindex="0" title="Click Paste, press Ctrl+V, or drag &amp; drop any image or web URL">
+                    <img id="img-paste-preview" class="paste-thumb" alt="" style="display:none;" />
+                    <div class="paste-placeholder" id="img-paste-empty">
+                      <span class="dot-icon dot-icon-sm" data-icon="image"></span>
+                      <span>Ctrl+V · Drop Image / URL</span>
+                    </div>
+                  </div>
+                  <div class="paste-meta-row" id="img-paste-meta" style="display:none;">
+                    <span id="img-paste-dims">—</span>
+                    <span class="mono-accent" id="img-paste-stat">IMPORTED</span>
+                  </div>
+                  <button type="button" class="btn-accent ap-paste-btn" id="btn-paste-img">
+                    <span class="dot-icon dot-icon-sm" data-icon="clipboard"></span>
+                    <span id="paste-btn-lbl">PASTE IMAGE</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -610,143 +649,6 @@
               </button>
             </div>
           </div>
-
-          <div class="module">
-            <div class="mod-head">
-              <span class="mod-title"><span class="mod-num">03</span> IMAGE PASTER</span>
-              <div class="mode-seg" id="paste-dest-seg" title="Where to add pasted images">
-                <button type="button" class="mode-opt active" data-pdest="comp">Comp</button>
-                <button type="button" class="mode-opt" data-pdest="proj">Proj</button>
-              </div>
-            </div>
-            <div class="paste-well" id="img-paste-zone" tabindex="0" title="Click Paste, press Ctrl+V, or drag &amp; drop any image or web URL">
-              <img id="img-paste-preview" class="paste-thumb" alt="" style="display:none;" />
-              <div class="paste-placeholder" id="img-paste-empty">
-                <span class="dot-icon dot-icon-sm" data-icon="image"></span>
-                <span>Ctrl+V · Drop Image / Web URL · Lossless PNG</span>
-              </div>
-            </div>
-            <div class="paste-meta-row" id="img-paste-meta" style="display:none;">
-              <span id="img-paste-dims">—</span>
-              <span class="mono-accent" id="img-paste-stat">IMPORTED</span>
-            </div>
-            <button type="button" class="btn-accent" id="btn-paste-img">
-              <span class="dot-icon dot-icon-sm" data-icon="clipboard"></span>
-              <span id="paste-btn-lbl">PASTE FROM CLIPBOARD</span>
-            </button>
-          </div>
-
-          <div class="module">
-            <div class="mod-head">
-              <span class="mod-title"><span class="mod-num">04</span> MEDIA DOWNLOADER</span>
-              <div class="head-chips">
-                <span class="badge-tag badge-accent">YT · HLS · ANY</span>
-                <button type="button" class="chip-toggle is-on" id="btn-dl-autoimp" title="Auto-import finished download into After Effects">AUTO AE</button>
-              </div>
-            </div>
-
-            <div class="dl-url-row">
-              <input type="text" id="dl-url-input" class="field-input" placeholder="YouTube, IG, X, TikTok, .mp4, .m3u8 URL..." spellcheck="false" />
-              <button type="button" class="icon-sq" id="btn-dl-paste" title="Paste URL from clipboard &amp; auto-load preview"><span class="dot-icon dot-icon-sm" data-icon="clipboard"></span></button>
-              <button type="button" class="btn-dark" id="btn-dl-probe" title="Load live preview, duration &amp; available qualities">Load</button>
-            </div>
-
-            <div class="dl-info-bar" id="dl-info-bar" style="display:none;">
-              <span class="dl-info-title" id="dl-info-title">—</span>
-              <span class="mono-accent" id="dl-info-dur">—</span>
-            </div>
-
-            <div class="dl-source-row" id="dl-source-row" style="display:none;">
-              <span class="ctrl-lbl">SOURCE</span>
-              <select id="dl-source-select" class="ce-select dl-source-sel" title="Switch extracted server / stream / audio track"></select>
-            </div>
-
-            <div class="dl-preview-wrap" id="dl-preview-wrap" style="display:none;">
-              <div class="dl-video-stage" id="dl-video-stage" title="Click to Play / Pause preview">
-                <video id="dl-prev-vid" class="dl-prev-vid" playsinline preload="metadata"></video>
-                <audio id="dl-prev-aud" preload="metadata"></audio>
-                <div class="dl-aud-badge" id="dl-prev-audonly" style="display:none;">
-                  <span class="dot-icon dot-icon-sm" data-icon="audio"></span>
-                  <span>AUDIO STREAM</span>
-                </div>
-                <div class="dl-stage-overlay" id="dl-prev-loading" style="display:none;">
-                  <span id="dl-prev-load-txt">LOADING STREAM...</span>
-                </div>
-                <div class="dl-stage-tag" id="dl-prev-mode-tag" style="display:none;"></div>
-              </div>
-
-              <div class="dl-tl-box">
-                <div class="dl-tl-bar">
-                  <button type="button" class="icon-sq dl-tl-playbtn" id="btn-dl-play" title="Play / Pause preview">
-                    <span class="dot-icon dot-icon-sm" id="dl-play-icon" data-icon="play"></span>
-                  </button>
-                  <div class="dl-tl-readout">
-                    <span class="mono" id="dl-tl-time">0:00.0 / 0:00.0</span>
-                    <span class="mono-accent" id="dl-tl-span">FULL</span>
-                  </div>
-                  <div class="dl-tl-actions">
-                    <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setin" title="Cut Start (IN) at current playhead">[ IN</button>
-                    <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setout" title="Cut End (OUT) at current playhead">OUT ]</button>
-                    <button type="button" class="chip-toggle is-on" id="btn-dl-loop" title="Loop preview inside trimmed range">LOOP</button>
-                  </div>
-                </div>
-
-                <div class="dl-tl-track" id="dl-tl-track" title="Drag IN/OUT handles to trim · Drag selection to slide · Click/drag to scrub">
-                  <div class="dl-tl-rail"></div>
-                  <div class="dl-tl-shade dl-tl-shade-l" id="dl-tl-shade-l"></div>
-                  <div class="dl-tl-shade dl-tl-shade-r" id="dl-tl-shade-r"></div>
-                  <div class="dl-tl-sel" id="dl-tl-sel">
-                    <div class="dl-tl-handle dl-tl-handle-l" id="dl-tl-in" title="Drag Start point (IN)"></div>
-                    <div class="dl-tl-handle dl-tl-handle-r" id="dl-tl-out" title="Drag End point (OUT)"></div>
-                  </div>
-                  <div class="dl-tl-playhead" id="dl-tl-playhead">
-                    <div class="dl-tl-headcap"></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="dl-ctrl-row">
-              <div class="band-seg" id="dl-kind-seg" title="Download stream mode">
-                <button type="button" class="band-btn active" data-dkind="video">VIDEO</button>
-                <button type="button" class="band-btn" data-dkind="video_noaudio">NO AUD</button>
-                <button type="button" class="band-btn" data-dkind="audio">MUSIC</button>
-              </div>
-              <div class="band-seg" id="dl-qual-seg" title="Maximum video resolution">
-                <button type="button" class="band-btn active" data-dqual="best">MAX</button>
-                <button type="button" class="band-btn" data-dqual="1080">1080</button>
-                <button type="button" class="band-btn" data-dqual="720">720</button>
-                <button type="button" class="band-btn" data-dqual="480">480</button>
-              </div>
-              <div class="band-seg" id="dl-afmt-seg" style="display:none;" title="Music output format">
-                <button type="button" class="band-btn active" data-dafmt="wav">WAV</button>
-                <button type="button" class="band-btn" data-dafmt="mp3">MP3</button>
-                <button type="button" class="band-btn" data-dafmt="m4a">M4A</button>
-              </div>
-            </div>
-
-            <div class="dl-trim-row" title="Optional Start / End trim (e.g. 0:15 to 0:45 or seconds)">
-              <span class="ctrl-lbl">IN</span>
-              <input type="text" id="dl-start-input" class="field-input mono dl-time-in" placeholder="0:00" spellcheck="false" />
-              <span class="ctrl-lbl">OUT</span>
-              <input type="text" id="dl-end-input" class="field-input mono dl-time-in" placeholder="Full" spellcheck="false" />
-              <button type="button" class="icon-sq" id="btn-dl-clrtrim" title="Clear Start/End trim"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
-              <button type="button" class="icon-sq" id="btn-dl-folder" title="Choose save folder (default: Project or Downloads)"><span class="dot-icon dot-icon-sm" data-icon="folder"></span></button>
-            </div>
-
-            <button type="button" class="btn-accent" id="btn-dl-run">
-              <span class="dot-icon dot-icon-sm" data-icon="download"></span>
-              <span id="dl-run-lbl">DOWNLOAD MEDIA</span>
-            </button>
-
-            <div class="prog-meta">
-              <span id="dl-status-txt">READY · YT, SOCIAL, MP4, M3U8 SUPPORTED</span>
-              <span class="mono-accent" id="dl-pct-txt">0%</span>
-            </div>
-            <div class="prog-track">
-              <div class="prog-fill" id="dl-prog-fill"></div>
-            </div>
-          </div>
         </div>
 
         <!-- VIEW 2: ASSET LIBRARY (MINI FILE EXPLORER) -->
@@ -821,6 +723,121 @@
           </div>
         </div>
 
+      </section>
+
+      <!-- ==================== ASSETS TAB (UNIVERSAL MEDIA DOWNLOADER) ==================== -->
+      <section id="tab-assets" class="tab-panel" role="tabpanel">
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">01</span> MEDIA DOWNLOADER</span>
+            <div class="head-chips">
+              <span class="badge-tag badge-accent">YT · HLS · ANY</span>
+              <button type="button" class="chip-toggle is-on" id="btn-dl-autoimp" title="Auto-import finished download into After Effects">AUTO AE</button>
+            </div>
+          </div>
+
+          <div class="dl-url-row">
+            <input type="text" id="dl-url-input" class="field-input" placeholder="YouTube, IG, X, TikTok, .mp4, .m3u8 URL..." spellcheck="false" />
+            <button type="button" class="icon-sq" id="btn-dl-paste" title="Paste URL from clipboard &amp; auto-load preview"><span class="dot-icon dot-icon-sm" data-icon="clipboard"></span></button>
+            <button type="button" class="btn-dark" id="btn-dl-probe" title="Load live preview, duration &amp; available qualities">Load</button>
+          </div>
+
+          <div class="dl-info-bar" id="dl-info-bar" style="display:none;">
+            <span class="dl-info-title" id="dl-info-title">—</span>
+            <span class="mono-accent" id="dl-info-dur">—</span>
+          </div>
+
+          <div class="dl-source-row" id="dl-source-row" style="display:none;">
+            <span class="ctrl-lbl">SOURCE</span>
+            <select id="dl-source-select" class="ce-select dl-source-sel" title="Switch extracted server / stream / audio track"></select>
+          </div>
+
+          <div class="dl-preview-wrap" id="dl-preview-wrap" style="display:none;">
+            <div class="dl-video-stage" id="dl-video-stage" title="Click to Play / Pause preview">
+              <video id="dl-prev-vid" class="dl-prev-vid" playsinline preload="metadata"></video>
+              <audio id="dl-prev-aud" preload="metadata"></audio>
+              <div class="dl-aud-badge" id="dl-prev-audonly" style="display:none;">
+                <span class="dot-icon dot-icon-sm" data-icon="audio"></span>
+                <span>AUDIO STREAM</span>
+              </div>
+              <div class="dl-stage-overlay" id="dl-prev-loading" style="display:none;">
+                <span id="dl-prev-load-txt">LOADING STREAM...</span>
+              </div>
+              <div class="dl-stage-tag" id="dl-prev-mode-tag" style="display:none;"></div>
+            </div>
+
+            <div class="dl-tl-box">
+              <div class="dl-tl-bar">
+                <button type="button" class="icon-sq dl-tl-playbtn" id="btn-dl-play" title="Play / Pause preview">
+                  <span class="dot-icon dot-icon-sm" id="dl-play-icon" data-icon="play"></span>
+                </button>
+                <div class="dl-tl-readout">
+                  <span class="mono" id="dl-tl-time">0:00.0 / 0:00.0</span>
+                  <span class="mono-accent" id="dl-tl-span">FULL</span>
+                </div>
+                <div class="dl-tl-actions">
+                  <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setin" title="Cut Start (IN) at current playhead">[ IN</button>
+                  <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setout" title="Cut End (OUT) at current playhead">OUT ]</button>
+                  <button type="button" class="chip-toggle is-on" id="btn-dl-loop" title="Loop preview inside trimmed range">LOOP</button>
+                </div>
+              </div>
+
+              <div class="dl-tl-track" id="dl-tl-track" title="Drag IN/OUT handles to trim · Drag selection to slide · Click/drag to scrub">
+                <div class="dl-tl-rail"></div>
+                <div class="dl-tl-shade dl-tl-shade-l" id="dl-tl-shade-l"></div>
+                <div class="dl-tl-shade dl-tl-shade-r" id="dl-tl-shade-r"></div>
+                <div class="dl-tl-sel" id="dl-tl-sel">
+                  <div class="dl-tl-handle dl-tl-handle-l" id="dl-tl-in" title="Drag Start point (IN)"></div>
+                  <div class="dl-tl-handle dl-tl-handle-r" id="dl-tl-out" title="Drag End point (OUT)"></div>
+                </div>
+                <div class="dl-tl-playhead" id="dl-tl-playhead">
+                  <div class="dl-tl-headcap"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dl-ctrl-row">
+            <div class="band-seg" id="dl-kind-seg" title="Download stream mode">
+              <button type="button" class="band-btn active" data-dkind="video">VIDEO</button>
+              <button type="button" class="band-btn" data-dkind="video_noaudio">NO AUD</button>
+              <button type="button" class="band-btn" data-dkind="audio">MUSIC</button>
+            </div>
+            <div class="band-seg" id="dl-qual-seg" title="Maximum video resolution">
+              <button type="button" class="band-btn active" data-dqual="best">MAX</button>
+              <button type="button" class="band-btn" data-dqual="1080">1080</button>
+              <button type="button" class="band-btn" data-dqual="720">720</button>
+              <button type="button" class="band-btn" data-dqual="480">480</button>
+            </div>
+            <div class="band-seg" id="dl-afmt-seg" style="display:none;" title="Music output format">
+              <button type="button" class="band-btn active" data-dafmt="wav">WAV</button>
+              <button type="button" class="band-btn" data-dafmt="mp3">MP3</button>
+              <button type="button" class="band-btn" data-dafmt="m4a">M4A</button>
+            </div>
+          </div>
+
+          <div class="dl-trim-row" title="Optional Start / End trim (e.g. 0:15 to 0:45 or seconds)">
+            <span class="ctrl-lbl">IN</span>
+            <input type="text" id="dl-start-input" class="field-input mono dl-time-in" placeholder="0:00" spellcheck="false" />
+            <span class="ctrl-lbl">OUT</span>
+            <input type="text" id="dl-end-input" class="field-input mono dl-time-in" placeholder="Full" spellcheck="false" />
+            <button type="button" class="icon-sq" id="btn-dl-clrtrim" title="Clear Start/End trim"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+            <button type="button" class="icon-sq" id="btn-dl-folder" title="Choose save folder (default: Project or Downloads)"><span class="dot-icon dot-icon-sm" data-icon="folder"></span></button>
+          </div>
+
+          <button type="button" class="btn-accent" id="btn-dl-run">
+            <span class="dot-icon dot-icon-sm" data-icon="download"></span>
+            <span id="dl-run-lbl">DOWNLOAD MEDIA</span>
+          </button>
+
+          <div class="prog-meta">
+            <span id="dl-status-txt">READY · YT, SOCIAL, MP4, M3U8 SUPPORTED</span>
+            <span class="mono-accent" id="dl-pct-txt">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="dl-prog-fill"></div>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 5: SHARE (TOKEN P2P PROJECT & FILE SHARING) -->

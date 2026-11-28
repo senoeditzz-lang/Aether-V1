@@ -179,13 +179,13 @@ input[type="text"] {
   border-color: var(--accent);
 }
 
-/* TOP MAIN TABS (WORKSPACE | A.I TOOLS) */
+/* TOP MAIN TABS (WORKSPACE | A.I TOOLS | ASSETS) */
 .main-nav {
   position: relative;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
   padding: 2px;
   background: var(--well);
@@ -561,6 +561,101 @@ input[type="text"] {
 
 .aether-shell.is-narrow .top-split {
   grid-template-columns: 1fr;
+}
+
+/* ANCHOR / PASTER SLIDING DOORS */
+.ap-switch-nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.ap-switch-pill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-hi);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: transform 280ms var(--ease-spring), width 240ms var(--ease-flow), opacity 140ms ease;
+}
+
+.ap-switch-nav.has-pill .ap-switch-pill {
+  opacity: 1;
+}
+
+.ap-switch-tab {
+  position: relative;
+  z-index: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--fit));
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--text-dim);
+  text-align: center;
+  transition: color 180ms ease;
+}
+
+.ap-switch-tab:hover {
+  color: var(--ivory);
+}
+
+.ap-switch-tab.active {
+  color: var(--ivory);
+}
+
+.ap-doors-viewport {
+  overflow: hidden;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ap-doors-track {
+  display: flex;
+  width: 200%;
+  flex: 1;
+  min-height: 0;
+  transition: transform 300ms var(--ease-flow);
+  will-change: transform;
+}
+
+.ap-doors-track.is-paster {
+  transform: translate3d(-50%, 0, 0);
+}
+
+.ap-door-pane {
+  width: 50%;
+  flex: 0 0 50%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ap-paste-well {
+  flex: 1;
+  min-height: 58px;
+  max-height: 112px;
+}
+
+.ap-paste-btn {
+  margin-top: auto;
+  padding: 7px 9px;
+  font-size: calc(10.5px * var(--fit));
 }
 
 .anchor-well {

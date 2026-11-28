@@ -170,29 +170,34 @@
     { id: "mono",   name: "Mono",   accent: "#F5F3EE", fg: "#0D0D0E" }
   ];
 
-  var MAIN_TAB_LABELS = { workspace: "WORKSPACE", ai: "A.I TOOLS" };
+  var MAIN_TAB_LABELS = { workspace: "WORKSPACE", ai: "A.I TOOLS", assets: "ASSETS" };
   var TAB_LABELS = {
     layers: "Layers",
     motion: "Motion",
     project: "Project",
     share: "Share",
     video_ai: "VIDEO AI",
-    audio_ai: "AUDIO AI"
+    audio_ai: "AUDIO AI",
+    assets: "Assets"
   };
   var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "project", "share"];
   var AI_SUB_ORDER = ["video_ai", "audio_ai"];
+  var ASSETS_SUB_ORDER = ["assets"];
 
   function isAiSubTab(id) {
     return id === "video_ai" || id === "audio_ai";
   }
 
   function mainForSubTab(id) {
-    return isAiSubTab(id) ? "ai" : "workspace";
+    if (isAiSubTab(id)) return "ai";
+    if (id === "assets") return "assets";
+    return "workspace";
   }
 
   function resolveLegacyTabId(rawId) {
     if (rawId === "ai" || rawId === "video_ai") return "video_ai";
     if (rawId === "audio" || rawId === "audio_ai") return "audio_ai";
+    if (rawId === "assets" || rawId === "downloader") return "assets";
     if (TAB_LABELS[rawId]) return rawId;
     return "";
   }
@@ -255,9 +260,9 @@
       out.lastAiTab = (AI_SUB_ORDER.indexOf(out.lastAiTab) !== -1)
         ? out.lastAiTab
         : (isAiSubTab(resolvedLast) ? resolvedLast : "video_ai");
-      out.lastMainTab = (out.lastMainTab === "ai" || (out.lastMainTab !== "workspace" && isAiSubTab(resolvedLast)))
-        ? "ai"
-        : "workspace";
+      out.lastMainTab = (out.lastMainTab === "ai" || out.lastMainTab === "assets")
+        ? out.lastMainTab
+        : (isAiSubTab(resolvedLast) ? "ai" : (resolvedLast === "assets" ? "assets" : "workspace"));
       return out;
     } catch (e) { return def; }
   }
@@ -353,7 +358,8 @@
     prefs: loadPrefs(),
     activeMainTab: "workspace",
     activeTab: "layers",
-    activeSubByMain: { workspace: "layers", ai: "video_ai" },
+    activeSubByMain: { workspace: "layers", ai: "video_ai", assets: "assets" },
+    activeAnchorDoor: "anchor",
     shiftHeld: false,
     shiftLocked: false,
     applyMode: "influence",
@@ -706,10 +712,17 @@
       document.getElementById("seg-nav-pill"),
       ".nav-tab.active"
     );
+    positionGlidingPill(
+      document.getElementById("ap-switch-nav"),
+      document.getElementById("ap-switch-pill"),
+      ".ap-switch-tab.active"
+    );
   }
 
   function getSubTabsForMain(mainId) {
-    return mainId === "ai" ? AI_SUB_ORDER : state.prefs.tabOrder;
+    if (mainId === "ai") return AI_SUB_ORDER;
+    if (mainId === "assets") return ASSETS_SUB_ORDER;
+    return state.prefs.tabOrder;
   }
 
   function renderMainTabs() {
@@ -732,6 +745,12 @@
     var pill = document.getElementById("seg-nav-pill");
     if (!nav) return;
     var subIds = getSubTabsForMain(state.activeMainTab);
+    if (subIds.length <= 1) {
+      nav.style.display = "none";
+      requestAnimationFrame(positionTabIndicator);
+      return;
+    }
+    nav.style.display = "";
     var orderKey = state.activeMainTab + ":" + subIds.join(",");
     if (renderedTabOrderKey !== orderKey || nav.querySelectorAll(".nav-tab").length !== subIds.length) {
       renderedTabOrderKey = orderKey;
@@ -757,7 +776,7 @@
   }
 
   function switchMainTab(mainId) {
-    var norm = mainId === "ai" ? "ai" : "workspace";
+    var norm = (mainId === "ai" || mainId === "assets") ? mainId : "workspace";
     var subIds = getSubTabsForMain(norm);
     var remembered = state.activeSubByMain[norm];
     var targetSub = (subIds.indexOf(remembered) !== -1) ? remembered : subIds[0];
@@ -775,7 +794,7 @@
     if (state.prefs.lastMainTab !== mainId) { state.prefs.lastMainTab = mainId; dirtyPrefs = true; }
     if (mainId === "ai") {
       if (state.prefs.lastAiTab !== id) { state.prefs.lastAiTab = id; dirtyPrefs = true; }
-    } else if (state.prefs.lastWorkspaceTab !== id) {
+    } else if (mainId === "workspace" && state.prefs.lastWorkspaceTab !== id) {
       state.prefs.lastWorkspaceTab = id;
       dirtyPrefs = true;
     }
@@ -846,6 +865,26 @@
   }
 
   // ==================== LAYERS TAB ====================
+  function setAnchorPasterView(view) {
+    var isPaster = view === "paster";
+    state.activeAnchorDoor = isPaster ? "paster" : "anchor";
+    var track = document.getElementById("ap-doors-track");
+    if (track) track.classList.toggle("is-paster", isPaster);
+    document.querySelectorAll("#ap-switch-nav .ap-switch-tab").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-apview") === state.activeAnchorDoor);
+    });
+    document.querySelectorAll(".ap-door-pane").forEach(function (pane) {
+      pane.classList.toggle("is-active", pane.getAttribute("data-appane") === state.activeAnchorDoor);
+    });
+    requestAnimationFrame(positionTabIndicator);
+  }
+
+  document.querySelectorAll("#ap-switch-nav .ap-switch-tab").forEach(function (b) {
+    b.addEventListener("click", function () {
+      setAnchorPasterView(b.getAttribute("data-apview") || "anchor");
+    });
+  });
+
   document.querySelectorAll(".anchor-cell").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var ax = parseFloat(btn.getAttribute("data-ax"));
@@ -4855,7 +4894,7 @@
   });
 
   window.addEventListener("paste", function (e) {
-    if (state.activeTab !== "project") return;
+    if (state.activeTab !== "layers") return;
     if (document.getElementById("settings-overlay").classList.contains("open")) return;
     var activeEl = document.activeElement;
     var inTextInput = activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") && activeEl !== pasteZone;
@@ -4870,8 +4909,9 @@
       }
     }
     if (inTextInput && !hasBinImg) return;
-    if (activeEl === pasteZone || hasBinImg || !inTextInput) {
+    if (activeEl === pasteZone || hasBinImg || (!inTextInput && state.activeAnchorDoor === "paster")) {
       e.preventDefault();
+      if (state.activeAnchorDoor !== "paster") setAnchorPasterView("paster");
       runImagePaste({});
     }
   });
