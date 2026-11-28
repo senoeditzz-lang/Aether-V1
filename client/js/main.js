@@ -4972,19 +4972,9 @@
     var sess = previewProxy.session;
     previewProxy.session = null;
     if (!sess) return;
-    if (sess.hlsProc) {
-      try { sess.hlsProc.kill(); } catch (e0) {}
-      sess.hlsProc = null;
-    }
     if (sess.liveProcs) {
       sess.liveProcs.forEach(function (p) { try { p.kill(); } catch (e1) {} });
       sess.liveProcs.clear();
-    }
-    if (sess.hlsMp4Path && sess.fs) {
-      var fp = sess.hlsMp4Path;
-      setTimeout(function () {
-        try { if (sess.fs.existsSync(fp)) sess.fs.unlinkSync(fp); } catch (e2) {}
-      }, 150);
     }
   }
 
@@ -5066,46 +5056,6 @@
     upReq.end();
   }
 
-  function serveLocalFileRange(fsMod, filePath, req, res) {
-    fsMod.stat(filePath, function (err, st) {
-      if (err || !st || !st.size) {
-        res.writeHead(404);
-        res.end();
-        return;
-      }
-      var total = st.size;
-      var range = req.headers.range;
-      var hdrBase = {
-        "Content-Type": "video/mp4",
-        "Accept-Ranges": "bytes",
-        "Access-Control-Allow-Origin": "*",
-        "Cache-Control": "no-store"
-      };
-      if (range) {
-        var m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
-        if (m) {
-          var start = m[1] ? parseInt(m[1], 10) : 0;
-          var end = m[2] ? Math.min(parseInt(m[2], 10), total - 1) : (total - 1);
-          if (start >= total || start > end) {
-            res.writeHead(416, { "Content-Range": "bytes */" + total });
-            res.end();
-            return;
-          }
-          hdrBase["Content-Range"] = "bytes " + start + "-" + end + "/" + total;
-          hdrBase["Content-Length"] = String(end - start + 1);
-          res.writeHead(206, hdrBase);
-          if (req.method === "HEAD") { res.end(); return; }
-          fsMod.createReadStream(filePath, { start: start, end: end }).pipe(res);
-          return;
-        }
-      }
-      hdrBase["Content-Length"] = String(total);
-      res.writeHead(200, hdrBase);
-      if (req.method === "HEAD") { res.end(); return; }
-      fsMod.createReadStream(filePath).pipe(res);
-    });
-  }
-
   function buildFfmpegInputArgs(headers, url, extraArgs, isHls) {
     var args = [];
     var isNonHlsExt = url && /\.(?:mp4|m4a|mp3|webm|aac|ogg|mov)(?:$|[?#])/i.test(url);
@@ -5132,44 +5082,6 @@
     if (extraArgs && extraArgs.length) args = args.concat(extraArgs);
     args.push("-i", url);
     return args;
-  }
-
-  function prepareHlsRemuxFile(sess) {
-    if (sess.hlsReadyPromise) return sess.hlsReadyPromise;
-    sess.hlsReadyPromise = new Promise(function (resolve, reject) {
-      var ffExe = sess.ffExe;
-      if (!ffExe || !sess.fs.existsSync(ffExe)) {
-        reject(new Error("FFmpeg preview binary not found."));
-        return;
-      }
-      var outTmp = sess.path.join(sess.os.tmpdir(), "aether_prev_" + sess.id + ".mp4");
-      sess.hlsMp4Path = outTmp;
-      var runRemux = function (vArgs, allowFallback) {
-        if (previewProxy.session !== sess) { reject(new Error("Cancelled")); return; }
-        var args = ["-hide_banner", "-loglevel", "error", "-y"]
-          .concat(buildFfmpegInputArgs(sess.headers, sess.vUrl, null, true));
-        if (sess.aUrl) {
-          args = args.concat(buildFfmpegInputArgs(sess.headers, sess.aUrl, null, true), ["-map", "0:v:0", "-map", "1:a:0"]);
-        }
-        args = args.concat(vArgs, ["-movflags", "+faststart", outTmp]);
-        var p = sess.cp.spawn(ffExe, args, { windowsHide: true });
-        sess.hlsProc = p;
-        p.on("close", function (code) {
-          if (sess.hlsProc === p) sess.hlsProc = null;
-          if (previewProxy.session !== sess) { reject(new Error("Cancelled")); return; }
-          if (code === 0 && sess.fs.existsSync(outTmp) && sess.fs.statSync(outTmp).size > 512) {
-            resolve(outTmp);
-          } else if (allowFallback) {
-            runRemux(["-vf", "scale=-2:480", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-c:a", "aac", "-b:a", "128k"], false);
-          } else {
-            reject(new Error("HLS preview remux failed."));
-          }
-        });
-        p.on("error", function (e) { reject(e); });
-      };
-      runRemux(["-c:v", "copy", "-c:a", "aac", "-b:a", "128k"], true);
-    });
-    return sess.hlsReadyPromise;
   }
 
   function ensurePreviewServer(cb) {
@@ -5199,14 +5111,6 @@
         var target = u.searchParams.get("kind") === "a" ? sess.aUrl : sess.vUrl;
         if (!target) { clientRes.writeHead(404); clientRes.end(); return; }
         proxyHttpRangeRequest(httpMod, httpsMod, target, sess.headers, clientReq, clientRes, 5);
-        return;
-      }
-      if (u.pathname === "/hls") {
-        prepareHlsRemuxFile(sess).then(function (fp) {
-          serveLocalFileRange(fsMod, fp, clientReq, clientRes);
-        }).catch(function () {
-          if (!clientRes.headersSent) { clientRes.writeHead(502); clientRes.end(); }
-        });
         return;
       }
       if (u.pathname === "/hls-live") {
@@ -5561,9 +5465,6 @@
         cp: req("child_process"),
         ffExe: (window.AetherCore && window.AetherCore.findFfmpegExe())
           || req("path").join(process.env.LOCALAPPDATA || req("os").homedir(), "Aether", "bin", "ffmpeg.exe"),
-        hlsMp4Path: "",
-        hlsProc: null,
-        hlsReadyPromise: null,
         liveProcs: new Set()
       };
       if (!previewProxy.session.fs.existsSync(previewProxy.session.ffExe)) {

@@ -1467,10 +1467,11 @@ def do_probe(url, source_url="", headers_json="", skip_page_meta=False):
             continue
 
     # Last fallback: first verified stream via ffmpeg directly
+    if not sources:
+        raise last_err or RuntimeError("Failed to probe extracted stream.")
     first = sources[0]
     first_hls = ".m3u8" in first["url"].lower()
     vc, ac, dur = probe_media_streams(ff_exe, first["url"], headers=first.get("headers"), is_hls=first_hls)
-    is_aud_only = (not vc) and bool(ac)
     return _build_probe_response(
         {"title": discovered.get("title") or "Stream", "duration": dur, "formats": [], "vcodec": vc, "acodec": ac},
         first["url"],
@@ -1479,7 +1480,7 @@ def do_probe(url, source_url="", headers_json="", skip_page_meta=False):
         override_thumb=discovered.get("thumbnail") or "",
         sources=sources,
         selected_idx=0,
-    ) if (vc or ac or dur >= 0) else (_ for _ in ()).throw(last_err or RuntimeError("Failed to probe extracted stream."))
+    )
 
 
 def _direct_ffmpeg_fallback(ff_exe, url, out_dir, kind, quality, audio_fmt, start_s, end_s, headers=None, audio_url="", title_hint="", is_hls=False):
