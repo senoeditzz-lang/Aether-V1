@@ -436,7 +436,7 @@ input[type="text"] {
 @keyframes tabPopIn {
   0% {
     opacity: 0;
-    transform: translate3d(0, 7px, 0) scale(0.985);
+    transform: translate3d(var(--tab-enter-x, 0px), 4px, 0) scale(0.978);
   }
   100% {
     opacity: 1;
@@ -457,7 +457,23 @@ input[type="text"] {
 }
 
 .tab-panel.active.is-popping {
-  animation: tabPopIn 280ms var(--ease-spring);
+  animation: tabPopIn 320ms var(--ease-flow);
+}
+
+.tab-panel.is-drag-preview {
+  display: flex;
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.aether-shell.is-compact .tab-panel.is-drag-preview {
+  top: 7px;
+  left: 7px;
+  right: 7px;
 }
 
 #tab-project.tab-panel.active.is-lib-view {
