@@ -1136,6 +1136,28 @@
       </div>
     </div>
 
+    <!-- EXPORT LIBRARIES MODAL -->
+    <div class="modal-backdrop" id="curve-export-modal" aria-hidden="true">
+      <div class="modal-box ce-export-modal-box">
+        <div class="mod-head">
+          <span class="mod-title">EXPORT LIBRARIES</span>
+          <button type="button" class="icon-sq" id="btn-export-modal-close"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+        </div>
+        <div class="ce-exp-toolbar">
+          <span class="stat-k" id="ce-exp-count">0 SELECTED</span>
+          <div class="ce-exp-all-btns">
+            <button type="button" class="ce-exp-link" id="btn-exp-sel-all">All</button>
+            <button type="button" class="ce-exp-link" id="btn-exp-sel-none">None</button>
+          </div>
+        </div>
+        <div class="ce-exp-list" id="ce-exp-list"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-dark flex-1" id="btn-export-modal-cancel">Cancel</button>
+          <button type="button" class="btn-accent flex-1" id="btn-export-modal-confirm">Export</button>
+        </div>
+      </div>
+    </div>
+
     <!-- EXPLORER CONTEXT MENU & MODAL -->
     <div class="lib-ctx-menu" id="lib-ctx-menu" role="menu" aria-hidden="true"></div>
     <div class="modal-backdrop" id="lib-modal" aria-hidden="true">
