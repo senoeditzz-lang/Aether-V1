@@ -1281,8 +1281,9 @@ input[type="text"] {
 
 .ce-coords-bar {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
+  gap: 5px;
 }
 
 .ce-coords-bar .field-input {
@@ -1293,6 +1294,42 @@ input[type="text"] {
   padding: 4px 10px;
   font-size: 10.5px;
   text-align: center;
+}
+
+.ce-coord-btn {
+  flex: 0 0 auto;
+  width: 24px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--well);
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+.ce-coord-btn svg {
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+}
+
+.ce-coord-btn:hover {
+  border-color: var(--border-hi);
+  color: var(--ivory);
+  background: var(--surface-2);
+}
+
+.ce-coord-btn:active {
+  transform: scale(0.94);
+}
+
+.ce-coord-btn.is-done {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: var(--ok);
 }
 
 .ce-side-col {
@@ -1320,13 +1357,15 @@ input[type="text"] {
   gap: 6px;
 }
 
-.ce-box-io {
+.ce-box-io,
+.ce-box-actions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.ce-io-btn {
+.ce-io-btn,
+.ce-fav-filter-btn {
   height: 20px;
   min-height: 20px;
   min-width: 24px;
@@ -1335,15 +1374,35 @@ input[type="text"] {
   border-radius: 6px;
 }
 
-.ce-io-btn svg {
+.ce-io-btn svg,
+.ce-fav-filter-btn svg {
   width: 11px;
   height: 11px;
   display: block;
 }
 
-.ce-io-btn:hover {
+.ce-fav-filter-btn svg {
+  fill: none;
+  transition: fill 130ms ease, transform 130ms ease;
+}
+
+.ce-io-btn:hover,
+.ce-fav-filter-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.ce-fav-filter-btn.is-active,
+.aether-shell.cos-glass .ce-fav-filter-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 0 10px var(--accent-soft);
+}
+
+.ce-fav-filter-btn.is-active svg {
+  fill: currentColor;
+  transform: scale(1.06);
 }
 
 .ce-add-lib-btn {
@@ -1360,39 +1419,6 @@ input[type="text"] {
 .ce-add-lib-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
-}
-
-.ce-ptab-bar {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.38);
-  border: 1px solid var(--border);
-}
-
-.ce-ptab {
-  padding: 4px 4px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text-dim);
-  border: 1px solid transparent;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: all 140ms ease;
-}
-
-.ce-ptab:hover {
-  color: var(--ivory);
-}
-
-.ce-ptab.active {
-  color: var(--ivory);
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .ce-preset-grid {

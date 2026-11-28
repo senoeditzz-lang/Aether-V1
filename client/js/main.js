@@ -355,7 +355,7 @@
     shiftHeld: false,
     shiftLocked: false,
     applyMode: "influence",
-    presetTab: "presets",
+    favFilter: false,
     openedLibId: null,
     activeLibId: initialOpenLib ? initialOpenLib.id : "",
     lastLibId: initialLastLib ? initialLastLib.id : "",
@@ -1683,6 +1683,8 @@
   var undoCurveBtn = document.getElementById("btn-curve-undo");
   var redoCurveBtn = document.getElementById("btn-curve-redo");
   var resetCurveBtn = document.getElementById("btn-curve-reset");
+  var pasteCurveBtn = document.getElementById("btn-curve-paste");
+  var copyCurveBtn = document.getElementById("btn-curve-copy");
   var previewCurveBtn = document.getElementById("btn-curve-preview");
   var exportCurveBtn = document.getElementById("btn-curve-export");
   var importCurveBtn = document.getElementById("btn-curve-import");
@@ -1815,6 +1817,105 @@
     }
   });
 
+  function flashCoordBtn(btn) {
+    if (!btn) return;
+    btn.classList.add("is-done");
+    clearTimeout(btn._flashTimer);
+    btn._flashTimer = setTimeout(function () { btn.classList.remove("is-done"); }, 900);
+  }
+
+  function applyPastedCurveText(rawTxt) {
+    var nums = String(rawTxt || "").match(/-?\d*\.?\d+/g);
+    if (!nums || nums.length < 4) {
+      setStatus("Clipboard has no valid 4 bezier values.", "warn");
+      return;
+    }
+    var parsed = nums.slice(0, 4).map(parseFloat);
+    if (parsed.some(function (n) { return !isFinite(n); })) {
+      setStatus("Clipboard has invalid bezier numbers.", "warn");
+      return;
+    }
+    bezier.setCurve(parsed, false, true);
+    bezier.fitZoom();
+    pushCurveHistory(bezier.curve);
+    flashCoordBtn(pasteCurveBtn);
+    setStatus("Pasted curve: " + bezier.curve.map(function (n) { return n.toFixed(2); }).join(", "), "ok");
+  }
+
+  if (copyCurveBtn) {
+    copyCurveBtn.addEventListener("click", function () {
+      var txt = (bezierInput && bezierInput.value ? bezierInput.value.trim() : "") ||
+        bezier.curve.map(function (n) { return n.toFixed(2); }).join(", ");
+      function okCopy() {
+        flashCoordBtn(copyCurveBtn);
+        setStatus("Copied curve: " + txt, "ok");
+      }
+      function fallbackCopy() {
+        try {
+          var ta = document.createElement("textarea");
+          ta.value = txt;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          if (ok) { okCopy(); return; }
+        } catch (e1) {}
+        try {
+          var nreq = (typeof require === "function") ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+          if (nreq) {
+            var cl = nreq("child_process").spawn("clip.exe", [], { windowsHide: true });
+            cl.stdin.end(txt);
+            okCopy();
+            return;
+          }
+        } catch (e2) {}
+        setStatus("Could not copy curve values.", "warn");
+      }
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(txt).then(okCopy).catch(fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
+    });
+  }
+
+  if (pasteCurveBtn) {
+    pasteCurveBtn.addEventListener("click", function () {
+      function psPasteFallback() {
+        try {
+          var nreq = (typeof require === "function") ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+          if (nreq) {
+            nreq("child_process").execFile(
+              "powershell.exe",
+              ["-NoProfile", "-Command", "Get-Clipboard"],
+              { encoding: "utf8", windowsHide: true },
+              function (err, stdout) {
+                if (!err && stdout && stdout.trim()) {
+                  applyPastedCurveText(stdout);
+                } else {
+                  setStatus("Clipboard is empty.", "warn");
+                }
+              }
+            );
+            return;
+          }
+        } catch (e3) {}
+        setStatus("Clipboard read unavailable — paste with Ctrl+V.", "warn");
+      }
+      if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+        navigator.clipboard.readText().then(function (txt) {
+          if (txt && txt.trim()) applyPastedCurveText(txt);
+          else psPasteFallback();
+        }).catch(psPasteFallback);
+      } else {
+        psPasteFallback();
+      }
+    });
+  }
+
   document.getElementById("btn-zoom-in").addEventListener("click", function () {
     var next = bezier.setGridStep(Math.min(0.50, bezier.gridStep + 0.05));
     state.curveOpts.gridStep = next;
@@ -1924,30 +2025,87 @@
     };
   }
 
-  function exportCurveLibrary() {
-    var jsonText = JSON.stringify(buildCurveExportPayload(), null, 2);
-    var fileName = "aether-curve-library.aethercurves";
+  function makeFlowUuid(seed) {
+    if (seed && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(seed))) {
+      return String(seed).toLowerCase();
+    }
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (ch) {
+      var r = Math.random() * 16 | 0;
+      var v = ch === "x" ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  }
+
+  function resolveFlowExportSelection() {
+    var libs = getAllLibraryDescriptors();
+    var targetLib = null;
+    if (state.openedLibId) {
+      targetLib = libs.find(function (l) { return l.id === state.openedLibId; }) || null;
+    } else if (state.activeLibId) {
+      targetLib = libs.find(function (l) { return l.id === state.activeLibId; }) || null;
+    } else if (!state.curveOpts.commonCollapsed) {
+      targetLib = libs.find(function (l) { return l.id === "lib_common"; }) || null;
+    }
+
+    var rawName = targetLib ? targetLib.name : "aether-curves";
+    var curves = targetLib
+      ? (targetLib.curves || []).slice()
+      : flattenCustomCurves(state.curveLibs);
+
+    if (state.favFilter) {
+      var pool = targetLib ? curves : BezierEditor.COMMON_PRESETS.concat(curves);
+      curves = pool.filter(isPresetFavorited);
+      if (targetLib) rawName = targetLib.name + "-favorites";
+      else rawName = "aether-favorites";
+    } else if (!curves.length) {
+      curves = [{ id: "", name: "Custom Curve", v: bezier.curve.slice() }];
+    }
+
+    var safeBase = String(rawName || "aether-curves").replace(/[<>:"/\\|?*\x00-\x1f]/g, "").trim() || "aether-curves";
+    return { baseName: safeBase, curves: curves };
+  }
+
+  function buildFlowExportPayload() {
+    var sel = resolveFlowExportSelection();
+    return sel.curves.map(function (c) {
+      var vec = Array.isArray(c.v) && c.v.length >= 4 ? c.v : bezier.curve;
+      return {
+        _id: makeFlowUuid(c.id),
+        name: String(c.name || "Curve").trim(),
+        value: [
+          Number((Number(vec[0]) || 0).toFixed(3)),
+          Number((Number(vec[1]) || 0).toFixed(3)),
+          Number((Number(vec[2]) || 0).toFixed(3)),
+          Number((Number(vec[3]) || 0).toFixed(3))
+        ]
+      };
+    });
+  }
+
+  var _curveExportBusy = false;
+
+  function writeCurveExportText(filePath, jsonText, okMsg) {
     try {
-      if (window.cep && window.cep.fs && typeof window.cep.fs.showSaveDialogEx === "function") {
-        var res = window.cep.fs.showSaveDialogEx(
-          "Export Graph Library",
-          "",
-          ["aethercurves", "json"],
-          fileName,
-          "Aether Curve Library (*.aethercurves;*.json)"
-        );
-        if (res && res.err === 0 && res.data) {
-          var wRes = window.cep.fs.writeFile(res.data, jsonText);
-          if (!wRes || wRes.err === 0) {
-            setStatus("Exported curve library", "ok");
-            return;
-          }
-        } else if (res && !res.data) {
-          return; // User cancelled save dialog
+      var nreq = (typeof require === "function") ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (nreq) {
+        nreq("fs").writeFileSync(filePath, jsonText, "utf8");
+        setStatus(okMsg, "ok");
+        return true;
+      }
+    } catch (eFs) {}
+    try {
+      if (window.cep && window.cep.fs && typeof window.cep.fs.writeFile === "function") {
+        var wRes = window.cep.fs.writeFile(filePath, jsonText);
+        if (!wRes || wRes.err === 0) {
+          setStatus(okMsg, "ok");
+          return true;
         }
       }
-    } catch (eCep) {}
+    } catch (eCepW) {}
+    return false;
+  }
 
+  function downloadCurveBlobFallback(fileName, jsonText, okMsg) {
     try {
       var blob = new Blob([jsonText], { type: "application/json" });
       var url = URL.createObjectURL(blob);
@@ -1958,10 +2116,148 @@
       a.click();
       document.body.removeChild(a);
       setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      setStatus("Exported " + fileName, "ok");
+      setStatus(okMsg, "ok");
     } catch (eDl) {
       setStatus("Export failed: " + (eDl.message || eDl), "error");
     }
+  }
+
+  function pickCurveExportTargetWindows(defaultFileName, callback) {
+    try {
+      var nreq = (typeof require === "function") ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      var nproc = (typeof process !== "undefined" && process) ? process : (window.cep_node && window.cep_node.process ? window.cep_node.process : null);
+      if (!nreq || !nproc || nproc.platform !== "win32") {
+        callback(null, true);
+        return;
+      }
+      var execFile = nreq("child_process").execFile;
+      var safeDef = String(defaultFileName || "aether-curve-library.aethercurves").replace(/'/g, "''");
+      var psScript = [
+        "Add-Type -AssemblyName System.Windows.Forms | Out-Null",
+        "[System.Windows.Forms.Application]::EnableVisualStyles()",
+        "$dlg = New-Object System.Windows.Forms.SaveFileDialog",
+        "$dlg.Title = 'Export Curve Library'",
+        "$dlg.Filter = 'Aether Curve Library (*.aethercurves;*.json)|*.aethercurves;*.json|Flow Presets (*.flow)|*.flow'",
+        "$dlg.FilterIndex = 1",
+        "$dlg.AddExtension = $true",
+        "$dlg.OverwritePrompt = $true",
+        "$dlg.AutoUpgradeEnabled = $true",
+        "$dlg.FileName = '" + safeDef + "'",
+        "$ae = Get-Process -Name AfterFX -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1",
+        "$nw = $null",
+        "try {",
+        "  if ($ae) {",
+        "    $nw = New-Object System.Windows.Forms.NativeWindow",
+        "    $nw.AssignHandle($ae.MainWindowHandle)",
+        "    $res = $dlg.ShowDialog($nw)",
+        "  } else {",
+        "    $res = $dlg.ShowDialog()",
+        "  }",
+        "} finally {",
+        "  if ($nw) { $nw.ReleaseHandle() }",
+        "}",
+        "if ($res -eq [System.Windows.Forms.DialogResult]::OK -and $dlg.FileName) {",
+        "  Write-Output ('OK|' + $dlg.FilterIndex + '|' + $dlg.FileName)",
+        "} else {",
+        "  Write-Output 'CANCEL'",
+        "}"
+      ].join("\n");
+      var NBuf = (typeof Buffer !== "undefined") ? Buffer : ((window.cep_node && window.cep_node.Buffer) ? window.cep_node.Buffer : nreq("buffer").Buffer);
+      var b64 = NBuf.from(psScript, "utf16le").toString("base64");
+      execFile(
+        "powershell.exe",
+        ["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-EncodedCommand", b64],
+        { windowsHide: true },
+        function (err, stdout) {
+          if (err) {
+            callback(null, true);
+            return;
+          }
+          var out = String(stdout || "").trim();
+          if (out.indexOf("OK|") === 0) {
+            var rest = out.slice(3);
+            var bar = rest.indexOf("|");
+            var idx = bar >= 0 ? (parseInt(rest.slice(0, bar), 10) || 1) : 1;
+            var chosen = bar >= 0 ? rest.slice(bar + 1).trim() : rest.trim();
+            callback(chosen ? { path: chosen, filterIndex: idx } : null, false);
+            return;
+          }
+          callback(null, false);
+        }
+      );
+    } catch (eDlg) {
+      callback(null, true);
+    }
+  }
+
+  function finalizeCurveExport(chosenPath, filterIndex) {
+    var targetPath = String(chosenPath || "").trim();
+    if (!targetPath) return;
+
+    var isFlow = (filterIndex === 2) || /\.flow$/i.test(targetPath);
+    if (isFlow) {
+      if (!/\.flow$/i.test(targetPath)) {
+        if (/\.aethercurves$/i.test(targetPath)) {
+          targetPath = targetPath.replace(/\.aethercurves$/i, ".flow");
+        } else if (!/\.[^\\/.]+$/.test(targetPath)) {
+          targetPath += ".flow";
+        }
+      }
+      var flowArr = buildFlowExportPayload();
+      if (!flowArr.length) {
+        setStatus("No curves available to export.", "warn");
+        return;
+      }
+      var flowMsg = "Exported " + flowArr.length + " curve" + (flowArr.length === 1 ? "" : "s") + " (.flow)";
+      if (!writeCurveExportText(targetPath, JSON.stringify(flowArr, null, 4), flowMsg)) {
+        setStatus("Failed to write .flow export file.", "error");
+      }
+      return;
+    }
+
+    var aetherMsg = /\.json$/i.test(targetPath)
+      ? "Exported Aether curve library (.json)"
+      : "Exported Aether curve library (.aethercurves)";
+    if (!writeCurveExportText(targetPath, JSON.stringify(buildCurveExportPayload(), null, 2), aetherMsg)) {
+      setStatus("Failed to write curve export file.", "error");
+    }
+  }
+
+  function exportCurveLibrary() {
+    if (_curveExportBusy) return;
+    _curveExportBusy = true;
+
+    pickCurveExportTargetWindows("aether-curve-library.aethercurves", function (picked, useFallback) {
+      _curveExportBusy = false;
+      if (!useFallback) {
+        if (picked && picked.path) finalizeCurveExport(picked.path, picked.filterIndex);
+        return;
+      }
+
+      try {
+        if (window.cep && window.cep.fs && typeof window.cep.fs.showSaveDialogEx === "function") {
+          var res = window.cep.fs.showSaveDialogEx(
+            "Export Curve Library",
+            "",
+            ["aethercurves", "flow", "json"],
+            "aether-curve-library.aethercurves",
+            "Aether Curve Library (*.aethercurves;*.flow;*.json)"
+          );
+          if (res && res.err === 0 && res.data) {
+            finalizeCurveExport(res.data, /\.flow$/i.test(res.data) ? 2 : 1);
+            return;
+          } else if (res && !res.data) {
+            return;
+          }
+        }
+      } catch (eCep) {}
+
+      downloadCurveBlobFallback(
+        "aether-curve-library.aethercurves",
+        JSON.stringify(buildCurveExportPayload(), null, 2),
+        "Exported Aether curve library (.aethercurves)"
+      );
+    });
   }
 
   function parseImportedCurvesText(rawText) {
@@ -1978,9 +2274,9 @@
       if (nums.some(function (n) { return !isFinite(n); })) return null;
       return [
         Math.max(0, Math.min(1, Number(nums[0].toFixed(3)))),
-        Math.max(-0.8, Math.min(1.8, Number(nums[1].toFixed(3)))),
+        Math.max(-5.0, Math.min(5.0, Number(nums[1].toFixed(3)))),
         Math.max(0, Math.min(1, Number(nums[2].toFixed(3)))),
-        Math.max(-0.8, Math.min(1.8, Number(nums[3].toFixed(3))))
+        Math.max(-5.0, Math.min(5.0, Number(nums[3].toFixed(3))))
       ];
     }
 
@@ -2142,10 +2438,10 @@
       return 0;
     }
 
-    if (added > 0) state.presetTab = "presets";
+    if (added > 0) state.favFilter = false;
     saveCurves();
     saveCurveFavs();
-    updatePresetTabs();
+    updateFavFilterBtn();
     renderPresets();
     setStatus("Imported " + added + " curve" + (added === 1 ? "" : "s") + (favAdded ? (" · " + favAdded + " favs") : ""), "ok");
     return added;
@@ -2153,10 +2449,15 @@
 
   window._aetherCurveIO = {
     exportPayload: buildCurveExportPayload,
+    exportFlowPayload: buildFlowExportPayload,
     importText: importCurveLibraryText
   };
 
-  if (exportCurveBtn) exportCurveBtn.addEventListener("click", exportCurveLibrary);
+  if (exportCurveBtn) {
+    exportCurveBtn.addEventListener("click", function () {
+      exportCurveLibrary();
+    });
+  }
   if (importCurveBtn && importCurveInput) {
     importCurveBtn.addEventListener("click", function () {
       importCurveInput.value = "";
@@ -2289,7 +2590,7 @@
       };
       state.curveLibs.push(newLib);
       focusAccordionLibrary(newLib.id);
-      state.presetTab = "presets";
+      state.favFilter = false;
       state.openedLibId = null;
       setStatus('Created & selected "' + name + '"', "ok");
     } else if (state.modalMode === "rename-lib") {
@@ -2318,13 +2619,13 @@
       });
       focusAccordionLibrary(destLib.id);
       if (state.openedLibId === "lib_common") state.openedLibId = null;
-      state.presetTab = "presets";
+      state.favFilter = false;
       setStatus('Saved "' + name + '" to ' + destLib.name, "ok");
     }
 
     saveCurves();
     closeCurveModal();
-    updatePresetTabs();
+    updateFavFilterBtn();
     renderPresets();
   }
 
@@ -2337,20 +2638,23 @@
   document.getElementById("btn-modal-confirm").addEventListener("click", confirmCurveModal);
   curveNameInput.addEventListener("keydown", function (e) { if (e.key === "Enter") confirmCurveModal(); });
 
-  function updatePresetTabs() {
-    if (state.presetTab !== "favorites") state.presetTab = "presets";
-    document.querySelectorAll("[data-ptab]").forEach(function (t) {
-      t.classList.toggle("active", t.getAttribute("data-ptab") === state.presetTab);
-    });
+  var favFilterBtn = document.getElementById("btn-fav-filter");
+  function updateFavFilterBtn() {
+    if (!favFilterBtn) return;
+    var on = Boolean(state.favFilter);
+    favFilterBtn.classList.toggle("is-active", on);
+    favFilterBtn.setAttribute("aria-pressed", String(on));
+    favFilterBtn.title = on ? "Showing Favorites Only (Click to Show All)" : "Show Favorite Curves Only";
   }
 
-  document.querySelectorAll("[data-ptab]").forEach(function (t) {
-    t.addEventListener("click", function () {
-      state.presetTab = t.getAttribute("data-ptab") || "presets";
-      updatePresetTabs();
+  if (favFilterBtn) {
+    favFilterBtn.addEventListener("click", function () {
+      state.favFilter = !state.favFilter;
+      updateFavFilterBtn();
       renderPresets();
+      setStatus(state.favFilter ? "Showing favorite curves only" : "Showing all curves", "ok");
     });
-  });
+  }
 
   function isPresetFavorited(preset) {
     return preset && preset.id && state.curveFavs.indexOf(preset.id) !== -1;
@@ -2515,32 +2819,13 @@
   function renderPresets() {
     var grid = document.getElementById("preset-grid");
     if (!grid) return;
-    updatePresetTabs();
+    updateFavFilterBtn();
     var prevScroll = grid.scrollTop;
     grid.innerHTML = "";
+    grid.classList.add("is-libs-view");
 
     var libs = getAllLibraryDescriptors();
-
-    if (state.presetTab === "favorites") {
-      grid.classList.remove("is-libs-view");
-      var favEntries = [];
-      libs.forEach(function (lib) {
-        lib.curves.forEach(function (p) {
-          if (isPresetFavorited(p)) favEntries.push({ item: p, lib: lib });
-        });
-      });
-      if (!favEntries.length) {
-        grid.innerHTML = '<div class="lib-empty">Click ♥ on any preset to add Favorites.</div>';
-        return;
-      }
-      favEntries.forEach(function (entry) {
-        grid.appendChild(createPresetCardElement(entry.item, entry.lib));
-      });
-      grid.scrollTop = prevScroll;
-      return;
-    }
-
-    grid.classList.add("is-libs-view");
+    var onlyFavs = Boolean(state.favFilter);
 
     // Folder Opened Mode (via Double-Click on Library Header)
     if (state.openedLibId) {
@@ -2548,6 +2833,7 @@
       if (!opened) {
         state.openedLibId = null;
       } else {
+        var openedCurves = onlyFavs ? opened.curves.filter(isPresetFavorited) : opened.curves;
         var bar = document.createElement("div");
         bar.className = "ce-lib-opened-bar";
 
@@ -2599,22 +2885,24 @@
 
         var cntSpan = document.createElement("span");
         cntSpan.className = "ce-lib-count";
-        cntSpan.textContent = String(opened.curves.length);
+        cntSpan.textContent = String(openedCurves.length);
         right.appendChild(cntSpan);
 
         bar.appendChild(left);
         bar.appendChild(right);
         grid.appendChild(bar);
 
-        if (!opened.curves.length) {
+        if (!openedCurves.length) {
           var emptyOpen = document.createElement("div");
           emptyOpen.className = "ce-lib-empty-mini";
-          emptyOpen.textContent = "Empty library. Click SAVE or Import to add curves.";
+          emptyOpen.textContent = onlyFavs
+            ? "No favorite curves in this library."
+            : "Empty library. Click SAVE or Import to add curves.";
           grid.appendChild(emptyOpen);
         } else {
           var cardsGrid = document.createElement("div");
           cardsGrid.className = "ce-lib-cards-grid";
-          opened.curves.forEach(function (p) {
+          openedCurves.forEach(function (p) {
             cardsGrid.appendChild(createPresetCardElement(p, opened));
           });
           grid.appendChild(cardsGrid);
@@ -2624,7 +2912,12 @@
     }
 
     // Root Collapsible Libraries View
+    var shownLibs = 0;
     libs.forEach(function (lib) {
+      var libCurves = onlyFavs ? lib.curves.filter(isPresetFavorited) : lib.curves;
+      if (onlyFavs && !libCurves.length) return;
+      shownLibs++;
+
       var section = document.createElement("div");
       section.className = "ce-lib-section" + (lib.collapsed ? " is-collapsed" : "");
       section.setAttribute("data-libid", lib.id);
@@ -2676,7 +2969,7 @@
 
       var countEl = document.createElement("span");
       countEl.className = "ce-lib-count";
-      countEl.textContent = String(lib.curves.length);
+      countEl.textContent = String(libCurves.length);
       right.appendChild(countEl);
 
       head.appendChild(left);
@@ -2708,7 +3001,7 @@
 
       section.appendChild(head);
 
-      if (!lib.curves.length) {
+      if (!libCurves.length) {
         var emptyMini = document.createElement("div");
         emptyMini.className = "ce-lib-empty-mini";
         emptyMini.textContent = "Empty library — click SAVE or Import.";
@@ -2716,7 +3009,7 @@
       } else {
         var cards = document.createElement("div");
         cards.className = "ce-lib-cards-grid";
-        lib.curves.forEach(function (p) {
+        libCurves.forEach(function (p) {
           cards.appendChild(createPresetCardElement(p, lib));
         });
         section.appendChild(cards);
@@ -2724,6 +3017,13 @@
 
       grid.appendChild(section);
     });
+
+    if (onlyFavs && !shownLibs) {
+      var noFavs = document.createElement("div");
+      noFavs.className = "ce-lib-empty-mini";
+      noFavs.textContent = "No favorite curves yet — hover any curve and click ♥.";
+      grid.appendChild(noFavs);
+    }
 
     grid.scrollTop = prevScroll;
   }
@@ -5749,7 +6049,7 @@
   applyPrefs();
   renderTabs();
   switchTab(state.activeTab);
-  updatePresetTabs();
+  updateFavFilterBtn();
   renderPresets();
   syncShiftUI();
 })();

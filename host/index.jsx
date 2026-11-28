@@ -2636,8 +2636,8 @@ var Aether = (function () {
 
       var x1 = clamp(outE.influence / 100, 0, 1);
       var x2 = clamp(1 - (inE.influence / 100), 0, 1);
-      var y1 = avg !== 0 ? clamp((outE.speed / avg) * x1, -0.8, 1.8) : 0;
-      var y2 = avg !== 0 ? clamp(1 - ((inE.speed / avg) * (1 - x2)), -0.8, 1.8) : 1;
+      var y1 = avg !== 0 ? clamp((outE.speed / avg) * x1, -5.0, 5.0) : 0;
+      var y2 = avg !== 0 ? clamp(1 - ((inE.speed / avg) * (1 - x2)), -5.0, 5.0) : 1;
 
       return ok("Sampled curve from " + p.name + ".", [
         Number(x1.toFixed(2)), Number(y1.toFixed(2)),

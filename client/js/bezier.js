@@ -145,9 +145,19 @@
 
   BezierEditor.prototype.fromScreen = function (sx, sy) {
     var b = (this.dragging && this._dragBox) ? this._dragBox : this.getBox();
+    var effY = sy;
+    if (this.dragging) {
+      if (sy < 0) {
+        var overTop = -sy;
+        effY = -(overTop * (1 + overTop / 45));
+      } else if (sy > this.height) {
+        var overBot = sy - this.height;
+        effY = this.height + overBot * (1 + overBot / 45);
+      }
+    }
     return {
       x: Math.max(0, Math.min(1, (sx - b.x) / b.size)),
-      y: Math.max(-0.8, Math.min(1.8, 1 - (sy - b.y) / b.size))
+      y: Math.max(-5.0, Math.min(5.0, 1 - (effY - b.y) / b.size))
     };
   };
 
@@ -164,9 +174,9 @@
   BezierEditor.prototype.setCurve = function (arr, silent, animate) {
     var next = [
       Math.max(0, Math.min(1, Number(arr[0]) || 0)),
-      Math.max(-0.8, Math.min(1.8, Number(arr[1]) || 0)),
+      Math.max(-5.0, Math.min(5.0, Number(arr[1]) || 0)),
       Math.max(0, Math.min(1, Number(arr[2]) || 0)),
-      Math.max(-0.8, Math.min(1.8, Number(arr[3]) || 0))
+      Math.max(-5.0, Math.min(5.0, Number(arr[3]) || 0))
     ];
     var from = (this.renderCurve || this.curve).slice();
     this.curve = next.slice();
@@ -310,7 +320,7 @@
           var bNow = self.getBox();
           var tol = Math.min(self.gridStep * 0.28, 8 / Math.max(40, bNow.size));
           nx = Math.max(0, Math.min(1, snapToGridNear(nx, self.gridStep, tol)));
-          ny = Math.max(-0.8, Math.min(1.8, snapToGridNear(ny, self.gridStep, tol)));
+          ny = Math.max(-5.0, Math.min(5.0, snapToGridNear(ny, self.gridStep, tol)));
         }
         nx = Number(nx.toFixed(4));
         ny = Number(ny.toFixed(4));
@@ -319,14 +329,14 @@
           self.curve[1] = ny;
           if (self.lockHandles) {
             self.curve[2] = Number((1 - nx).toFixed(4));
-            self.curve[3] = Number(Math.max(-0.8, Math.min(1.8, 1 - ny)).toFixed(4));
+            self.curve[3] = Number(Math.max(-5.0, Math.min(5.0, 1 - ny)).toFixed(4));
           }
         } else {
           self.curve[2] = nx;
           self.curve[3] = ny;
           if (self.lockHandles) {
             self.curve[0] = Number((1 - nx).toFixed(4));
-            self.curve[1] = Number(Math.max(-0.8, Math.min(1.8, 1 - ny)).toFixed(4));
+            self.curve[1] = Number(Math.max(-5.0, Math.min(5.0, 1 - ny)).toFixed(4));
           }
         }
         self.renderCurve = self.curve.slice();

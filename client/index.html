@@ -255,7 +255,13 @@
                 <canvas id="bezier-canvas"></canvas>
               </div>
               <div class="ce-coords-bar">
+                <button type="button" class="ce-coord-btn" id="btn-curve-paste" title="Paste Bezier values" aria-label="Paste Bezier values">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="3.5" rx="1"/><path d="M8 4.8H6a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6.8a2 2 0 0 0-2-2h-2"/></svg>
+                </button>
                 <input type="text" id="bezier-input" class="field-input mono" value="0.33, 0.00, 0.67, 1.00" spellcheck="false" aria-label="Cubic-Bezier coordinates" />
+                <button type="button" class="ce-coord-btn" id="btn-curve-copy" title="Copy Bezier values" aria-label="Copy Bezier values">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4.5A2 2 0 0 1 2.5 13V4.5a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2V5"/></svg>
+                </button>
               </div>
 
               <!-- COMFORTABLE ACTION BAR ALWAYS GLUED RIGHT UNDER THE GRAPH -->
@@ -279,7 +285,7 @@
               </div>
             </div>
 
-              <!-- SIDEBAR / BOTTOM: PRESETS (LIBRARIES + FAVORITES) + CURVE OPTIONS -->
+              <!-- SIDEBAR / BOTTOM: LIBRARIES & CURVE OPTIONS -->
               <div class="ce-side-col">
                 <div class="ce-panel-box ce-presets-box">
                   <div class="ce-box-head">
@@ -292,13 +298,14 @@
                         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 11V2.5M4.5 6L8 2.5 11.5 6M3 13.5h10"/></svg>
                       </button>
                     </div>
-                    <button type="button" class="icon-sq ce-add-lib-btn" id="btn-add-curve-lib" title="Create New Curve Library">+ Library</button>
+                    <div class="ce-box-actions">
+                      <button type="button" class="icon-sq ce-fav-filter-btn" id="btn-fav-filter" aria-pressed="false" title="Show Favorite Curves Only">
+                        <svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13.6S2.2 9.9 2.2 5.7A3.2 3.2 0 0 1 8 3.8a3.2 3.2 0 0 1 5.8 1.9c0 4.2-5.8 7.9-5.8 7.9Z"/></svg>
+                      </button>
+                      <button type="button" class="icon-sq ce-add-lib-btn" id="btn-add-curve-lib" title="Create New Curve Library">+ Library</button>
+                    </div>
                   </div>
-                  <div class="ce-ptab-bar" role="tablist">
-                    <button type="button" class="ce-ptab active" data-ptab="presets">Presets</button>
-                    <button type="button" class="ce-ptab" data-ptab="favorites">Favorites</button>
-                  </div>
-                  <div class="preset-grid ce-preset-grid" id="preset-grid"></div>
+                  <div class="preset-grid ce-preset-grid is-libs-view" id="preset-grid"></div>
                 </div>
 
                 <div class="ce-panel-box ce-opts-box" id="ce-opts-box">
