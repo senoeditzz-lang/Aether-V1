@@ -567,6 +567,14 @@
 
   // Apply Theme, Surface, Scale, Corners & Background
   var lastRenderedIconStyle = null;
+  function isGreenishAccent(themeId, hex) {
+    if (themeId === "lime") return true;
+    var m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "");
+    if (!m) return false;
+    var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+    return g >= 110 && g > r * 1.12 && g > b * 1.12;
+  }
+
   function applyPrefs() {
     var root = document.documentElement.style;
     var p = state.prefs;
@@ -610,6 +618,7 @@
     var sh = document.getElementById("aether-shell");
     if (sh) {
       sh.classList.toggle("is-compact", Boolean(p.compact));
+      sh.classList.toggle("is-green-theme", isGreenishAccent(p.theme, activeAccent));
       var useGlass = p.glassBlur !== false;
       sh.classList.toggle("cos-glass", useGlass);
       sh.classList.toggle("is-glass-off", !useGlass);

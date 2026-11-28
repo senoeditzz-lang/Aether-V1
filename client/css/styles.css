@@ -886,7 +886,7 @@ input[type="text"] {
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--well);
-  border: 1px solid rgba(248, 113, 113, 0.3);
+  border: 1px solid var(--accent-glow);
   font-family: var(--font-mono);
   font-size: calc(9.5px * var(--fit));
   font-weight: 700;
@@ -900,19 +900,31 @@ input[type="text"] {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--err);
-  box-shadow: 0 0 8px rgba(248, 113, 113, 0.72);
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
   flex-shrink: 0;
   transition: background 180ms ease, box-shadow 180ms ease;
 }
 
-.parent-status.is-off {
+/* Lime / green accent fallback so default parenting indicator contrasts with Shift-active green */
+.aether-shell.is-green-theme .parent-status {
+  border-color: rgba(248, 113, 113, 0.38);
+}
+
+.aether-shell.is-green-theme .parent-dot {
+  background: var(--err);
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.72);
+}
+
+.parent-status.is-off,
+.aether-shell.is-green-theme .parent-status.is-off {
   border-color: rgba(52, 211, 153, 0.45);
   background: rgba(29, 127, 71, 0.25);
   color: #bbf7d0;
 }
 
-.parent-status.is-off .parent-dot {
+.parent-status.is-off .parent-dot,
+.aether-shell.is-green-theme .parent-status.is-off .parent-dot {
   background: var(--ok);
   box-shadow: 0 0 8px rgba(52, 211, 153, 0.78);
 }
@@ -3885,18 +3897,25 @@ body.ce-dragging * {
   /* text color stays var(--text-dim) */
 }
 
-.shift-indicator-fixed.is-active .shift-indicator-dot {
-  background: var(--ok);
-  box-shadow: 0 0 6px var(--ok);
-}
-
 .shift-indicator-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--err);
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent-glow);
   flex-shrink: 0;
   transition: all 120ms ease;
+}
+
+.aether-shell.is-green-theme .shift-indicator-dot {
+  background: var(--err);
+  box-shadow: 0 0 6px rgba(248, 113, 113, 0.72);
+}
+
+.shift-indicator-fixed.is-active .shift-indicator-dot,
+.aether-shell.is-green-theme .shift-indicator-fixed.is-active .shift-indicator-dot {
+  background: var(--ok);
+  box-shadow: 0 0 6px var(--ok);
 }
 
 /* SETTINGS OVERLAY */
