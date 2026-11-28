@@ -2652,6 +2652,19 @@ body.ce-dragging * {
   font-weight: 600;
 }
 
+.dl-source-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dl-source-sel {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
 .dl-ctrl-row {
   display: flex;
   align-items: center;

@@ -4883,7 +4883,14 @@
     previewHlsLong: false,
     hlsBaseOffset: 0,
     hlsSid: "",
+    sources: [],
+    selectedSourceIdx: 0,
+    activeSourceUrl: "",
+    activeHeaders: null,
     scrubbing: false,
+    seekTimer: 0,
+    lastSeekAt: 0,
+    lastDragSeekSec: null,
     rafId: 0
   };
 
@@ -4891,6 +4898,8 @@
   var dlInfoBar = document.getElementById("dl-info-bar");
   var dlInfoTitle = document.getElementById("dl-info-title");
   var dlInfoDur = document.getElementById("dl-info-dur");
+  var dlSourceRow = document.getElementById("dl-source-row");
+  var dlSourceSel = document.getElementById("dl-source-select");
   var dlPreviewWrap = document.getElementById("dl-preview-wrap");
   var dlVideoStage = document.getElementById("dl-video-stage");
   var dlPrevVid = document.getElementById("dl-prev-vid");
@@ -4957,7 +4966,7 @@
   }
 
   // ---- Local Node HTTP Byte-Range + HLS Preview Proxy ----
-  var previewProxy = { server: null, port: 0, seq: 0, session: null };
+  var previewProxy = { server: null, port: 0, seq: 0, session: null, httpAgent: null, httpsAgent: null };
 
   function cleanupPreviewSession() {
     var sess = previewProxy.session;
@@ -5004,12 +5013,14 @@
     if (clientReq.headers.range) fwdHdrs.Range = clientReq.headers.range;
 
     var closed = false;
+    var reqAgent = u.protocol === "https:" ? previewProxy.httpsAgent : previewProxy.httpAgent;
     var upReq = mod.request({
       hostname: u.hostname,
       port: u.port || (u.protocol === "https:" ? 443 : 80),
       path: u.pathname + u.search,
       method: clientReq.method === "HEAD" ? "HEAD" : "GET",
-      headers: fwdHdrs
+      headers: fwdHdrs,
+      agent: reqAgent || undefined
     }, function (upRes) {
       if ([301, 302, 303, 307, 308].indexOf(upRes.statusCode) !== -1 && upRes.headers.location) {
         upRes.resume();
@@ -5039,6 +5050,9 @@
       upRes.pipe(clientRes);
     });
 
+    upReq.setTimeout(15000, function () {
+      try { upReq.destroy(new Error("Upstream preview timeout")); } catch (eT) {}
+    });
     upReq.on("error", function () {
       if (!closed && !clientRes.headersSent) {
         clientRes.writeHead(502);
@@ -5092,6 +5106,34 @@
     });
   }
 
+  function buildFfmpegInputArgs(headers, url, extraArgs, isHls) {
+    var args = [];
+    var isNonHlsExt = url && /\.(?:mp4|m4a|mp3|webm|aac|ogg|mov)(?:$|[?#])/i.test(url);
+    var forceHls = (url && url.toLowerCase().indexOf(".m3u8") !== -1) || (isHls && !isNonHlsExt);
+    if (url && (url.indexOf("http") === 0 || forceHls)) {
+      args.push("-allowed_extensions", "ALL", "-extension_picky", "0");
+    }
+    if (headers && url && url.indexOf("http") === 0) {
+      var ua = "";
+      var hdrLines = [];
+      Object.keys(headers).forEach(function (k) {
+        var kl = k.toLowerCase();
+        var v = headers[k];
+        if (!v) return;
+        if (kl === "user-agent") ua = String(v);
+        else if (kl === "referer" || kl === "origin" || kl === "cookie" || kl === "sec-fetch-mode" || kl === "accept-language") {
+          hdrLines.push(k + ": " + String(v));
+        }
+      });
+      if (ua) args.push("-user_agent", ua);
+      if (hdrLines.length) args.push("-headers", hdrLines.join("\r\n") + "\r\n");
+    }
+    if (forceHls) args.push("-f", "hls");
+    if (extraArgs && extraArgs.length) args = args.concat(extraArgs);
+    args.push("-i", url);
+    return args;
+  }
+
   function prepareHlsRemuxFile(sess) {
     if (sess.hlsReadyPromise) return sess.hlsReadyPromise;
     sess.hlsReadyPromise = new Promise(function (resolve, reject) {
@@ -5104,7 +5146,12 @@
       sess.hlsMp4Path = outTmp;
       var runRemux = function (vArgs, allowFallback) {
         if (previewProxy.session !== sess) { reject(new Error("Cancelled")); return; }
-        var args = ["-hide_banner", "-loglevel", "error", "-y", "-i", sess.vUrl].concat(vArgs, ["-movflags", "+faststart", outTmp]);
+        var args = ["-hide_banner", "-loglevel", "error", "-y"]
+          .concat(buildFfmpegInputArgs(sess.headers, sess.vUrl, null, true));
+        if (sess.aUrl) {
+          args = args.concat(buildFfmpegInputArgs(sess.headers, sess.aUrl, null, true), ["-map", "0:v:0", "-map", "1:a:0"]);
+        }
+        args = args.concat(vArgs, ["-movflags", "+faststart", outTmp]);
         var p = sess.cp.spawn(ffExe, args, { windowsHide: true });
         sess.hlsProc = p;
         p.on("close", function (code) {
@@ -5135,6 +5182,8 @@
     var httpMod = req("http");
     var httpsMod = req("https");
     var fsMod = req("fs");
+    if (!previewProxy.httpAgent) previewProxy.httpAgent = new httpMod.Agent({ keepAlive: true, maxSockets: 16 });
+    if (!previewProxy.httpsAgent) previewProxy.httpsAgent = new httpsMod.Agent({ keepAlive: true, maxSockets: 16 });
 
     var srv = httpMod.createServer(function (clientReq, clientRes) {
       var u;
@@ -5161,22 +5210,76 @@
         return;
       }
       if (u.pathname === "/hls-live") {
-        var ss = Math.max(0, parseFloat(u.searchParams.get("ss") || "0") || 0);
         if (!sess.ffExe || !fsMod.existsSync(sess.ffExe)) { clientRes.writeHead(500); clientRes.end(); return; }
-        var args = ["-hide_banner", "-loglevel", "error"];
-        if (ss > 0) args.push("-ss", ss.toFixed(3));
-        args.push("-i", sess.vUrl, "-vf", "scale=-2:480", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-c:a", "aac", "-b:a", "128k", "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1");
-        clientRes.writeHead(200, { "Content-Type": "video/mp4", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
-        if (clientReq.method === "HEAD") { clientRes.end(); return; }
-        var lp = sess.cp.spawn(sess.ffExe, args, { windowsHide: true });
-        sess.liveProcs.add(lp);
-        lp.stdout.pipe(clientRes);
-        var cleanLive = function () {
-          sess.liveProcs.delete(lp);
-          try { lp.kill(); } catch (eK) {}
+        if (clientReq.method === "HEAD") {
+          clientRes.writeHead(200, { "Content-Type": "video/mp4", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+          clientRes.end();
+          return;
+        }
+        // Cancel any superseded live stream from earlier seeks on this session
+        sess.liveProcs.forEach(function (oldP) {
+          try { oldP.kill(); } catch (eOld) {}
+        });
+        sess.liveProcs.clear();
+
+        var ss = Math.max(0, parseFloat(u.searchParams.get("ss") || "0") || 0);
+        var ssArg = ss > 0 ? ["-ss", ss.toFixed(3)] : [];
+        var fastIn = ["-probesize", "262144", "-analyzeduration", "500000", "-fflags", "+nobuffer+genpts"].concat(ssArg);
+        var closed = false;
+        var activeProc = null;
+        var preferCopy = !sess.vCodec || /h264|avc/i.test(sess.vCodec);
+
+        var spawnHlsLive = function (useCopy) {
+          if (closed || previewProxy.session !== sess) return;
+          var args = ["-hide_banner", "-loglevel", "error"]
+            .concat(buildFfmpegInputArgs(sess.headers, sess.vUrl, fastIn, true));
+          if (sess.aUrl) {
+            args = args.concat(buildFfmpegInputArgs(sess.headers, sess.aUrl, fastIn, true), ["-map", "0:v:0", "-map", "1:a:0"]);
+          }
+          if (useCopy) {
+            args.push("-c:v", "copy");
+          } else {
+            args.push("-vf", "scale=-2:min(480\\,ih)", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "28", "-g", "30", "-threads", "2");
+          }
+          args.push("-c:a", "aac", "-b:a", "128k", "-flush_packets", "1", "-frag_duration", "1000000", "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1");
+
+          var lp = sess.cp.spawn(sess.ffExe, args, { windowsHide: true });
+          activeProc = lp;
+          sess.liveProcs.add(lp);
+          var wroteAny = false;
+
+          lp.stdout.on("data", function (chunk) {
+            if (closed) return;
+            if (!wroteAny) {
+              wroteAny = true;
+              clientRes.writeHead(200, { "Content-Type": "video/mp4", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+            }
+            if (!clientRes.writableEnded) clientRes.write(chunk);
+          });
+          lp.on("close", function (code) {
+            sess.liveProcs.delete(lp);
+            if (closed) return;
+            if (!wroteAny && useCopy && code !== 0 && previewProxy.session === sess) {
+              spawnHlsLive(false);
+              return;
+            }
+            if (!clientRes.headersSent) {
+              clientRes.writeHead(502);
+            }
+            if (!clientRes.writableEnded) {
+              try { clientRes.end(); } catch (eE) {}
+            }
+          });
         };
-        clientRes.on("close", cleanLive);
-        lp.on("close", function () { sess.liveProcs.delete(lp); try { clientRes.end(); } catch (eE) {} });
+
+        clientRes.on("close", function () {
+          closed = true;
+          if (activeProc) {
+            sess.liveProcs.delete(activeProc);
+            try { activeProc.kill(); } catch (eK) {}
+          }
+        });
+        spawnHlsLive(preferCopy);
         return;
       }
       clientRes.writeHead(404); clientRes.end();
@@ -5189,6 +5292,10 @@
     });
     srv.on("error", function () { cb(0); });
   }
+
+  setTimeout(function () {
+    if (dlUrlIn) ensurePreviewServer(function () {});
+  }, 200);
 
   // ---- Timeline & Synced A/V Preview Engine ----
   function getActiveMediaEl() {
@@ -5249,12 +5356,7 @@
     dlEndIn.value = dlState.outTime < dur - 0.05 ? formatTrimTime(dlState.outTime) : "";
   }
 
-  function seekPreviewTo(sec, keepPlaying) {
-    var dur = dlState.duration;
-    var t = dur > 0 ? clampNum(sec, 0, dur) : Math.max(0, sec);
-    dlState.curTime = t;
-    renderTimelineUI();
-
+  function applyNetworkSeek(t, keepPlaying) {
     if (dlState.previewHlsLong && previewProxy.port && dlState.hlsSid) {
       dlState.hlsBaseOffset = t;
       dlPrevLoading.style.display = "flex";
@@ -5267,7 +5369,13 @@
     var master = getActiveMediaEl();
     if (master && master.getAttribute("src")) {
       try {
-        if (Math.abs((master.currentTime || 0) - t) > 0.04) master.currentTime = t;
+        if (Math.abs((master.currentTime || 0) - t) > 0.04) {
+          if (dlState.scrubbing && typeof master.fastSeek === "function" && dlState.duration > 180) {
+            master.fastSeek(t);
+          } else {
+            master.currentTime = t;
+          }
+        }
       } catch (eS1) {}
     }
     if (dlState.hasSeparateAudio && dlPrevAud.getAttribute("src")) {
@@ -5275,6 +5383,41 @@
         if (Math.abs((dlPrevAud.currentTime || 0) - t) > 0.04) dlPrevAud.currentTime = t;
       } catch (eS2) {}
     }
+  }
+
+  function seekPreviewTo(sec, keepPlaying) {
+    var dur = dlState.duration;
+    var t = dur > 0 ? clampNum(sec, 0, dur) : Math.max(0, sec);
+    dlState.curTime = t;
+    dlState.lastDragSeekSec = t;
+    renderTimelineUI();
+
+    if (dlState.seekTimer) {
+      clearTimeout(dlState.seekTimer);
+      dlState.seekTimer = 0;
+    }
+
+    if (dlState.scrubbing) {
+      if (dlState.previewHlsLong) {
+        dlState.seekTimer = setTimeout(function () {
+          dlState.seekTimer = 0;
+          applyNetworkSeek(t, keepPlaying);
+        }, 160);
+        return;
+      }
+      var now = Date.now();
+      if (now - dlState.lastSeekAt < 70) {
+        dlState.seekTimer = setTimeout(function () {
+          dlState.seekTimer = 0;
+          dlState.lastSeekAt = Date.now();
+          applyNetworkSeek(t, keepPlaying);
+        }, 70);
+        return;
+      }
+      dlState.lastSeekAt = now;
+    }
+
+    applyNetworkSeek(t, keepPlaying);
   }
 
   function syncTimelineFromInputs(seekToChanged) {
@@ -5339,6 +5482,8 @@
 
   function stopAndClearPreview() {
     stopPreviewTicker();
+    if (dlState.seekTimer) { clearTimeout(dlState.seekTimer); dlState.seekTimer = 0; }
+    dlState.lastDragSeekSec = null;
     try { dlPrevVid.pause(); } catch (e1) {}
     try { dlPrevAud.pause(); } catch (e2) {}
     if (dlPrevVid.getAttribute("src")) {
@@ -5379,8 +5524,8 @@
     dlState.curTime = 0;
     dlState.hasAudio = Boolean(parsed.hasAudio);
     dlState.isAudioOnly = !parsed.previewVideoUrl && Boolean(parsed.previewAudioUrl);
-    dlState.hasSeparateAudio = Boolean(parsed.previewVideoUrl && parsed.previewAudioUrl);
-    dlState.previewHlsLong = Boolean(parsed.previewIsHls && dur > 360);
+    dlState.hasSeparateAudio = Boolean(!parsed.previewIsHls && parsed.previewVideoUrl && parsed.previewAudioUrl);
+    dlState.previewHlsLong = Boolean(parsed.previewIsHls);
     dlState.hlsBaseOffset = 0;
 
     if (dlStartIn.value.trim() || dlEndIn.value.trim()) {
@@ -5389,7 +5534,7 @@
 
     dlPreviewWrap.style.display = "flex";
     dlPrevLoading.style.display = "flex";
-    dlPrevLoadTxt.textContent = parsed.previewIsHls ? "PREPARING HLS STREAM..." : "LOADING PREVIEW...";
+    dlPrevLoadTxt.textContent = parsed.previewIsHls ? "BUFFERING STREAM..." : "LOADING PREVIEW...";
     if (parsed.thumbnail) dlPrevVid.poster = parsed.thumbnail;
     updatePreviewModeVisuals();
     renderTimelineUI();
@@ -5400,7 +5545,6 @@
         return;
       }
       var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
-      var pt = findProjectPythonTool("media_tools.py");
       var sid = String(++previewProxy.seq);
       dlState.hlsSid = sid;
       previewProxy.session = {
@@ -5409,6 +5553,8 @@
         aUrl: parsed.previewAudioUrl || "",
         headers: parsed.previewHeaders || {},
         isHls: Boolean(parsed.previewIsHls),
+        vCodec: parsed.previewVCodec || "",
+        aCodec: parsed.previewACodec || "",
         fs: req("fs"),
         path: req("path"),
         os: req("os"),
@@ -5428,9 +5574,7 @@
       if (dlState.isAudioOnly) {
         dlPrevAud.src = base + "/stream?id=" + sid + "&kind=a";
       } else if (parsed.previewIsHls) {
-        dlPrevVid.src = dlState.previewHlsLong
-          ? (base + "/hls-live?id=" + sid + "&ss=0")
-          : (base + "/hls?id=" + sid);
+        dlPrevVid.src = base + "/hls-live?id=" + sid + "&ss=0";
       } else {
         dlPrevVid.src = base + "/stream?id=" + sid + "&kind=v";
         if (dlState.hasSeparateAudio) {
@@ -5605,13 +5749,18 @@
 
   window.addEventListener("mouseup", function (e) {
     if (!tlDrag.active) return;
+    if (dlState.seekTimer) { clearTimeout(dlState.seekTimer); dlState.seekTimer = 0; }
+    var targetSec = dlState.lastDragSeekSec;
     if (tlDrag.mode === "pending_move" && !tlDrag.moved) {
-      seekPreviewTo(timeFromClientX(e.clientX, tlDrag.rect));
+      targetSec = timeFromClientX(e.clientX, tlDrag.rect);
     }
     var resume = tlDrag.wasPlaying;
     tlDrag.active = false;
     dlState.scrubbing = false;
-    if (resume) {
+    dlState.lastDragSeekSec = null;
+    if (targetSec !== null && targetSec !== undefined) {
+      seekPreviewTo(targetSec, resume);
+    } else if (resume) {
       var master = getActiveMediaEl();
       if (master) master.play().catch(function () {});
     }
@@ -5644,6 +5793,33 @@
     dlInfoDur.textContent = "—";
   }
 
+  function clearDlSources() {
+    dlState.sources = [];
+    dlState.selectedSourceIdx = 0;
+    dlState.activeSourceUrl = "";
+    dlState.activeHeaders = null;
+    if (dlSourceSel) dlSourceSel.innerHTML = "";
+    if (dlSourceRow) dlSourceRow.style.display = "none";
+  }
+
+  function populateDlSources(sources, selectedIdx) {
+    if (!dlSourceRow || !dlSourceSel || !Array.isArray(sources) || !sources.length) {
+      clearDlSources();
+      return;
+    }
+    dlState.sources = sources;
+    dlState.selectedSourceIdx = (selectedIdx >= 0 && selectedIdx < sources.length) ? selectedIdx : 0;
+    dlSourceSel.innerHTML = "";
+    sources.forEach(function (src, idx) {
+      var opt = document.createElement("option");
+      opt.value = String(idx);
+      opt.textContent = (idx + 1) + ". " + (src.label || ("Source " + (idx + 1)));
+      dlSourceSel.appendChild(opt);
+    });
+    dlSourceSel.value = String(dlState.selectedSourceIdx);
+    dlSourceRow.style.display = sources.length > 1 ? "flex" : "none";
+  }
+
   function setDlProgress(pct, txt) {
     var p = Math.max(0, Math.min(100, Math.round(pct)));
     dlStatusTxt.textContent = txt;
@@ -5657,6 +5833,7 @@
     stopAndClearPreview();
     dlUrlIn.value = "";
     clearDlInfoBar();
+    clearDlSources();
     dlStartIn.value = "";
     dlEndIn.value = "";
     setDlProgress(0, DL_READY_MSG);
@@ -5668,7 +5845,7 @@
     dlRunLbl.textContent = running ? "STOP DOWNLOAD" : "DOWNLOAD MEDIA";
   }
 
-  function runDlProbe(url) {
+  function runDlProbe(url, explicitSourceObj, explicitIdx) {
     var cleanUrl = (url || "").trim();
     if (!cleanUrl) { setStatus("Enter or paste a video URL first.", "warn"); return; }
     var pt = findProjectPythonTool("media_tools.py");
@@ -5677,9 +5854,20 @@
     var mySeq = ++dlState.probeSeq;
     if (dlState.probeProc) { try { dlState.probeProc.kill(); } catch (eKill) {} dlState.probeProc = null; }
     stopAndClearPreview();
-    setDlProgress(18, "LOADING LIVE PREVIEW...");
+    if (!explicitSourceObj) clearDlSources();
+    setDlProgress(18, explicitSourceObj ? "SWITCHING SOURCE..." : "LOADING LIVE PREVIEW...");
 
-    var child = pt.spawn(pt.pyExe, [pt.scriptPath, "--mode", "probe", "--url", cleanUrl], { windowsHide: true });
+    var probeArgs = [pt.scriptPath, "--mode", "probe", "--url", cleanUrl];
+    if (explicitSourceObj && explicitSourceObj.url) {
+      probeArgs.push("--source-url", explicitSourceObj.url, "--skip-page-meta");
+      if (explicitSourceObj.headers) {
+        probeArgs.push("--headers-json", JSON.stringify(explicitSourceObj.headers));
+      }
+    }
+
+    var savedTitle = explicitSourceObj ? (dlInfoTitle.textContent || "") : "";
+    var savedThumb = (explicitSourceObj && dlPrevVid.getAttribute("poster")) || "";
+    var child = pt.spawn(pt.pyExe, probeArgs, { windowsHide: true });
     dlState.probeProc = child;
     var outBuf = "";
     child.stdout.on("data", function (d) { outBuf += d.toString(); });
@@ -5695,17 +5883,41 @@
         }
       }
       if (!parsed || !parsed.ok) {
-        setDlProgress(0, "PREVIEW UNAVAILABLE — DOWNLOAD READY");
-        setStatus((parsed && parsed.msg) || "Preview unavailable — direct download may still work.", "warn");
+        setDlProgress(0, "PREVIEW UNAVAILABLE");
+        setStatus((parsed && parsed.msg) || "Could not extract stream — site may block automation or lack direct media.", "warn");
         return;
       }
+      if (savedTitle && savedTitle !== "—" && (!parsed.title || parsed.title === "Untitled Media" || parsed.title === "Media Stream")) {
+        parsed.title = savedTitle;
+      }
+      if (savedThumb && !parsed.thumbnail) parsed.thumbnail = savedThumb;
       dlInfoBar.style.display = "flex";
       dlInfoTitle.textContent = parsed.title || "Media Ready";
       var durTxt = parsed.duration > 0 ? formatDur(parsed.duration) : "LIVE/STREAM";
       var maxH = (parsed.heights && parsed.heights.length) ? (" · " + parsed.heights[0] + "p") : "";
       dlInfoDur.textContent = durTxt + maxH;
+      dlState.activeSourceUrl = parsed.activeSourceUrl || (explicitSourceObj ? explicitSourceObj.url : "");
+      dlState.activeHeaders = parsed.activeHeaders || (explicitSourceObj ? explicitSourceObj.headers : null);
+      if (Array.isArray(parsed.sources) && parsed.sources.length) {
+        populateDlSources(parsed.sources, parsed.selectedSourceIndex || 0);
+      } else if (explicitSourceObj && dlState.sources.length && explicitIdx !== undefined) {
+        dlState.selectedSourceIdx = explicitIdx;
+      }
       setDlProgress(0, "PREVIEW READY · SCRUB & CUT RANGE");
       loadPreviewMedia(parsed);
+    });
+  }
+
+  if (dlSourceSel) {
+    dlSourceSel.addEventListener("change", function () {
+      if (dlState.running) return;
+      var idx = parseInt(dlSourceSel.value, 10);
+      var src = (dlState.sources && dlState.sources[idx]) ? dlState.sources[idx] : null;
+      if (!src) return;
+      dlState.selectedSourceIdx = idx;
+      dlState.activeSourceUrl = src.url || "";
+      dlState.activeHeaders = src.headers || null;
+      runDlProbe(dlUrlIn.value, src, idx);
     });
   }
 
@@ -5714,6 +5926,7 @@
       dlState.probeSeq++;
       if (dlState.probeProc) { try { dlState.probeProc.kill(); } catch (e) {} dlState.probeProc = null; }
       clearDlInfoBar();
+      clearDlSources();
       stopAndClearPreview();
       if (!dlUrlIn.value.trim()) setDlProgress(0, DL_READY_MSG);
     }
@@ -5863,6 +6076,12 @@
         "--start", dlStartIn.value.trim(),
         "--end", dlEndIn.value.trim()
       ];
+      if (dlState.activeSourceUrl) {
+        args.push("--source-url", dlState.activeSourceUrl);
+        if (dlState.activeHeaders) {
+          args.push("--headers-json", JSON.stringify(dlState.activeHeaders));
+        }
+      }
 
       var child = pt.spawn(pt.pyExe, args, { windowsHide: true });
       dlState.proc = child;
