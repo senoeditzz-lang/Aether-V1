@@ -3886,15 +3886,15 @@ body.ce-dragging * {
 }
 
 .shift-indicator-fixed.is-active .shift-indicator-dot {
-  background: var(--accent-fg);
-  box-shadow: 0 0 6px var(--accent);
+  background: var(--ok);
+  box-shadow: 0 0 6px var(--ok);
 }
 
 .shift-indicator-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--err);
   flex-shrink: 0;
   transition: all 120ms ease;
 }
