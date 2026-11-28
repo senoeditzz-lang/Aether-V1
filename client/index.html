@@ -31,9 +31,6 @@
         </nav>
 
         <div class="header-right">
-          <button type="button" class="shift-pill" id="btn-shift-toggle" title="Hold Shift (or click to lock) for unparented create &amp; FX rename">
-            <span>⇧</span><span class="shift-lbl">SHIFT</span>
-          </button>
           <button type="button" class="gear-btn" id="btn-gear-settings" title="Settings">
             <span class="dot-icon dot-icon-sm" data-icon="gear"></span>
           </button>
@@ -986,6 +983,11 @@
       <span class="status-dot"></span>
       <span class="status-text" id="status-text">Ready</span>
     </footer>
+    <!-- FIXED SHIFT INDICATOR (compact, always visible) -->
+    <div class="shift-indicator-fixed" id="shift-indicator-fixed" aria-live="polite">
+      <span class="shift-indicator-dot" id="shift-indicator-dot"></span>
+      <span class="shift-indicator-label" id="shift-indicator-label">SHIFT</span>
+    </div>
 
     <!-- SETTINGS OVERLAY -->
     <div class="overlay" id="settings-overlay" aria-hidden="true">

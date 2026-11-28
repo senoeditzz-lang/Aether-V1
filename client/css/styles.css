@@ -151,7 +151,7 @@ input[type="text"] {
 .header-row-1 {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 5px;
   min-width: 0;
 }
@@ -182,7 +182,7 @@ input[type="text"] {
 /* TOP MAIN TABS (WORKSPACE | A.I TOOLS) */
 .main-nav {
   position: relative;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3861,6 +3861,47 @@ body.ce-dragging * {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* FIXED SHIFT INDICATOR (compact, always visible at bottom) */
+.shift-indicator-fixed {
+  position: fixed;
+  bottom: 8px;
+  right: 12px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: calc(9px * var(--fit));
+  font-weight: 700;
+  color: var(--text-dim);
+  pointer-events: none;
+  transition: all 120ms ease;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+
+.shift-indicator-fixed.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.shift-indicator-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: all 120ms ease;
+}
+
+.shift-indicator-fixed.is-active .shift-indicator-dot {
+  background: var(--accent-fg);
+  box-shadow: 0 0 6px var(--accent);
 }
 
 /* SETTINGS OVERLAY */

@@ -636,7 +636,10 @@
 
   function syncShiftUI() {
     var active = state.shiftHeld || state.shiftLocked;
-    document.getElementById("btn-shift-toggle").classList.toggle("is-active", active);
+    var btnShift = document.getElementById("btn-shift-toggle");
+    if (btnShift) btnShift.classList.toggle("is-active", active);
+    var fixedShift = document.getElementById("shift-indicator-fixed");
+    if (fixedShift) fixedShift.classList.toggle("is-active", active);
     var parentStat = document.getElementById("create-parent-status");
     if (parentStat) parentStat.classList.toggle("is-off", active);
     document.getElementById("btn-rename").classList.toggle("is-fx-mode", active);
@@ -659,10 +662,14 @@
     state.shiftHeld = false; syncShiftUI();
   });
 
-  document.getElementById("btn-shift-toggle").addEventListener("click", function () {
-    state.shiftLocked = !state.shiftLocked;
-    syncShiftUI();
-  });
+  var fixedShiftBtn = document.getElementById("shift-indicator-fixed");
+  if (fixedShiftBtn) {
+    fixedShiftBtn.style.pointerEvents = "auto";
+    fixedShiftBtn.addEventListener("click", function () {
+      state.shiftLocked = !state.shiftLocked;
+      syncShiftUI();
+    });
+  }
 
   // Dynamic Main Tabs + Sub-Tabs with Living Flow Gliding Pills
   var renderedTabOrderKey = "";
