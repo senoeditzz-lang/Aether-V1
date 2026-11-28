@@ -3969,6 +3969,78 @@ var Aether = (function () {
     }
   }
 
+  function cloneCompIndependent(srcComp, clonedMap) {
+    if (!srcComp || !(srcComp instanceof CompItem)) return null;
+    var key = String(srcComp.id);
+    if (clonedMap[key]) return clonedMap[key];
+    var dupComp = srcComp.duplicate();
+    clonedMap[key] = dupComp;
+    for (var i = 1; i <= dupComp.numLayers; i++) {
+      var lyr = dupComp.layer(i);
+      if (lyr && lyr.source && (lyr.source instanceof CompItem)) {
+        var nestedClone = cloneCompIndependent(lyr.source, clonedMap);
+        if (nestedClone) {
+          var wasLocked = Boolean(lyr.locked);
+          if (wasLocked) lyr.locked = false;
+          try { lyr.replaceSource(nestedClone, true); } catch (eRep) {}
+          if (wasLocked) lyr.locked = true;
+        }
+      }
+    }
+    return dupComp;
+  }
+
+  function duplicatePrecomp(independent) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel || !sel.length) return fail("Select one or more Precomp layers to duplicate.");
+
+    var preLayers = [];
+    for (var s = 0; s < sel.length; s++) {
+      if (sel[s].source && (sel[s].source instanceof CompItem)) {
+        preLayers.push(sel[s]);
+      }
+    }
+    if (!preLayers.length) {
+      return fail("Selected layer(s) do not contain Precomps.");
+    }
+    preLayers.sort(function (a, b) { return a.index - b.index; });
+
+    app.beginUndoGroup(independent ? "Aether: True Comp Duplicate" : "Aether: Comp Duplicate");
+    try {
+      for (var ds = 0; ds < sel.length; ds++) {
+        try { sel[ds].selected = false; } catch (eDs) {}
+      }
+      var created = [];
+      for (var p = preLayers.length - 1; p >= 0; p--) {
+        var preLayer = preLayers[p];
+        var dupLayer = preLayer.duplicate();
+        if (independent) {
+          var clonedComp = cloneCompIndependent(preLayer.source, {});
+          if (clonedComp) {
+            var wasLocked = Boolean(dupLayer.locked);
+            if (wasLocked) dupLayer.locked = false;
+            dupLayer.replaceSource(clonedComp, true);
+            if (wasLocked) dupLayer.locked = true;
+          }
+        }
+        created.push(dupLayer);
+      }
+      for (var c = 0; c < created.length; c++) {
+        try { created[c].selected = true; } catch (eSel) {}
+      }
+      if (independent) {
+        return ok("Created " + created.length + " independent precomp duplicate(s).");
+      }
+      return ok("Duplicated " + created.length + " precomp layer(s).");
+    } catch (err) {
+      return fail("Comp Duplicate failed: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
   return {
     setAnchorPoint: setAnchorPoint,
     alignLayers: alignLayers,
@@ -3977,6 +4049,7 @@ var Aether = (function () {
     openLayerProperties: openLayerProperties,
     precomposeClosed: precomposeClosed,
     decompSelected: decompSelected,
+    duplicatePrecomp: duplicatePrecomp,
     sequenceLayers: sequenceLayers,
     invertLayerOrder: invertLayerOrder,
     copyEffects: copyEffects,

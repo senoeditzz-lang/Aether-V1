@@ -664,6 +664,8 @@
     if (preSub) preSub.textContent = active ? "⇧ Group All · Trim" : "Individual · Trim";
     var fitSub = document.getElementById("fit-comp-sub");
     if (fitSub) fitSub.textContent = active ? "⇧ Contain · Uniform" : "Fill comp · Uniform";
+    var dupSub = document.getElementById("comp-dup-sub");
+    if (dupSub) dupSub.textContent = active ? "⇧ True independent" : "Duplicate precomp";
   }
 
   window.addEventListener("keydown", function (e) {
@@ -1294,6 +1296,10 @@
   });
   document.getElementById("btn-decomp").addEventListener("click", function () {
     runJSX("Aether.decompSelected()");
+  });
+  document.getElementById("btn-comp-dup").addEventListener("click", function (e) {
+    var independentMode = isShiftActive(e);
+    runJSX("Aether.duplicatePrecomp(" + independentMode + ")");
   });
   document.getElementById("btn-fit-comp").addEventListener("click", function (e) {
     var containMode = isShiftActive(e);
