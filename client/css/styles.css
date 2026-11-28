@@ -206,7 +206,7 @@ input[type="text"] {
 }
 
 .main-nav.is-dragging .main-tab {
-  transition: color 60ms linear !important;
+  transition: color 60ms linear, transform 60ms linear, opacity 60ms linear !important;
 }
 
 .main-nav-pill {
@@ -244,11 +244,13 @@ input[type="text"] {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: color 200ms var(--ease-flow), transform 180ms var(--ease-spring), background 180ms ease;
+  opacity: 0.84;
+  transition: color 240ms var(--ease-flow), transform 300ms var(--ease-spring), opacity 220ms var(--ease-flow), background 180ms ease;
 }
 
 .main-tab:hover {
   color: var(--ivory);
+  opacity: 1;
 }
 
 .main-tab:active {
@@ -258,6 +260,8 @@ input[type="text"] {
 .main-tab.active {
   background: var(--accent);
   color: var(--accent-fg);
+  opacity: 1;
+  transform: translate3d(0, -0.5px, 0) scale(1.03);
 }
 
 .main-nav.has-pill .main-tab.active {
@@ -338,7 +342,7 @@ input[type="text"] {
 }
 
 .seg-nav.is-dragging .nav-tab {
-  transition: color 60ms linear !important;
+  transition: color 60ms linear, transform 60ms linear, opacity 60ms linear !important;
 }
 
 .seg-nav-pill {
@@ -371,7 +375,8 @@ input[type="text"] {
   font-weight: 600;
   color: var(--text-dim);
   text-align: center;
-  transition: color 220ms var(--ease-flow), transform 180ms var(--ease-spring), background 180ms ease;
+  opacity: 0.84;
+  transition: color 240ms var(--ease-flow), transform 300ms var(--ease-spring), opacity 220ms var(--ease-flow), background 180ms ease;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -379,6 +384,7 @@ input[type="text"] {
 
 .nav-tab:hover {
   color: var(--ivory);
+  opacity: 1;
 }
 
 .nav-tab:active {
@@ -389,6 +395,8 @@ input[type="text"] {
   background: var(--ivory);
   color: #0D0D0E;
   font-weight: 700;
+  opacity: 1;
+  transform: translate3d(0, -0.5px, 0) scale(1.03);
 }
 
 .seg-nav.has-pill .nav-tab.active {
@@ -425,6 +433,17 @@ input[type="text"] {
 .panel-body::-webkit-scrollbar-track { background: transparent; }
 .panel-body::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 4px; }
 
+@keyframes tabPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .tab-panel {
   display: none;
   flex-direction: column;
@@ -435,6 +454,10 @@ input[type="text"] {
   display: flex;
   flex: 1 0 auto;
   transition: opacity 220ms var(--ease-flow), transform 260ms var(--ease-flow);
+}
+
+.tab-panel.active.is-popping {
+  animation: tabPopIn 280ms var(--ease-spring);
 }
 
 #tab-project.tab-panel.active.is-lib-view {
@@ -621,7 +644,7 @@ input[type="text"] {
 }
 
 .ap-switch-nav.is-dragging .ap-switch-tab {
-  transition: color 60ms linear !important;
+  transition: color 60ms linear, transform 60ms linear, opacity 60ms linear !important;
 }
 
 .ap-switch-pill {
@@ -654,15 +677,19 @@ input[type="text"] {
   letter-spacing: 0.4px;
   color: var(--text-dim);
   text-align: center;
-  transition: color 180ms ease;
+  opacity: 0.84;
+  transition: color 220ms var(--ease-flow), transform 300ms var(--ease-spring), opacity 220ms var(--ease-flow);
 }
 
 .ap-switch-tab:hover {
   color: var(--ivory);
+  opacity: 1;
 }
 
 .ap-switch-tab.active {
   color: var(--ivory);
+  opacity: 1;
+  transform: translate3d(0, -0.5px, 0) scale(1.03);
 }
 
 .ap-doors-viewport {

@@ -803,7 +803,13 @@
           if (d < bestDist) { bestDist = d; nearestIdx = j; }
         }
         for (var m = 0; m < btns.length; m++) {
+          var btnCenter = btns[m].offsetLeft + btns[m].offsetWidth * 0.5;
+          var dist = Math.abs(pillCenter - btnCenter);
+          var prox = Math.max(0, 1 - dist / Math.max(24, span));
+          var nudge = Math.max(-2.5, Math.min(2.5, (pillCenter - btnCenter) * 0.035)) * prox;
           btns[m].classList.toggle("active", m === nearestIdx);
+          btns[m].style.transform = "translate3d(" + nudge.toFixed(2) + "px, " + (-prox * 0.6).toFixed(2) + "px, 0) scale(" + (0.975 + prox * 0.065).toFixed(4) + ")";
+          btns[m].style.opacity = (0.7 + prox * 0.3).toFixed(3);
         }
 
         if (opts.onScrub) {
@@ -828,6 +834,10 @@
 
         navEl.classList.remove("is-dragging");
         navEl._suppressClickUntil = performance.now() + 90;
+        for (var r = 0; r < btns.length; r++) {
+          btns[r].style.transform = "";
+          btns[r].style.opacity = "";
+        }
 
         var projectedCenter = currentLeft + currentWidth * 0.5 + vx * 90;
         var targetIdx = 0;
@@ -977,6 +987,7 @@
   }
 
   function switchTab(id) {
+    var prevTab = state.activeTab;
     var mainId = mainForSubTab(id);
     state.activeMainTab = mainId;
     state.activeTab = id;
@@ -996,10 +1007,17 @@
     renderTabs();
 
     var aiActive = isAiSubTab(id);
+    var targetPanel = null;
     document.querySelectorAll(".tab-panel").forEach(function (p) {
       var match = aiActive ? (p.id === "tab-ai") : (p.id === "tab-" + id);
       p.classList.toggle("active", match);
+      if (match) targetPanel = p;
     });
+    if (targetPanel && prevTab !== id) {
+      targetPanel.classList.remove("is-popping");
+      void targetPanel.offsetWidth;
+      targetPanel.classList.add("is-popping");
+    }
     if (aiActive) {
       var aiCat = id === "audio_ai" ? "audio" : "video";
       document.querySelectorAll("#tab-ai [data-aicat]").forEach(function (mod) {
