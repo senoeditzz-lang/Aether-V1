@@ -3507,13 +3507,29 @@ body.ce-dragging * {
 }
 
 #tab-preview .pv-module .dl-info-bar {
-  min-height: 28px;
-  padding: 5px 10px;
-  border-radius: 8px;
+  min-height: 32px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+#tab-preview .pv-module .dl-info-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #tab-preview .pv-module .dl-info-dur {
   flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #tab-preview .pv-module .dl-source-row {
@@ -3521,22 +3537,53 @@ body.ce-dragging * {
 }
 
 #tab-preview .pv-module .pv-session-row {
-  min-height: 26px;
-  padding: 4px 5px;
-  border-radius: 8px;
-  gap: 5px;
+  min-height: 30px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+#tab-preview .pv-module .pv-session-row::-webkit-scrollbar {
+  height: 4px;
+}
+
+#tab-preview .pv-module .pv-session-row::-webkit-scrollbar-thumb {
+  background: var(--border-hi);
+  border-radius: 2px;
 }
 
 #tab-preview .pv-module .pv-session-chip {
-  max-width: 150px;
-  padding: 3px 7px;
-  font-size: calc(9.5px * var(--fit));
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 200px;
+  min-width: 90px;
+  padding: 5px 10px;
+  font-size: calc(10px * var(--fit));
+  flex: 0 0 auto;
+}
+
+#tab-preview .pv-module .pv-session-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
 }
 
 #tab-preview .pv-module .pv-session-close {
-  width: 13px;
-  height: 13px;
-  line-height: 11px;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  line-height: 15px;
+  text-align: center;
+  font-size: calc(11px * var(--fit));
+  opacity: 0.7;
+  margin-left: 2px;
 }
 
 #tab-preview .pv-module .pv-empty {
@@ -3566,8 +3613,8 @@ body.ce-dragging * {
 }
 
 #tab-preview .pv-module .dl-tl-box {
-  gap: 7px;
-  padding: 8px 9px;
+  gap: 10px;
+  padding: 10px 13px;
   border-radius: 10px;
 }
 
@@ -3575,35 +3622,36 @@ body.ce-dragging * {
   display: grid;
   grid-template-columns: 30px 30px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px 7px;
+  gap: 8px 10px;
   flex-wrap: nowrap;
 }
 
 #tab-preview .pv-module .dl-tl-playbtn,
 #tab-preview .pv-module .dl-tl-mini {
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
-  min-height: 30px;
-  border-radius: 8px;
-  font-size: calc(12px * var(--fit));
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 10px;
+  font-size: calc(13px * var(--fit));
 }
 
 #tab-preview .pv-module .dl-tl-readout {
-  gap: 7px;
-  font-size: calc(10.5px * var(--fit));
+  gap: 10px;
+  font-size: calc(11px * var(--fit));
+  min-width: 0;
 }
 
 #tab-preview .pv-module .dl-tl-actions {
   justify-self: end;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
 }
 
 #tab-preview .pv-module .dl-cut-btn {
-  padding: 3px 6px;
-  font-size: calc(9px * var(--fit));
+  padding: 4px 9px;
+  font-size: calc(9.5px * var(--fit));
 }
 
 #tab-preview .pv-module .dl-tl-track {
