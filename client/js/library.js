@@ -509,8 +509,8 @@
   }
 
   AetherLibrary.prototype._isLibraryVisible = function () {
-    var tab = document.getElementById("tab-project");
-    var view = document.getElementById("proj-view-library");
+    var tab = document.getElementById("tab-library");
+    var view = document.getElementById("assets-view-library");
     return Boolean(tab && view && tab.classList.contains("active") && view.classList.contains("active"));
   };
 

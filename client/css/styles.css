@@ -476,7 +476,7 @@ input[type="text"] {
   right: 7px;
 }
 
-#tab-project.tab-panel.active.is-lib-view {
+#tab-library.tab-panel.active {
   flex: 1 1 0%;
   min-height: 0;
 }
@@ -2511,12 +2511,12 @@ body.ce-dragging * {
   display: flex;
 }
 
-#proj-view-library.proj-view.active {
+#assets-view-library.proj-view.active {
   flex: 1;
   min-height: 0;
 }
 
-#proj-view-library > .module {
+#assets-view-library > .module {
   flex: 1;
   min-height: 0;
 }

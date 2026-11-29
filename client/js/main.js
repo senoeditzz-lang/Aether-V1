@@ -178,11 +178,12 @@
     share: "Share",
     video_ai: "VIDEO AI",
     audio_ai: "AUDIO AI",
-    assets: "Assets"
+    library: "Library",
+    assets: "Downloader"
   };
   var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "project", "share"];
   var AI_SUB_ORDER = ["video_ai", "audio_ai"];
-  var ASSETS_SUB_ORDER = ["assets"];
+  var ASSETS_SUB_ORDER = ["library", "assets"];
 
   function isAiSubTab(id) {
     return id === "video_ai" || id === "audio_ai";
@@ -190,7 +191,7 @@
 
   function mainForSubTab(id) {
     if (isAiSubTab(id)) return "ai";
-    if (id === "assets") return "assets";
+    if (id === "assets" || id === "library") return "assets";
     return "workspace";
   }
 
@@ -358,7 +359,7 @@
     prefs: loadPrefs(),
     activeMainTab: "workspace",
     activeTab: "layers",
-    activeSubByMain: { workspace: "layers", ai: "video_ai", assets: "assets" },
+    activeSubByMain: { workspace: "layers", ai: "video_ai", assets: "library" },
     activeAnchorDoor: "anchor",
     shiftHeld: false,
     shiftLocked: false,
@@ -1193,14 +1194,15 @@
     if (id === "project") {
       refreshCompInfo(true);
       if (typeof scheduleCompWatch === "function") scheduleCompWatch(350);
-      if (document.getElementById("proj-view-library").classList.contains("active") && typeof library !== "undefined" && library && library.onVisible) {
+    } else if (typeof scheduleCompWatch === "function") {
+      scheduleCompWatch();
+    }
+    if (id === "library") {
+      if (typeof library !== "undefined" && library && library.onVisible) {
         setTimeout(function () { library.onVisible(); }, 20);
       }
-    } else {
-      if (typeof scheduleCompWatch === "function") scheduleCompWatch();
-      if (typeof library !== "undefined" && library && library.onHidden) {
-        library.onHidden();
-      }
+    } else if (typeof library !== "undefined" && library && library.onHidden) {
+      library.onHidden();
     }
   }
 
@@ -4438,29 +4440,6 @@
   });
 
   // ==================== PROJECT TAB ====================
-  document.querySelectorAll("[data-projview]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var v = btn.getAttribute("data-projview");
-      document.querySelectorAll("[data-projview]").forEach(function (b) { b.classList.toggle("active", b === btn); });
-      document.getElementById("proj-view-tools").classList.toggle("active", v === "tools");
-      document.getElementById("proj-view-library").classList.toggle("active", v === "library");
-      document.getElementById("tab-project").classList.toggle("is-lib-view", v === "library");
-      if (v === "tools") {
-        if (typeof refreshCompInfo === "function") refreshCompInfo(true);
-        if (typeof scheduleCompWatch === "function") scheduleCompWatch(350);
-      } else if (typeof scheduleCompWatch === "function") {
-        scheduleCompWatch();
-      }
-      if (typeof library !== "undefined" && library) {
-        if (v === "library" && library.onVisible) {
-          setTimeout(function () { library.onVisible(); }, 20);
-        } else if (v !== "library" && library.onHidden) {
-          library.onHidden();
-        }
-      }
-    });
-  });
-
   function parseTimecodeSec(val) {
     if (val === null || val === undefined) return null;
     var s = String(val).trim().replace(/(?:sec|s)$/i, "").trim();

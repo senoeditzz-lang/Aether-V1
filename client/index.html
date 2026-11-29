@@ -543,12 +543,7 @@
       <!-- ==================== PROJECT TAB ==================== -->
       <section id="tab-project" class="tab-panel">
 
-        <div class="sub-nav-2">
-          <button type="button" class="sub-pill active" data-projview="tools">Comp &amp; Tools</button>
-          <button type="button" class="sub-pill" data-projview="library">Asset Library</button>
-        </div>
-
-        <!-- VIEW 1: COMP & TOOLS -->
+        <!-- COMP & TOOLS -->
         <div id="proj-view-tools" class="proj-view active">
           <div class="module" id="comp-ctrl-module">
             <div class="mod-head">
@@ -655,78 +650,6 @@
                 <span class="dot-icon" data-icon="purge"></span>
                 <span>Clear AE Cache</span>
               </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- VIEW 2: ASSET LIBRARY (MINI FILE EXPLORER) -->
-        <div id="proj-view-library" class="proj-view">
-          <div class="module lib-module" id="lib-explorer-root">
-            <div class="lib-top-row">
-              <div class="folder-chips" id="folder-chips"></div>
-              <button type="button" class="btn-dark btn-add-folder" id="btn-add-folder" title="Pin a local root folder">+ Folder</button>
-            </div>
-
-            <div class="lib-search-row">
-              <input type="text" id="lib-search" class="field-input" placeholder="Search files, extensions, folders..." />
-              <div class="mode-seg" title="After Effects import destination">
-                <button type="button" class="mode-opt active" data-impmode="comp">Comp</button>
-                <button type="button" class="mode-opt" data-impmode="proj">Proj</button>
-              </div>
-              <div class="mode-seg" id="lib-view-seg" title="Switch Grid or Details view">
-                <button type="button" class="mode-opt active" data-lview="grid">Grid</button>
-                <button type="button" class="mode-opt" data-lview="list">List</button>
-              </div>
-            </div>
-
-            <div class="lib-filter-bar">
-              <div class="lib-filter-row" id="lib-filters">
-                <button type="button" class="filter-chip active" data-ftype="all">All</button>
-                <button type="button" class="filter-chip" data-ftype="video">Video</button>
-                <button type="button" class="filter-chip" data-ftype="audio">Audio</button>
-                <button type="button" class="filter-chip" data-ftype="image">Image</button>
-                <button type="button" class="filter-chip" data-ftype="fx">FX</button>
-                <button type="button" class="filter-chip" data-ftype="other" title="Projects, LUTs, 3D, Docs, Archives &amp; Other file types">Other</button>
-              </div>
-              <div class="lib-sort-wrap">
-                <select id="lib-sort-by" class="lib-select" title="Sort items by">
-                  <option value="name">Name</option>
-                  <option value="date">Date</option>
-                  <option value="size">Size</option>
-                  <option value="type">Type</option>
-                </select>
-                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-sortdir" title="Toggle ascending / descending sort">↑</button>
-                <button type="button" class="filter-chip lib-hidden-btn" id="btn-lib-hidden" title="Show hidden / dotfiles">.*</button>
-              </div>
-            </div>
-
-            <div class="lib-crumb" id="lib-crumb" style="display:none;">
-              <div class="lib-nav-btns">
-                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-back" title="Back (Alt+Left)">←</button>
-                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-fwd" title="Forward (Alt+Right)" disabled>→</button>
-                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-up" title="Up one folder (Backspace)">↑</button>
-              </div>
-              <div class="lib-crumb-trail" id="lib-crumb-path"></div>
-              <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-refresh" title="Refresh folder (F5)">↻</button>
-            </div>
-
-            <div class="lib-cmd-bar" id="lib-cmd-bar">
-              <button type="button" class="lib-cmd-btn" id="btn-lib-newfolder" title="New Folder (Ctrl+Shift+N)">+ New Folder</button>
-              <button type="button" class="lib-cmd-btn" id="btn-lib-rename" title="Rename selected item (F2)" disabled>Rename</button>
-              <button type="button" class="lib-cmd-btn" id="btn-lib-move" title="Move selected item(s) to another folder" disabled>Move</button>
-              <button type="button" class="lib-cmd-btn" id="btn-lib-cut" title="Cut (Ctrl+X)" disabled>Cut</button>
-              <button type="button" class="lib-cmd-btn" id="btn-lib-copy" title="Copy (Ctrl+C)" disabled>Copy</button>
-              <button type="button" class="lib-cmd-btn" id="btn-lib-paste" title="Paste into current folder (Ctrl+V)" disabled>Paste</button>
-              <button type="button" class="lib-cmd-btn is-danger" id="btn-lib-delete" title="Delete / Recycle selected item(s) (Del)" disabled>Del</button>
-              <button type="button" class="lib-cmd-btn" id="btn-lib-props" title="Properties &amp; File Type Info (Alt+Enter)" disabled>Info</button>
-              <button type="button" class="lib-cmd-btn" id="btn-lib-explorer" title="Open in Windows Explorer">Explorer</button>
-            </div>
-
-            <div class="lib-grid" id="lib-grid" tabindex="0"></div>
-
-            <div class="lib-footer" id="lib-footer">
-              <span class="lib-footer-info" id="lib-footer-info">Pin a folder to browse</span>
-              <span class="lib-footer-clip" id="lib-footer-clip" style="display:none;"></span>
             </div>
           </div>
         </div>
@@ -844,6 +767,80 @@
           </div>
           <div class="prog-track">
             <div class="prog-fill" id="dl-prog-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ASSETS TAB: ASSET LIBRARY (MINI FILE EXPLORER) ==================== -->
+      <section id="tab-library" class="tab-panel" role="tabpanel">
+        <div id="assets-view-library" class="proj-view active">
+          <div class="module lib-module" id="lib-explorer-root">
+            <div class="lib-top-row">
+              <div class="folder-chips" id="folder-chips"></div>
+              <button type="button" class="btn-dark btn-add-folder" id="btn-add-folder" title="Pin a local root folder">+ Folder</button>
+            </div>
+
+            <div class="lib-search-row">
+              <input type="text" id="lib-search" class="field-input" placeholder="Search files, extensions, folders..." />
+              <div class="mode-seg" title="After Effects import destination">
+                <button type="button" class="mode-opt active" data-impmode="comp">Comp</button>
+                <button type="button" class="mode-opt" data-impmode="proj">Proj</button>
+              </div>
+              <div class="mode-seg" id="lib-view-seg" title="Switch Grid or Details view">
+                <button type="button" class="mode-opt active" data-lview="grid">Grid</button>
+                <button type="button" class="mode-opt" data-lview="list">List</button>
+              </div>
+            </div>
+
+            <div class="lib-filter-bar">
+              <div class="lib-filter-row" id="lib-filters">
+                <button type="button" class="filter-chip active" data-ftype="all">All</button>
+                <button type="button" class="filter-chip" data-ftype="video">Video</button>
+                <button type="button" class="filter-chip" data-ftype="audio">Audio</button>
+                <button type="button" class="filter-chip" data-ftype="image">Image</button>
+                <button type="button" class="filter-chip" data-ftype="fx">FX</button>
+                <button type="button" class="filter-chip" data-ftype="other" title="Projects, LUTs, 3D, Docs, Archives &amp; Other file types">Other</button>
+              </div>
+              <div class="lib-sort-wrap">
+                <select id="lib-sort-by" class="lib-select" title="Sort items by">
+                  <option value="name">Name</option>
+                  <option value="date">Date</option>
+                  <option value="size">Size</option>
+                  <option value="type">Type</option>
+                </select>
+                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-sortdir" title="Toggle ascending / descending sort">↑</button>
+                <button type="button" class="filter-chip lib-hidden-btn" id="btn-lib-hidden" title="Show hidden / dotfiles">.*</button>
+              </div>
+            </div>
+
+            <div class="lib-crumb" id="lib-crumb" style="display:none;">
+              <div class="lib-nav-btns">
+                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-back" title="Back (Alt+Left)">←</button>
+                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-fwd" title="Forward (Alt+Right)" disabled>→</button>
+                <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-up" title="Up one folder (Backspace)">↑</button>
+              </div>
+              <div class="lib-crumb-trail" id="lib-crumb-path"></div>
+              <button type="button" class="icon-sq lib-mini-btn" id="btn-lib-refresh" title="Refresh folder (F5)">↻</button>
+            </div>
+
+            <div class="lib-cmd-bar" id="lib-cmd-bar">
+              <button type="button" class="lib-cmd-btn" id="btn-lib-newfolder" title="New Folder (Ctrl+Shift+N)">+ New Folder</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-rename" title="Rename selected item (F2)" disabled>Rename</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-move" title="Move selected item(s) to another folder" disabled>Move</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-cut" title="Cut (Ctrl+X)" disabled>Cut</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-copy" title="Copy (Ctrl+C)" disabled>Copy</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-paste" title="Paste into current folder (Ctrl+V)" disabled>Paste</button>
+              <button type="button" class="lib-cmd-btn is-danger" id="btn-lib-delete" title="Delete / Recycle selected item(s) (Del)" disabled>Del</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-props" title="Properties &amp; File Type Info (Alt+Enter)" disabled>Info</button>
+              <button type="button" class="lib-cmd-btn" id="btn-lib-explorer" title="Open in Windows Explorer">Explorer</button>
+            </div>
+
+            <div class="lib-grid" id="lib-grid" tabindex="0"></div>
+
+            <div class="lib-footer" id="lib-footer">
+              <span class="lib-footer-info" id="lib-footer-info">Pin a folder to browse</span>
+              <span class="lib-footer-clip" id="lib-footer-clip" style="display:none;"></span>
+            </div>
           </div>
         </div>
       </section>
