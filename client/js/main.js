@@ -697,33 +697,41 @@
   // Dynamic Main Tabs + Sub-Tabs with Living Flow Gliding Pills
   var renderedTabOrderKey = "";
 
-  function positionGlidingPill(navEl, pillEl, activeSelector) {
+  function positionGlidingPill(navEl, pillEl, activeSelector, instant) {
     if (!navEl || !pillEl) return;
     var activeBtn = navEl.querySelector(activeSelector);
     if (activeBtn && activeBtn.offsetWidth > 0) {
+      if (instant) pillEl.style.transition = "none";
       pillEl.style.width = activeBtn.offsetWidth + "px";
       pillEl.style.transform = "translate3d(" + activeBtn.offsetLeft + "px, 0, 0)";
       navEl.classList.add("has-pill");
+      if (instant) {
+        void pillEl.offsetWidth;
+        pillEl.style.transition = "";
+      }
     } else {
       navEl.classList.remove("has-pill");
     }
   }
 
-  function positionTabIndicator() {
+  function positionTabIndicator(instantSub) {
     positionGlidingPill(
       document.getElementById("main-nav"),
       document.getElementById("main-nav-pill"),
-      ".main-tab.active"
+      ".main-tab.active",
+      false
     );
     positionGlidingPill(
       document.getElementById("seg-nav"),
       document.getElementById("seg-nav-pill"),
-      ".nav-tab.active"
+      ".nav-tab.active",
+      Boolean(instantSub)
     );
     positionGlidingPill(
       document.getElementById("ap-switch-nav"),
       document.getElementById("ap-switch-pill"),
-      ".ap-switch-tab.active"
+      ".ap-switch-tab.active",
+      false
     );
   }
 
@@ -856,6 +864,8 @@
             segIdx: segIdx,
             localT: localT,
             clampedLeft: clampedLeft,
+            minLeft: minLeft,
+            maxLeft: maxLeft,
             startLeft: pillStartLeft,
             activeIdx: activeIdx,
             btns: btns
@@ -889,9 +899,15 @@
           if (d < bestDist) { bestDist = d; targetIdx = j; }
         }
 
-        if (opts.onScrub) opts.onScrub(null);
-        if (opts.onCommit) opts.onCommit(btns[targetIdx], targetIdx);
-        requestAnimationFrame(positionTabIndicator);
+        if (opts.onCommit) {
+          opts.onCommit(btns[targetIdx], targetIdx, { fromDrag: true });
+        } else if (opts.onScrub) {
+          opts.onScrub(null);
+        }
+        if (opts.onScrub && opts.clearAfterCommit !== false && opts.onCommit) {
+          opts.onScrub(null);
+        }
+        positionTabIndicator(false);
       }
 
       window.addEventListener("pointermove", onMove);
@@ -901,6 +917,7 @@
   }
 
   var _dragPreviews = [];
+  var _tabHandoffTimer = 0;
 
   function clearDragPreviews() {
     for (var i = 0; i < _dragPreviews.length; i++) {
@@ -910,6 +927,9 @@
       el.style.opacity = "";
       el.style.transform = "";
       el.style.top = "";
+      el.style.left = "";
+      el.style.right = "";
+      el.style.minHeight = "";
     }
     _dragPreviews = [];
   }
@@ -933,6 +953,14 @@
     return (subIds.indexOf(remembered) !== -1) ? remembered : subIds[0];
   }
 
+  function syncTabVisuals(subId) {
+    if (subId === "motion" && typeof bezier !== "undefined" && bezier) bezier.resize();
+    if (subId === "video_ai" && typeof drawDFPreview === "function") drawDFPreview();
+    if (subId === "audio_ai" && typeof audio !== "undefined" && audio) audio.resize();
+    if (subId === "project" && typeof drawCompSubjectPreview === "function") drawCompSubjectPreview();
+    if (subId === "library" && typeof library !== "undefined" && library && library.onVisible) library.onVisible();
+  }
+
   function scrubPagerPanels(info, getSubIdFromBtn) {
     var activePanel = document.querySelector(".tab-panel.active");
     if (!activePanel) return;
@@ -951,17 +979,17 @@
     var rightBtn = btns[Math.min(btns.length - 1, segIdx + 1)];
     var rightSubId = getSubIdFromBtn(rightBtn);
 
-    if (info.clampedLeft < info.startLeft && segIdx === 0 && info.activeIdx === 0) {
+    if (info.clampedLeft < info.minLeft) {
       clearDragPreviews();
-      var edgeL = -(info.clampedLeft - info.startLeft) * 0.16;
+      var edgeL = -(info.clampedLeft - info.minLeft) * 0.25;
       activePanel.style.transition = "none";
       activePanel.style.opacity = "";
       activePanel.style.transform = "translate3d(" + edgeL.toFixed(1) + "px, 0, 0)";
       return;
     }
-    if (info.clampedLeft > info.startLeft && segIdx === btns.length - 1) {
+    if (info.clampedLeft > info.maxLeft) {
       clearDragPreviews();
-      var edgeR = -(info.clampedLeft - info.startLeft) * 0.16;
+      var edgeR = -(info.clampedLeft - info.maxLeft) * 0.25;
       activePanel.style.transition = "none";
       activePanel.style.opacity = "";
       activePanel.style.transform = "translate3d(" + edgeR.toFixed(1) + "px, 0, 0)";
@@ -976,8 +1004,13 @@
     }
 
     var panelBody = activePanel.parentElement;
-    var padTop = (shell && shell.classList.contains("is-compact")) ? 7 : 10;
-    var previewTop = (padTop + (panelBody ? panelBody.scrollTop : 0)) + "px";
+    var pbStyle = panelBody ? getComputedStyle(panelBody) : null;
+    var pLeft = pbStyle ? pbStyle.paddingLeft : "10px";
+    var pRight = pbStyle ? pbStyle.paddingRight : "10px";
+    var pTopPx = pbStyle ? (parseFloat(pbStyle.paddingTop) || 10) : 10;
+    var pBotPx = pbStyle ? (parseFloat(pbStyle.paddingBottom) || 10) : 10;
+    var previewTop = (pTopPx + (panelBody ? panelBody.scrollTop : 0)) + "px";
+    var previewMinH = Math.max(0, (panelBody ? panelBody.clientHeight : 0) - pTopPx - pBotPx) + "px";
 
     var wanted = [];
     if (leftPanel !== activePanel) wanted.push(leftPanel);
@@ -992,13 +1025,12 @@
       for (var w = 0; w < _dragPreviews.length; w++) {
         _dragPreviews[w].classList.add("is-drag-preview");
         _dragPreviews[w].style.top = previewTop;
+        _dragPreviews[w].style.left = pLeft;
+        _dragPreviews[w].style.right = pRight;
+        _dragPreviews[w].style.minHeight = previewMinH;
       }
-      if ((leftSubId === "motion" || rightSubId === "motion") && typeof bezier !== "undefined" && bezier) {
-        bezier.resize();
-      }
-      if ((leftSubId === "project" || rightSubId === "project") && typeof drawCompSubjectPreview === "function") {
-        drawCompSubjectPreview();
-      }
+      if (leftPanel !== activePanel) syncTabVisuals(leftSubId);
+      if (rightPanel !== activePanel) syncTabVisuals(rightSubId);
     }
 
     if (activePanel !== leftPanel && activePanel !== rightPanel) {
@@ -1009,33 +1041,51 @@
 
     leftPanel.style.transition = "none";
     leftPanel.style.opacity = (1 - t * 0.25).toFixed(3);
-    leftPanel.style.transform = "translate3d(" + (-t * 104).toFixed(2) + "%, 0, 0)";
+    leftPanel.style.transform = "translate3d(" + (-t * 102).toFixed(2) + "%, 0, 0)";
 
     rightPanel.style.transition = "none";
     rightPanel.style.opacity = (0.75 + t * 0.25).toFixed(3);
-    rightPanel.style.transform = "translate3d(" + ((1 - t) * 104).toFixed(2) + "%, 0, 0)";
+    rightPanel.style.transform = "translate3d(" + ((1 - t) * 102).toFixed(2) + "%, 0, 0)";
+  }
+
+  function commitScrubbedTabSwitch(subId) {
+    var targetPanel = resolvePanelForSubId(subId);
+    var startTransform = targetPanel ? (targetPanel.style.transform || "") : "";
+    var startOpacity = targetPanel ? (targetPanel.style.opacity || "") : "";
+    scrubPagerPanels(null);
+    switchTab(subId, {
+      fromDrag: true,
+      dragTransform: startTransform,
+      dragOpacity: startOpacity
+    });
   }
 
   bindDraggableSlider({
     navEl: document.getElementById("main-nav"),
     pillEl: document.getElementById("main-nav-pill"),
     itemSelector: ".main-tab",
+    clearAfterCommit: false,
     getActiveRgb: function (cs) { return parseCssRgb(cs.getPropertyValue("--accent-fg"), [13, 13, 14]); },
     onScrub: function (info) {
       scrubPagerPanels(info, resolveSubIdForMainBtn);
     },
-    onCommit: function (btn) { switchMainTab(btn.getAttribute("data-main") || "workspace"); }
+    onCommit: function (btn) {
+      commitScrubbedTabSwitch(resolveSubIdForMainBtn(btn));
+    }
   });
 
   bindDraggableSlider({
     navEl: document.getElementById("seg-nav"),
     pillEl: document.getElementById("seg-nav-pill"),
     itemSelector: ".nav-tab",
+    clearAfterCommit: false,
     getActiveRgb: function () { return [13, 13, 14]; },
     onScrub: function (info) {
       scrubPagerPanels(info, function (b) { return b ? b.getAttribute("data-tabid") : ""; });
     },
-    onCommit: function (btn) { switchTab(btn.getAttribute("data-tabid")); }
+    onCommit: function (btn) {
+      commitScrubbedTabSwitch(btn.getAttribute("data-tabid"));
+    }
   });
 
   bindDraggableSlider({
@@ -1098,14 +1148,14 @@
     var subIds = getSubTabsForMain(state.activeMainTab);
     if (subIds.length <= 1) {
       nav.style.display = "none";
-      requestAnimationFrame(positionTabIndicator);
+      positionTabIndicator(true);
       return;
     }
     nav.style.display = "";
     var orderKey = state.activeMainTab + ":" + subIds.join(",");
-    if (renderedTabOrderKey !== orderKey || nav.querySelectorAll(".nav-tab").length !== subIds.length) {
+    var rebuilt = renderedTabOrderKey !== orderKey || nav.querySelectorAll(".nav-tab").length !== subIds.length;
+    if (rebuilt) {
       renderedTabOrderKey = orderKey;
-      nav.classList.remove("has-pill");
       nav.style.gridTemplateColumns = "repeat(" + subIds.length + ", minmax(0, 1fr))";
       nav.querySelectorAll(".nav-tab").forEach(function (n) { n.remove(); });
       subIds.forEach(function (id) {
@@ -1123,18 +1173,24 @@
         btn.classList.toggle("active", btn.getAttribute("data-tabid") === state.activeTab);
       });
     }
-    requestAnimationFrame(positionTabIndicator);
+    positionTabIndicator(rebuilt);
   }
 
-  function switchMainTab(mainId) {
+  function switchMainTab(mainId, opts) {
     var norm = (mainId === "ai" || mainId === "assets") ? mainId : "workspace";
     var subIds = getSubTabsForMain(norm);
     var remembered = state.activeSubByMain[norm];
     var targetSub = (subIds.indexOf(remembered) !== -1) ? remembered : subIds[0];
-    switchTab(targetSub);
+    switchTab(targetSub, opts);
   }
 
-  function switchTab(id) {
+  function switchTab(id, opts) {
+    if (_tabHandoffTimer) {
+      clearTimeout(_tabHandoffTimer);
+      _tabHandoffTimer = 0;
+    }
+    clearDragPreviews();
+
     var prevTab = state.activeTab;
     var prevMain = state.activeMainTab;
     var mainId = mainForSubTab(id);
@@ -1158,32 +1214,19 @@
     var aiActive = isAiSubTab(id);
     var targetPanel = null;
     document.querySelectorAll(".tab-panel").forEach(function (p) {
+      p.style.transition = "";
+      p.style.opacity = "";
+      p.style.transform = "";
+      p.classList.remove("is-popping");
       var match = aiActive ? (p.id === "tab-ai") : (p.id === "tab-" + id);
       p.classList.toggle("active", match);
       if (match) targetPanel = p;
     });
-    if (targetPanel && prevTab !== id) {
-      var enterX = "0px";
-      if (prevMain !== mainId) {
-        var mainOrder = ["workspace", "ai", "assets"];
-        var mFrom = mainOrder.indexOf(prevMain);
-        var mTo = mainOrder.indexOf(mainId);
-        if (mFrom !== -1 && mTo !== -1 && mFrom !== mTo) {
-          enterX = mTo > mFrom ? "28px" : "-28px";
-        }
-      } else {
-        var subOrder = getSubTabsForMain(mainId);
-        var fromIdx = subOrder.indexOf(prevTab);
-        var toIdx = subOrder.indexOf(id);
-        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
-          enterX = toIdx > fromIdx ? "26px" : "-26px";
-        }
-      }
-      targetPanel.style.setProperty("--tab-enter-x", enterX);
-      targetPanel.classList.remove("is-popping");
-      void targetPanel.offsetWidth;
-      targetPanel.classList.add("is-popping");
+
+    if (prevTab !== id && targetPanel && targetPanel.parentElement) {
+      targetPanel.parentElement.scrollTop = 0;
     }
+
     if (aiActive) {
       var aiCat = id === "audio_ai" ? "audio" : "video";
       document.querySelectorAll("#tab-ai [data-aicat]").forEach(function (mod) {
@@ -1191,22 +1234,58 @@
       });
     }
 
-    if (id === "motion") setTimeout(function () { bezier.resize(); }, 20);
-    else if (typeof bezier !== "undefined" && bezier && bezier.stopPreview) bezier.stopPreview(true);
-    if (id === "video_ai") setTimeout(drawDFPreview, 20);
-    if (id === "audio_ai") setTimeout(function () { if (audio) audio.resize(); }, 20);
-    if (id === "project") setTimeout(function () { if (typeof drawCompSubjectPreview === "function") drawCompSubjectPreview(); }, 20);
+    // Measure & draw active canvases immediately on frame 0 (no 20ms delayed snap)
+    syncTabVisuals(id);
+    if (id !== "motion" && typeof bezier !== "undefined" && bezier && bezier.stopPreview) {
+      bezier.stopPreview(true);
+    }
+
+    if (targetPanel && opts && opts.fromDrag) {
+      if (opts.dragTransform) {
+        targetPanel.style.transition = "none";
+        targetPanel.style.transform = opts.dragTransform;
+        targetPanel.style.opacity = opts.dragOpacity || "1";
+        void targetPanel.offsetWidth;
+        targetPanel.style.transition = "transform 200ms var(--ease-flow), opacity 160ms ease";
+        targetPanel.style.transform = "translate3d(0, 0, 0)";
+        targetPanel.style.opacity = "1";
+        _tabHandoffTimer = setTimeout(function () {
+          _tabHandoffTimer = 0;
+          if (!targetPanel) return;
+          targetPanel.style.transition = "";
+          targetPanel.style.transform = "";
+          targetPanel.style.opacity = "";
+        }, 220);
+      }
+    } else if (targetPanel && prevTab !== id) {
+      var enterX = "0px";
+      if (prevMain !== mainId) {
+        var mainOrder = ["workspace", "ai", "assets"];
+        var mFrom = mainOrder.indexOf(prevMain);
+        var mTo = mainOrder.indexOf(mainId);
+        if (mFrom !== -1 && mTo !== -1 && mFrom !== mTo) {
+          enterX = mTo > mFrom ? "22px" : "-22px";
+        }
+      } else {
+        var subOrder = getSubTabsForMain(mainId);
+        var fromIdx = subOrder.indexOf(prevTab);
+        var toIdx = subOrder.indexOf(id);
+        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+          enterX = toIdx > fromIdx ? "20px" : "-20px";
+        }
+      }
+      targetPanel.style.setProperty("--tab-enter-x", enterX);
+      void targetPanel.offsetWidth;
+      targetPanel.classList.add("is-popping");
+    }
+
     if (id === "project") {
       refreshCompInfo(true);
       if (typeof scheduleCompWatch === "function") scheduleCompWatch(350);
     } else if (typeof scheduleCompWatch === "function") {
       scheduleCompWatch();
     }
-    if (id === "library") {
-      if (typeof library !== "undefined" && library && library.onVisible) {
-        setTimeout(function () { library.onVisible(); }, 20);
-      }
-    } else if (typeof library !== "undefined" && library && library.onHidden) {
+    if (id !== "library" && typeof library !== "undefined" && library && library.onHidden) {
       library.onHidden();
     }
     if (prevTab === "preview" && id !== "preview") {

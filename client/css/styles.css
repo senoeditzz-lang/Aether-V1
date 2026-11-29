@@ -436,11 +436,11 @@ input[type="text"] {
 @keyframes tabPopIn {
   0% {
     opacity: 0;
-    transform: translate3d(var(--tab-enter-x, 0px), 4px, 0) scale(0.978);
+    transform: translate3d(var(--tab-enter-x, 18px), 0, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -453,21 +453,23 @@ input[type="text"] {
 .tab-panel.active {
   display: flex;
   flex: 1 0 auto;
-  transition: opacity 220ms var(--ease-flow), transform 260ms var(--ease-flow);
+  transition: opacity 180ms ease, transform 220ms var(--ease-flow);
+  will-change: transform, opacity;
 }
 
 .tab-panel.active.is-popping {
-  animation: tabPopIn 320ms var(--ease-flow);
+  animation: tabPopIn 220ms var(--ease-flow) both;
 }
 
 .tab-panel.is-drag-preview {
   display: flex;
   position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
+  top: var(--aether-pad, 10px);
+  left: var(--aether-pad, 10px);
+  right: var(--aether-pad, 10px);
   pointer-events: none;
   z-index: 2;
+  will-change: transform, opacity;
 }
 
 .aether-shell.is-compact .tab-panel.is-drag-preview {
@@ -5309,36 +5311,17 @@ body.ce-dragging * {
   will-change: transform, opacity;
 }
 
-/* Permanent Living Flow Spring Choreography (use backwards fill on leaf blocks so backdrop-filter samples wallpaper cleanly) */
-.tab-panel.active > *:not(.top-split):not(.proj-view),
-.tab-panel.active > .top-split > .module,
+/* Keep sub-tab modules crisp during tabPopIn instead of competing vertical stagger bounce */
 .proj-view.active > .module {
-  animation: cosFlowEnter 320ms var(--ease-flow) backwards;
+  animation: cosFlowEnter 260ms var(--ease-flow) backwards;
 }
 
-.tab-panel.active > .top-split > .module:nth-child(2),
-.tab-panel.active > *:nth-child(2):not(.top-split):not(.proj-view),
 .proj-view.active > .module:nth-child(2) {
-  animation-delay: 35ms;
+  animation-delay: 30ms;
 }
 
-.tab-panel.active > *:nth-child(3):not(.top-split):not(.proj-view),
 .proj-view.active > .module:nth-child(3) {
-  animation-delay: 70ms;
-}
-
-.tab-panel.active > *:nth-child(4):not(.top-split):not(.proj-view),
-.proj-view.active > .module:nth-child(4) {
-  animation-delay: 105ms;
-}
-
-.tab-panel.active > *:nth-child(5):not(.top-split):not(.proj-view),
-.proj-view.active > .module:nth-child(5) {
-  animation-delay: 140ms;
-}
-
-.tab-panel.active > *:nth-child(6):not(.top-split):not(.proj-view) {
-  animation-delay: 175ms;
+  animation-delay: 60ms;
 }
 
 .overlay.open {
@@ -5909,6 +5892,11 @@ body.ce-dragging * {
   gap: 3px;
 }
 
+.seg-nav-pill {
+  top: 4px;
+  bottom: 4px;
+}
+
 .nav-tab {
   padding: clamp(5px, 1.5vw, 8px) clamp(6px, 1.8vw, 13px);
 }
@@ -6277,32 +6265,15 @@ body.ce-dragging * {
 }
 
 /* OTHER PANELS: use wide layouts instead of leftover dead space */
-.aether-shell.is-wide .top-split,
-.aether-shell.is-wide .ce-main-split {
+.aether-shell.is-wide .top-split {
   gap: 14px;
-}
-
-.aether-shell.is-wide .ce-main-split {
-  grid-template-columns: clamp(230px, 36%, 330px) minmax(0, 1fr);
-}
-
-.aether-shell.is-xl .ce-main-split {
-  grid-template-columns: clamp(280px, 32%, 400px) minmax(0, 1fr);
-}
-
-.aether-shell.is-wide .ce-preset-grid {
-  max-height: clamp(280px, 58vh, 460px);
-}
-
-.aether-shell.is-xl .ce-preset-grid {
-  max-height: clamp(360px, 62vh, 620px);
 }
 
 .aether-shell.is-wide .wave-well {
   height: clamp(140px, 26vh, 260px);
 }
 
-.aether-shell.is-wide .canvas-well {
+.aether-shell.is-wide .canvas-well:not(.ce-canvas-well) {
   height: clamp(160px, 30vh, 300px);
 }
 
@@ -6323,15 +6294,11 @@ body.ce-dragging * {
   max-width: 480px;
 }
 
-.aether-shell.is-short .ce-preset-grid {
-  max-height: clamp(140px, 36vh, 240px);
-}
-
 .aether-shell.is-short .wave-well {
   height: clamp(80px, 20vh, 140px);
 }
 
-.aether-shell.is-short .canvas-well {
+.aether-shell.is-short .canvas-well:not(.ce-canvas-well) {
   height: clamp(110px, 24vh, 180px);
 }
 
