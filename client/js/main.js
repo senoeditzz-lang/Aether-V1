@@ -1246,7 +1246,7 @@
         targetPanel.style.transform = opts.dragTransform;
         targetPanel.style.opacity = opts.dragOpacity || "1";
         void targetPanel.offsetWidth;
-        targetPanel.style.transition = "transform 200ms var(--ease-flow), opacity 160ms ease";
+        targetPanel.style.transition = "transform 260ms var(--ease-snappy), opacity 200ms var(--ease-snappy)";
         targetPanel.style.transform = "translate3d(0, 0, 0)";
         targetPanel.style.opacity = "1";
         _tabHandoffTimer = setTimeout(function () {
@@ -1255,7 +1255,7 @@
           targetPanel.style.transition = "";
           targetPanel.style.transform = "";
           targetPanel.style.opacity = "";
-        }, 220);
+        }, 280);
       }
     } else if (targetPanel && prevTab !== id) {
       var enterX = "0px";
