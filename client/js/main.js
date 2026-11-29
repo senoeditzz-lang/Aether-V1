@@ -5352,6 +5352,10 @@
   var dlTlIn = document.getElementById("dl-tl-in");
   var dlTlOut = document.getElementById("dl-tl-out");
   var dlTlPlayhead = document.getElementById("dl-tl-playhead");
+  var tabPreview = document.getElementById("tab-preview");
+  var tlTrackWidth = 0;
+  var tlRenderRaf = 0;
+  var tlTickCount = 0;
   var dlQualSeg = document.getElementById("dl-qual-seg");
   var dlAfmtSeg = document.getElementById("dl-afmt-seg");
   var dlStartIn = document.getElementById("dl-start-input");
@@ -5657,37 +5661,65 @@
     }
   }
 
+  function setTlStyle(el, prop, value) {
+    if (!el) return;
+    var key = "__aetherTl_" + prop;
+    if (el[key] === value) return;
+    el[key] = value;
+    el.style[prop] = value;
+  }
+
+  function setTlText(el, value) {
+    if (!el || el.textContent === value) return;
+    el.textContent = value;
+  }
+
+  function scheduleTimelineRender() {
+    if (tlRenderRaf) return;
+    tlRenderRaf = requestAnimationFrame(function () {
+      tlRenderRaf = 0;
+      renderTimelineUI();
+    });
+  }
+
+  function measureTlTrack() {
+    if (!dlTlTrack) return;
+    var rect = dlTlTrack.getBoundingClientRect();
+    tlTrackWidth = rect.width || tlTrackWidth || 0;
+    renderTimelineUI();
+  }
+
   function renderTimelineUI() {
     var dur = dlState.duration;
-    if (!dur || dur <= 0) {
-      dlTlShadeL.style.width = "0%";
-      dlTlShadeR.style.width = "0%";
-      dlTlSel.style.left = "0%";
-      dlTlSel.style.width = "100%";
-      dlTlPlayhead.style.left = "0%";
-      dlTlTime.textContent = "0:00.0 / 0:00.0";
-      dlTlSpan.textContent = "FULL";
-      return;
-    }
-    var inP = clampNum((dlState.inTime / dur) * 100, 0, 100);
-    var outP = clampNum((dlState.outTime / dur) * 100, 0, 100);
-    var curP = clampNum((dlState.curTime / dur) * 100, 0, 100);
-    dlTlShadeL.style.width = inP.toFixed(3) + "%";
-    dlTlShadeR.style.width = Math.max(0, 100 - outP).toFixed(3) + "%";
-    dlTlSel.style.left = inP.toFixed(3) + "%";
-    dlTlSel.style.width = Math.max(0.4, outP - inP).toFixed(3) + "%";
-    dlTlPlayhead.style.left = curP.toFixed(3) + "%";
+    var inP = 0;
+    var outP = 100;
+    var curP = 0;
 
-    dlTlTime.textContent = formatTrimTime(dlState.curTime) + " / " + formatTrimTime(dur);
-    var isTrimmed = (dlState.inTime > 0.05) || (dlState.outTime < dur - 0.05);
-    dlTlSpan.textContent = isTrimmed ? ("CUT " + formatTrimTime(Math.max(0, dlState.outTime - dlState.inTime))) : "FULL";
+    if (dur > 0) {
+      inP = clampNum((dlState.inTime / dur) * 100, 0, 100);
+      outP = clampNum((dlState.outTime / dur) * 100, 0, 100);
+      curP = clampNum((dlState.curTime / dur) * 100, 0, 100);
+    }
+
+    setTlStyle(dlTlShadeL, "width", inP.toFixed(2) + "%");
+    setTlStyle(dlTlShadeR, "width", Math.max(0, 100 - outP).toFixed(2) + "%");
+    setTlStyle(dlTlSel, "left", inP.toFixed(2) + "%");
+    setTlStyle(dlTlSel, "width", Math.max(0.4, outP - inP).toFixed(2) + "%");
+    var headX = tlTrackWidth > 0 ? (curP / 100) * tlTrackWidth : 0;
+    setTlStyle(dlTlPlayhead, "transform", "translate3d(" + headX.toFixed(2) + "px, 0, 0)");
+
+    setTlText(dlTlTime, formatTrimTime(dlState.curTime) + " / " + formatTrimTime(dur));
+    var isTrimmed = dur > 0 && ((dlState.inTime > 0.05) || (dlState.outTime < dur - 0.05));
+    setTlText(dlTlSpan, isTrimmed ? ("CUT " + formatTrimTime(Math.max(0, dlState.outTime - dlState.inTime))) : "FULL");
   }
 
   function syncInputsFromTimeline() {
     var dur = dlState.duration;
     if (!dur || dur <= 0) return;
-    dlStartIn.value = dlState.inTime > 0.05 ? formatTrimTime(dlState.inTime) : "";
-    dlEndIn.value = dlState.outTime < dur - 0.05 ? formatTrimTime(dlState.outTime) : "";
+    var inTxt = dlState.inTime > 0.05 ? formatTrimTime(dlState.inTime) : "";
+    var outTxt = dlState.outTime < dur - 0.05 ? formatTrimTime(dlState.outTime) : "";
+    if (dlStartIn.value !== inTxt) dlStartIn.value = inTxt;
+    if (dlEndIn.value !== outTxt) dlEndIn.value = outTxt;
   }
 
   function applyNetworkSeek(t, keepPlaying) {
@@ -5704,7 +5736,7 @@
     if (master && master.getAttribute("src")) {
       try {
         if (Math.abs((master.currentTime || 0) - t) > 0.04) {
-          if (dlState.scrubbing && typeof master.fastSeek === "function" && dlState.duration > 180) {
+          if (dlState.scrubbing && typeof master.fastSeek === "function" && dlState.duration > 30) {
             master.fastSeek(t);
           } else {
             master.currentTime = t;
@@ -5714,7 +5746,13 @@
     }
     if (dlState.hasSeparateAudio && dlPrevAud.getAttribute("src")) {
       try {
-        if (Math.abs((dlPrevAud.currentTime || 0) - t) > 0.04) dlPrevAud.currentTime = t;
+        if (Math.abs((dlPrevAud.currentTime || 0) - t) > 0.04) {
+          if (dlState.scrubbing && typeof dlPrevAud.fastSeek === "function" && dlState.duration > 30) {
+            dlPrevAud.fastSeek(t);
+          } else {
+            dlPrevAud.currentTime = t;
+          }
+        }
       } catch (eS2) {}
     }
   }
@@ -5724,33 +5762,41 @@
     var t = dur > 0 ? clampNum(sec, 0, dur) : Math.max(0, sec);
     dlState.curTime = t;
     dlState.lastDragSeekSec = t;
-    renderTimelineUI();
+    scheduleTimelineRender();
 
-    if (dlState.seekTimer) {
+    if (!dlState.scrubbing && dlState.seekTimer) {
       clearTimeout(dlState.seekTimer);
       dlState.seekTimer = 0;
     }
 
     if (dlState.scrubbing) {
       if (dlState.previewHlsLong) {
-        dlState.seekTimer = setTimeout(function () {
-          dlState.seekTimer = 0;
-          applyNetworkSeek(t, keepPlaying);
-        }, 160);
+        if (!dlState.seekTimer) {
+          dlState.seekTimer = setTimeout(function () {
+            dlState.seekTimer = 0;
+            applyNetworkSeek(dlState.lastDragSeekSec != null ? dlState.lastDragSeekSec : t, keepPlaying);
+          }, 140);
+        }
         return;
       }
       var now = Date.now();
-      if (now - dlState.lastSeekAt < 70) {
-        dlState.seekTimer = setTimeout(function () {
-          dlState.seekTimer = 0;
-          dlState.lastSeekAt = Date.now();
-          applyNetworkSeek(t, keepPlaying);
-        }, 70);
+      if (now - dlState.lastSeekAt < 80) {
+        if (!dlState.seekTimer) {
+          dlState.seekTimer = setTimeout(function () {
+            dlState.seekTimer = 0;
+            dlState.lastSeekAt = Date.now();
+            applyNetworkSeek(dlState.lastDragSeekSec != null ? dlState.lastDragSeekSec : t, keepPlaying);
+          }, 80);
+        }
         return;
       }
       dlState.lastSeekAt = now;
     }
 
+    if (dlState.seekTimer) {
+      clearTimeout(dlState.seekTimer);
+      dlState.seekTimer = 0;
+    }
     applyNetworkSeek(t, keepPlaying);
   }
 
@@ -5778,6 +5824,7 @@
 
   function startPreviewTicker() {
     stopPreviewTicker();
+    tlTickCount = 0;
     var tick = function () {
       var master = getActiveMediaEl();
       if (!master || master.paused) {
@@ -5786,10 +5833,11 @@
       }
       var t = (dlState.previewHlsLong ? dlState.hlsBaseOffset : 0) + (master.currentTime || 0);
       dlState.curTime = dlState.duration > 0 ? clampNum(t, 0, dlState.duration) : t;
-      if (dlState.hasSeparateAudio && !dlPrevAud.paused && Math.abs((dlPrevAud.currentTime || 0) - (dlPrevVid.currentTime || 0)) > 0.22) {
+      tlTickCount++;
+      if ((tlTickCount & 3) === 0 && dlState.hasSeparateAudio && !dlPrevAud.paused && Math.abs((dlPrevAud.currentTime || 0) - (dlPrevVid.currentTime || 0)) > 0.22) {
         try { dlPrevAud.currentTime = dlPrevVid.currentTime; } catch (eA) {}
       }
-      renderTimelineUI();
+      if (!tabPreview || tabPreview.classList.contains("active")) renderTimelineUI();
 
       var hasTrim = dlState.duration > 0 && (dlState.inTime > 0.05 || dlState.outTime < dlState.duration - 0.05);
       if (dlState.loop && hasTrim && dlState.curTime >= dlState.outTime - 0.04) {
@@ -6085,6 +6133,7 @@
     }
     updatePreviewModeVisuals();
     updatePreviewRemoveButton();
+    measureTlTrack();
   }
 
   function transcodeLocalPreview(sourcePath, label, isAudio, seq) {
@@ -6403,6 +6452,7 @@
     e.preventDefault();
     dlTlTrack.focus();
     var rect = dlTlTrack.getBoundingClientRect();
+    tlTrackWidth = rect.width || tlTrackWidth;
     var target = e.target;
     var mode = "scrub";
     if (target === dlTlIn || (target.closest && target.closest("#dl-tl-in"))) mode = "in";
@@ -6613,7 +6663,10 @@
       }
       setDlProgress(0, "PREVIEW READY · SCRUB & CUT RANGE");
       loadPreviewMedia(parsed);
-      if (!explicitSourceObj) switchTab("preview");
+      if (!explicitSourceObj) {
+        switchTab("preview");
+        measureTlTrack();
+      }
     });
   }
 
@@ -6655,6 +6708,8 @@
       if (/^https?:\/\//i.test(v)) runDlProbe(v);
     }, 30);
   });
+
+  window.addEventListener("resize", measureTlTrack);
 
   window.addEventListener("beforeunload", function () {
     if (dlState.proc) { try { dlState.proc.kill(); } catch (e) {} dlState.proc = null; }
