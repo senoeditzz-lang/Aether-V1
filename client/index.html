@@ -658,7 +658,7 @@
 
       <!-- ==================== ASSETS TAB (UNIVERSAL MEDIA DOWNLOADER) ==================== -->
       <section id="tab-assets" class="tab-panel" role="tabpanel">
-        <div class="module">
+        <div class="module dl-module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">01</span> MEDIA DOWNLOADER</span>
             <div class="head-chips">
@@ -671,61 +671,6 @@
             <input type="text" id="dl-url-input" class="field-input" placeholder="YouTube, IG, X, TikTok, .mp4, .m3u8 URL..." spellcheck="false" />
             <button type="button" class="icon-sq" id="btn-dl-paste" title="Paste URL from clipboard &amp; auto-load preview"><span class="dot-icon dot-icon-sm" data-icon="clipboard"></span></button>
             <button type="button" class="btn-dark" id="btn-dl-probe" title="Load live preview, duration &amp; available qualities">Load</button>
-          </div>
-
-          <div class="dl-info-bar" id="dl-info-bar" style="display:none;">
-            <span class="dl-info-title" id="dl-info-title">—</span>
-            <span class="mono-accent" id="dl-info-dur">—</span>
-          </div>
-
-          <div class="dl-source-row" id="dl-source-row" style="display:none;">
-            <span class="ctrl-lbl">SOURCE</span>
-            <select id="dl-source-select" class="ce-select dl-source-sel" title="Switch extracted server / stream / audio track"></select>
-          </div>
-
-          <div class="dl-preview-wrap" id="dl-preview-wrap" style="display:none;">
-            <div class="dl-video-stage" id="dl-video-stage" title="Click to Play / Pause preview">
-              <video id="dl-prev-vid" class="dl-prev-vid" playsinline preload="metadata"></video>
-              <audio id="dl-prev-aud" preload="metadata"></audio>
-              <div class="dl-aud-badge" id="dl-prev-audonly" style="display:none;">
-                <span class="dot-icon dot-icon-sm" data-icon="audio"></span>
-                <span>AUDIO STREAM</span>
-              </div>
-              <div class="dl-stage-overlay" id="dl-prev-loading" style="display:none;">
-                <span id="dl-prev-load-txt">LOADING STREAM...</span>
-              </div>
-              <div class="dl-stage-tag" id="dl-prev-mode-tag" style="display:none;"></div>
-            </div>
-
-            <div class="dl-tl-box">
-              <div class="dl-tl-bar">
-                <button type="button" class="icon-sq dl-tl-playbtn" id="btn-dl-play" title="Play / Pause preview">
-                  <span class="dot-icon dot-icon-sm" id="dl-play-icon" data-icon="play"></span>
-                </button>
-                <div class="dl-tl-readout">
-                  <span class="mono" id="dl-tl-time">0:00.0 / 0:00.0</span>
-                  <span class="mono-accent" id="dl-tl-span">FULL</span>
-                </div>
-                <div class="dl-tl-actions">
-                  <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setin" title="Cut Start (IN) at current playhead">[ IN</button>
-                  <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setout" title="Cut End (OUT) at current playhead">OUT ]</button>
-                  <button type="button" class="chip-toggle is-on" id="btn-dl-loop" title="Loop preview inside trimmed range">LOOP</button>
-                </div>
-              </div>
-
-              <div class="dl-tl-track" id="dl-tl-track" title="Drag IN/OUT handles to trim · Drag selection to slide · Click/drag to scrub">
-                <div class="dl-tl-rail"></div>
-                <div class="dl-tl-shade dl-tl-shade-l" id="dl-tl-shade-l"></div>
-                <div class="dl-tl-shade dl-tl-shade-r" id="dl-tl-shade-r"></div>
-                <div class="dl-tl-sel" id="dl-tl-sel">
-                  <div class="dl-tl-handle dl-tl-handle-l" id="dl-tl-in" title="Drag Start point (IN)"></div>
-                  <div class="dl-tl-handle dl-tl-handle-r" id="dl-tl-out" title="Drag End point (OUT)"></div>
-                </div>
-                <div class="dl-tl-playhead" id="dl-tl-playhead">
-                  <div class="dl-tl-headcap"></div>
-                </div>
-              </div>
-            </div>
           </div>
 
           <div class="dl-ctrl-row">
@@ -767,6 +712,80 @@
           </div>
           <div class="prog-track">
             <div class="prog-fill" id="dl-prog-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ASSETS TAB: MEDIA PREVIEW ==================== -->
+      <section id="tab-preview" class="tab-panel" role="tabpanel">
+        <div class="module pv-module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">01</span> MEDIA PREVIEW</span>
+            <div class="head-chips">
+              <span class="badge-tag badge-accent">SCRUB · CUT · LOOP</span>
+            </div>
+          </div>
+
+          <div class="dl-info-bar" id="dl-info-bar" style="display:none;">
+            <span class="dl-info-title" id="dl-info-title">—</span>
+            <span class="mono-accent" id="dl-info-dur">—</span>
+          </div>
+
+          <div class="dl-source-row" id="dl-source-row" style="display:none;">
+            <span class="ctrl-lbl">SOURCE</span>
+            <select id="dl-source-select" class="ce-select dl-source-sel" title="Switch extracted server / stream / audio track"></select>
+          </div>
+
+          <div class="pv-empty" id="pv-empty">
+            <span>NO SOURCE LOADED</span>
+            <span class="pv-empty-sub">Paste a URL in Downloader and press Load</span>
+          </div>
+
+          <div class="dl-preview-wrap" id="dl-preview-wrap" style="display:none;">
+            <div class="dl-video-stage" id="dl-video-stage" title="Click to Play / Pause preview">
+              <video id="dl-prev-vid" class="dl-prev-vid" playsinline preload="metadata"></video>
+              <audio id="dl-prev-aud" preload="metadata"></audio>
+              <div class="dl-aud-badge" id="dl-prev-audonly" style="display:none;">
+                <span class="dot-icon dot-icon-sm" data-icon="audio"></span>
+                <span>AUDIO STREAM</span>
+              </div>
+              <div class="dl-stage-overlay" id="dl-prev-loading" style="display:none;">
+                <span id="dl-prev-load-txt">LOADING STREAM...</span>
+              </div>
+              <div class="dl-stage-tag" id="dl-prev-mode-tag" style="display:none;"></div>
+            </div>
+
+            <div class="dl-tl-box">
+              <div class="dl-tl-bar">
+                <button type="button" class="icon-sq dl-tl-playbtn" id="btn-dl-play" title="Play / Pause preview">
+                  <span class="dot-icon dot-icon-sm" id="dl-play-icon" data-icon="play"></span>
+                </button>
+                <button type="button" class="icon-sq dl-tl-mini" id="btn-dl-goto-in" title="Jump to IN point">⇤</button>
+                <div class="dl-tl-readout">
+                  <span class="mono" id="dl-tl-time">0:00.0 / 0:00.0</span>
+                  <span class="mono-accent" id="dl-tl-span">FULL</span>
+                </div>
+                <div class="dl-tl-actions">
+                  <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setin" title="Cut Start (IN) at current playhead">[ IN</button>
+                  <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-setout" title="Cut End (OUT) at current playhead">OUT ]</button>
+                  <button type="button" class="chip-toggle is-on" id="btn-dl-loop" title="Loop preview inside trimmed range">LOOP</button>
+                  <button type="button" class="chip-toggle dl-cut-btn" id="btn-dl-reset" title="Reset trim to full range">FULL</button>
+                </div>
+              </div>
+
+              <div class="dl-tl-track" id="dl-tl-track" title="Drag IN/OUT handles to trim · Drag selection to slide · Click/drag to scrub">
+                <div class="dl-tl-rail"></div>
+                <div class="dl-tl-shade dl-tl-shade-l" id="dl-tl-shade-l"></div>
+                <div class="dl-tl-shade dl-tl-shade-r" id="dl-tl-shade-r"></div>
+                <div class="dl-tl-sel" id="dl-tl-sel">
+                  <div class="dl-tl-handle dl-tl-handle-l" id="dl-tl-in" title="Drag Start point (IN)"></div>
+                  <div class="dl-tl-handle dl-tl-handle-r" id="dl-tl-out" title="Drag End point (OUT)"></div>
+                </div>
+                <div class="dl-tl-playhead" id="dl-tl-playhead">
+                  <div class="dl-tl-headcap"></div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>

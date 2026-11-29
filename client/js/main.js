@@ -179,11 +179,12 @@
     video_ai: "VIDEO AI",
     audio_ai: "AUDIO AI",
     library: "Library",
-    assets: "Downloader"
+    assets: "Downloader",
+    preview: "PREVIEW"
   };
   var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "project", "share"];
   var AI_SUB_ORDER = ["video_ai", "audio_ai"];
-  var ASSETS_SUB_ORDER = ["library", "assets"];
+  var ASSETS_SUB_ORDER = ["library", "assets", "preview"];
 
   function isAiSubTab(id) {
     return id === "video_ai" || id === "audio_ai";
@@ -191,7 +192,7 @@
 
   function mainForSubTab(id) {
     if (isAiSubTab(id)) return "ai";
-    if (id === "assets" || id === "library") return "assets";
+    if (id === "assets" || id === "library" || id === "preview") return "assets";
     return "workspace";
   }
 
@@ -1203,6 +1204,11 @@
       }
     } else if (typeof library !== "undefined" && library && library.onHidden) {
       library.onHidden();
+    }
+    if (prevTab === "preview" && id !== "preview") {
+      try { if (dlPrevVid) dlPrevVid.pause(); } catch (ePvVid) {}
+      try { if (dlPrevAud) dlPrevAud.pause(); } catch (ePvAud) {}
+      if (typeof stopPreviewTicker === "function") stopPreviewTicker();
     }
   }
 
@@ -5311,6 +5317,7 @@
   var dlSourceRow = document.getElementById("dl-source-row");
   var dlSourceSel = document.getElementById("dl-source-select");
   var dlPreviewWrap = document.getElementById("dl-preview-wrap");
+  var pvEmpty = document.getElementById("pv-empty");
   var dlVideoStage = document.getElementById("dl-video-stage");
   var dlPrevVid = document.getElementById("dl-prev-vid");
   var dlPrevAud = document.getElementById("dl-prev-aud");
@@ -5823,6 +5830,7 @@
     dlPrevAudOnly.style.display = "none";
     dlPrevModeTag.style.display = "none";
     dlPreviewWrap.style.display = "none";
+    if (pvEmpty) pvEmpty.style.display = "flex";
     renderTimelineUI();
     cleanupPreviewSession();
   }
@@ -5847,6 +5855,7 @@
     }
 
     dlPreviewWrap.style.display = "flex";
+    if (pvEmpty) pvEmpty.style.display = "none";
     dlPrevLoading.style.display = "flex";
     dlPrevLoadTxt.textContent = parsed.previewIsHls ? "BUFFERING STREAM..." : "LOADING PREVIEW...";
     if (parsed.thumbnail) dlPrevVid.poster = parsed.thumbnail;
@@ -5971,6 +5980,9 @@
 
   dlVideoStage.addEventListener("click", function () { togglePreviewPlay(); });
   dlPlayBtn.addEventListener("click", function () { togglePreviewPlay(); });
+  document.getElementById("btn-dl-goto-in").addEventListener("click", function () {
+    if (dlState.duration > 0) seekPreviewTo(dlState.inTime, false);
+  });
 
   dlLoopBtn.addEventListener("click", function () {
     dlState.loop = !dlState.loop;
@@ -6216,6 +6228,7 @@
       }
       setDlProgress(0, "PREVIEW READY · SCRUB & CUT RANGE");
       loadPreviewMedia(parsed);
+      if (!explicitSourceObj) switchTab("preview");
     });
   }
 
@@ -6330,7 +6343,7 @@
     dlAutoImpBtn.classList.toggle("is-on", dlState.autoImport);
   });
 
-  document.getElementById("btn-dl-clrtrim").addEventListener("click", function () {
+  function resetDlTrimRange() {
     dlStartIn.value = "";
     dlEndIn.value = "";
     if (dlState.duration > 0) {
@@ -6338,7 +6351,9 @@
       dlState.outTime = dlState.duration;
       renderTimelineUI();
     }
-  });
+  }
+  document.getElementById("btn-dl-clrtrim").addEventListener("click", resetDlTrimRange);
+  document.getElementById("btn-dl-reset").addEventListener("click", resetDlTrimRange);
 
   document.getElementById("btn-dl-folder").addEventListener("click", function () {
     runJSX("Aether.pickFolder()", function (d) {

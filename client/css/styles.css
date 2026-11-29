@@ -3165,6 +3165,252 @@ body.ce-dragging * {
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
+/* MEDIA DOWNLOADER & PREVIEW — ROOMIER, REFINED CONTROLS */
+.dl-module,
+.pv-module {
+  gap: clamp(10px, 2.8vw, 15px);
+  padding: clamp(10px, 3vw, 16px);
+}
+
+.dl-module .mod-head,
+.pv-module .mod-head {
+  gap: 8px 10px;
+}
+
+.dl-module .head-chips,
+.pv-module .head-chips {
+  gap: 6px;
+}
+
+.dl-module .badge-tag,
+.pv-module .badge-tag,
+.dl-module .chip-toggle,
+.pv-module .chip-toggle {
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: calc(10px * var(--fit));
+}
+
+.dl-url-row,
+.dl-trim-row {
+  gap: 8px;
+}
+
+.dl-url-row .field-input {
+  min-height: 38px;
+  padding: 9px 12px;
+  font-size: calc(12px * var(--fit));
+}
+
+.dl-url-row .icon-sq {
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 9px;
+}
+
+.dl-url-row .btn-dark {
+  min-height: 38px;
+  padding: 8px 16px;
+  font-size: calc(12px * var(--fit));
+}
+
+.dl-time-in {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: calc(11.5px * var(--fit));
+}
+
+.dl-ctrl-row {
+  gap: 10px;
+}
+
+.dl-ctrl-row .band-seg {
+  padding: 3px;
+  border-radius: 9px;
+  gap: 3px;
+}
+
+.dl-ctrl-row .band-btn {
+  min-height: 30px;
+  padding: 6px 4px;
+  border-radius: 7px;
+  font-size: calc(10px * var(--fit));
+}
+
+.dl-module > .btn-accent {
+  min-height: 42px;
+  border-radius: 10px;
+  font-size: calc(12.5px * var(--fit));
+}
+
+.dl-module .prog-track {
+  height: 8px;
+}
+
+#tab-preview.tab-panel.active,
+.pv-module {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+.dl-info-bar {
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: calc(11.5px * var(--fit));
+}
+
+.dl-source-row {
+  gap: 10px;
+}
+
+.dl-source-sel {
+  min-height: 34px;
+}
+
+.dl-preview-wrap {
+  gap: 12px;
+}
+
+.dl-video-stage {
+  height: clamp(230px, 46vh, 430px);
+  border-radius: 14px;
+  border-color: var(--border-hi);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03), 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.dl-prev-vid {
+  border-radius: 12px;
+}
+
+.dl-aud-badge {
+  padding: 10px 18px;
+  font-size: calc(11px * var(--fit));
+}
+
+.dl-stage-overlay span {
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: rgba(6, 6, 8, 0.72);
+}
+
+.dl-stage-tag {
+  top: 12px;
+  right: 12px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: calc(10px * var(--fit));
+}
+
+.dl-tl-box {
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+}
+
+.dl-tl-bar {
+  gap: 8px 10px;
+}
+
+.dl-tl-playbtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.dl-tl-mini {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: calc(14px * var(--fit));
+}
+
+.dl-tl-readout {
+  gap: 10px;
+  font-size: calc(11px * var(--fit));
+}
+
+.dl-tl-actions {
+  gap: 6px;
+}
+
+.dl-cut-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: calc(10px * var(--fit));
+}
+
+.dl-tl-track {
+  height: 34px;
+  border-radius: 9px;
+}
+
+.dl-tl-rail {
+  border-radius: 8px;
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.06) 0 1px,
+    transparent 1px 16px
+  );
+}
+
+.dl-tl-sel {
+  top: 2px;
+  bottom: 2px;
+  border-top-width: 3px;
+  border-bottom-width: 3px;
+  border-radius: 3px;
+}
+
+.dl-tl-handle {
+  width: 14px;
+  border-radius: 4px;
+}
+
+.dl-tl-handle-l { left: -7px; }
+.dl-tl-handle-r { right: -7px; }
+
+.dl-tl-handle::after {
+  width: 3px;
+  height: 14px;
+}
+
+.dl-tl-playhead {
+  top: -5px;
+  bottom: -5px;
+  width: 3px;
+  margin-left: -1.5px;
+}
+
+.dl-tl-headcap {
+  width: 10px;
+  height: 8px;
+  left: -3.5px;
+}
+
+.pv-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 200px;
+  padding: 24px;
+  border: 1px dashed var(--border-hi);
+  border-radius: 14px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: calc(11px * var(--fit));
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.pv-empty-sub {
+  font-size: calc(10px * var(--fit));
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
 /* ASSET LIBRARY */
 .lib-top-row {
   display: flex;
@@ -4678,7 +4924,7 @@ body.ce-dragging * {
 }
 
 .aether-shell.is-short .dl-video-stage {
-  height: clamp(100px, 28vh, 210px);
+  height: clamp(180px, 40vh, 300px);
 }
 
 .aether-shell.is-short .canvas-well {
