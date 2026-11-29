@@ -174,6 +174,7 @@
   var TAB_LABELS = {
     layers: "Layers",
     motion: "Motion",
+    text: "Text",
     project: "Project",
     share: "Share",
     video_ai: "VIDEO AI",
@@ -182,7 +183,7 @@
     assets: "Downloader",
     preview: "Preview"
   };
-  var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "project", "share"];
+  var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "text", "project", "share"];
   var AI_SUB_ORDER = ["video_ai", "audio_ai"];
   var ASSETS_SUB_ORDER = ["assets", "library", "preview"];
 
@@ -6926,6 +6927,213 @@
       });
     });
   });
+
+  // ==================== TEXT TAB: CHARACTER & PARAGRAPH ====================
+  (function initTextPanel() {
+    var txIds = [
+      "btn-tx-read", "tx-layer-tag", "btn-tx-new", "btn-tx-front", "btn-tx-apply",
+      "tx-font", "tx-size", "tx-leading", "tx-tracking", "tx-kerning", "tx-baseline",
+      "tx-hscale", "tx-vscale", "tx-stroke-width", "tx-fill-color", "tx-fill-hex",
+      "tx-stroke-color", "tx-stroke-hex", "tx-caps-all", "tx-caps-small", "tx-super",
+      "tx-sub", "tx-underline", "tx-strike", "tx-faux-bold", "tx-faux-italic",
+      "tx-align-seg", "tx-indent-left", "tx-indent-first", "tx-indent-right",
+      "tx-space-before", "tx-space-after", "tx-hyphenate", "tx-wordwrap",
+      "tx-preview-box", "tx-preview-text"
+    ];
+    var txEl = {};
+    for (var ti = 0; ti < txIds.length; ti++) {
+      txEl[txIds[ti]] = document.getElementById(txIds[ti]);
+    }
+    if (!txEl["btn-tx-apply"]) return;
+
+    var txAlign = 0;
+
+    function txNum(id) {
+      var el = txEl[id];
+      var v = parseFloat(el && el.value);
+      return isFinite(v) ? v : 0;
+    }
+    function txCheck(id) {
+      return !!(txEl[id] && txEl[id].checked);
+    }
+    function txVal(id) {
+      return txEl[id] ? String(txEl[id].value || "") : "";
+    }
+
+    function txUpdatePreview() {
+      var box = txEl["tx-preview-text"];
+      var wrap = txEl["tx-preview-box"];
+      if (!box || !wrap) return;
+      var font = txVal("tx-font") || "ArialMT";
+      var size = Math.max(8, Math.min(120, txNum("tx-size") || 50));
+      var h = Math.max(10, Math.min(400, txNum("tx-hscale") || 100));
+      var v = Math.max(10, Math.min(400, txNum("tx-vscale") || 100));
+      var fill = txVal("tx-fill-hex") || "#FFFFFF";
+      var stroke = txVal("tx-stroke-hex") || "#000000";
+      var sw = txNum("tx-stroke-width") || 0;
+      var tr = Math.max(-100, Math.min(100, txNum("tx-tracking") || 0)) / 20;
+      box.style.fontFamily = '"' + font.replace(/[-_]/g, " ") + '", Arial, sans-serif';
+      box.style.fontSize = size + "px";
+      box.style.transform = "scaleX(" + (h / 100) + ") scaleY(" + (v / 100) + ")";
+      box.style.transformOrigin = "left center";
+      box.style.color = fill;
+      box.style.letterSpacing = tr + "px";
+      box.style.textTransform = txCheck("tx-caps-all") ? "uppercase" : "none";
+      box.style.fontWeight = txCheck("tx-faux-bold") ? "700" : "400";
+      box.style.fontStyle = txCheck("tx-faux-italic") ? "italic" : "normal";
+      box.style.textDecoration = (txCheck("tx-underline") ? "underline" : "") + (txCheck("tx-strike") ? " line-through" : "");
+      if (sw > 0) {
+        box.style.textShadow = "-1px 0 " + stroke + ", 1px 0 " + stroke + ", 0 -1px " + stroke + ", 0 1px " + stroke;
+      } else {
+        box.style.textShadow = "";
+      }
+      var aligns = ["left", "center", "right", "left", "center", "right", "justify"];
+      box.style.textAlign = aligns[txAlign] || "left";
+      var ol = Math.max(0, Math.min(200, txNum("tx-indent-left")));
+      var orr = Math.max(0, Math.min(200, txNum("tx-indent-right")));
+      var of = Math.max(-200, Math.min(200, txNum("tx-indent-first")));
+      box.style.paddingLeft = ol + "px";
+      box.style.paddingRight = orr + "px";
+      box.style.textIndent = of + "px";
+      wrap.style.whiteSpace = txCheck("tx-wordwrap") ? "normal" : "nowrap";
+    }
+
+    function txSetAlign(v) {
+      txAlign = Math.max(0, Math.min(6, v));
+      var seg = txEl["tx-align-seg"];
+      if (seg) {
+        seg.querySelectorAll(".mode-opt").forEach(function (b) {
+          b.classList.toggle("active", parseInt(b.getAttribute("data-align"), 10) === txAlign);
+        });
+      }
+      txUpdatePreview();
+    }
+
+    function txSyncHex(colorId, hexId) {
+      var c = txEl[colorId];
+      var h = txEl[hexId];
+      if (!c || !h) return;
+      c.addEventListener("input", function () { h.value = c.value.toUpperCase(); txUpdatePreview(); });
+      h.addEventListener("change", function () {
+        var v = String(h.value || "").trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(v)) { c.value = v; h.value = v.toUpperCase(); }
+        txUpdatePreview();
+      });
+    }
+    txSyncHex("tx-fill-color", "tx-fill-hex");
+    txSyncHex("tx-stroke-color", "tx-stroke-hex");
+
+    if (txEl["tx-align-seg"]) {
+      txEl["tx-align-seg"].querySelectorAll(".mode-opt").forEach(function (b) {
+        b.addEventListener("click", function () {
+          txSetAlign(parseInt(b.getAttribute("data-align"), 10) || 0);
+        });
+      });
+    }
+
+    txIds.forEach(function (id) {
+      var el = txEl[id];
+      if (!el) return;
+      if (el.tagName === "INPUT") {
+        el.addEventListener("input", txUpdatePreview);
+        el.addEventListener("change", txUpdatePreview);
+      }
+    });
+
+    if (txEl["btn-tx-read"]) {
+      txEl["btn-tx-read"].addEventListener("click", function () {
+        runJSX("Aether.textGetDoc()", function (d) {
+          if (!d) return;
+          txEl["tx-layer-tag"].textContent = d.layerName || "TEXT LAYER";
+          txEl["tx-font"].value = d.font || "";
+          txEl["tx-size"].value = d.fontSize || 50;
+          txEl["tx-leading"].value = d.leading || 0;
+          txEl["tx-tracking"].value = d.tracking || 0;
+          txEl["tx-kerning"].value = d.kerning || 0;
+          txEl["tx-baseline"].value = d.baselineShift || 0;
+          txEl["tx-hscale"].value = d.horizontalScale || 100;
+          txEl["tx-vscale"].value = d.verticalScale || 100;
+          txEl["tx-stroke-width"].value = d.strokeWidth || 0;
+          var fh = d.fillColor || "#FFFFFF";
+          txEl["tx-fill-color"].value = fh;
+          txEl["tx-fill-hex"].value = String(fh).toUpperCase();
+          var sh = d.strokeColor || "#000000";
+          txEl["tx-stroke-color"].value = sh;
+          txEl["tx-stroke-hex"].value = String(sh).toUpperCase();
+          txEl["tx-caps-all"].checked = !!d.allCaps;
+          txEl["tx-caps-small"].checked = !!d.smallCaps;
+          txEl["tx-super"].checked = !!d.superscript;
+          txEl["tx-sub"].checked = !!d.subscript;
+          txEl["tx-underline"].checked = !!d.underline;
+          txEl["tx-strike"].checked = !!d.strikeThrough;
+          txEl["tx-faux-bold"].checked = !!d.fauxBold;
+          txEl["tx-faux-italic"].checked = !!d.fauxItalic;
+          txEl["tx-hyphenate"].checked = !!d.hyphenate;
+          txEl["tx-wordwrap"].checked = d.wordWrap !== false;
+          txEl["tx-indent-left"].value = d.leftIndent || 0;
+          txEl["tx-indent-first"].value = d.firstLineIndent || 0;
+          txEl["tx-indent-right"].value = d.rightIndent || 0;
+          txEl["tx-space-before"].value = d.spaceBefore || 0;
+          txEl["tx-space-after"].value = d.spaceAfter || 0;
+          txSetAlign(d.justification || 0);
+          txUpdatePreview();
+        });
+      });
+    }
+
+    if (txEl["btn-tx-apply"]) {
+      txEl["btn-tx-apply"].addEventListener("click", function () {
+        var spec = {
+          font: txVal("tx-font"),
+          fontSize: txNum("tx-size"),
+          leading: txNum("tx-leading"),
+          tracking: txNum("tx-tracking"),
+          kerning: txNum("tx-kerning"),
+          baselineShift: txNum("tx-baseline"),
+          horizontalScale: txNum("tx-hscale") || 100,
+          verticalScale: txNum("tx-vscale") || 100,
+          fillColor: txVal("tx-fill-hex") || "#FFFFFF",
+          strokeColor: txVal("tx-stroke-hex") || "#000000",
+          strokeWidth: txNum("tx-stroke-width"),
+          allCaps: txCheck("tx-caps-all"),
+          smallCaps: txCheck("tx-caps-small"),
+          superscript: txCheck("tx-super"),
+          subscript: txCheck("tx-sub"),
+          underline: txCheck("tx-underline"),
+          strikeThrough: txCheck("tx-strike"),
+          fauxBold: txCheck("tx-faux-bold"),
+          fauxItalic: txCheck("tx-faux-italic"),
+          justification: txAlign,
+          leftIndent: txNum("tx-indent-left"),
+          firstLineIndent: txNum("tx-indent-first"),
+          rightIndent: txNum("tx-indent-right"),
+          spaceBefore: txNum("tx-space-before"),
+          spaceAfter: txNum("tx-space-after"),
+          hyphenate: txCheck("tx-hyphenate"),
+          wordWrap: txCheck("tx-wordwrap")
+        };
+        runJSX("Aether.textApply('" + esc(JSON.stringify(spec)) + "')");
+      });
+    }
+
+    if (txEl["btn-tx-new"]) {
+      txEl["btn-tx-new"].addEventListener("click", function () {
+        runJSX("Aether.textCreateLayer()", function (d) {
+          if (d && d.layerName) {
+            txEl["tx-layer-tag"].textContent = d.layerName;
+          }
+        });
+      });
+    }
+
+    if (txEl["btn-tx-front"]) {
+      txEl["btn-tx-front"].addEventListener("click", function () {
+        runJSX("Aether.textToFront()");
+      });
+    }
+
+    txUpdatePreview();
+  })();
 
   var library = new AetherLibrary({
     runJSX: runJSX,

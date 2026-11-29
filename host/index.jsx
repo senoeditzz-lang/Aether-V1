@@ -4041,6 +4041,175 @@ var Aether = (function () {
     }
   }
 
+  // =========================================================================
+  // TEXT TAB - CHARACTER & PARAGRAPH PANEL BRIDGE
+  // =========================================================================
+
+  function txHex2(n) {
+    return (n < 16 ? "0" : "") + Math.round(n).toString(16);
+  }
+
+  function txColorToHex(c) {
+    if (!c || c.length < 3) return "#FFFFFF";
+    return "#" + txHex2(clamp(c[0], 0, 1) * 255) + txHex2(clamp(c[1], 0, 1) * 255) + txHex2(clamp(c[2], 0, 1) * 255);
+  }
+
+  function txHexToColor(h) {
+    var s = String(h || "#FFFFFF").replace(/^#/, "");
+    if (s.length === 3) s = s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2);
+    var r = parseInt(s.slice(0, 2), 16) / 255;
+    var g = parseInt(s.slice(2, 4), 16) / 255;
+    var b = parseInt(s.slice(4, 6), 16) / 255;
+    if (isNaN(r)) { r = 1; g = 1; b = 1; }
+    return [clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1), 1];
+  }
+
+  function txFindTextLayer(comp) {
+    var sel = comp.selectedLayers;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i] instanceof TextLayer) return sel[i];
+    }
+    for (var j = 1; j <= comp.numLayers; j++) {
+      if (comp.layer(j) instanceof TextLayer) return comp.layer(j);
+    }
+    return null;
+  }
+
+  function txGetDocumentProp(lyr) {
+    return lyr.property("ADBE Text Properties").property("ADBE Text Document");
+  }
+
+  function textGetDoc() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var lyr = txFindTextLayer(comp);
+    if (!lyr) return fail("No text layer found. Select a text layer first.");
+    var doc = null;
+    try { doc = txGetDocumentProp(lyr).value; } catch (eDoc) {}
+    if (!doc) return fail("Could not read the text document.");
+    return ok("Text properties loaded from " + lyr.name + ".", {
+      layerName: lyr.name,
+      layerIndex: lyr.index,
+      font: doc.font || "",
+      fontSize: doc.fontSize || 0,
+      leading: doc.leading || 0,
+      tracking: doc.tracking || 0,
+      kerning: doc.kerning || 0,
+      baselineShift: doc.baselineShift || 0,
+      horizontalScale: doc.horizontalScale || 100,
+      verticalScale: doc.verticalScale || 100,
+      fillColor: txColorToHex(doc.fillColor),
+      strokeColor: txColorToHex(doc.strokeColor),
+      strokeWidth: doc.strokeWidth || 0,
+      allCaps: !!doc.allCaps,
+      smallCaps: !!doc.smallCaps,
+      superscript: !!doc.superscript,
+      subscript: !!doc.subscript,
+      underline: !!doc.underline,
+      strikeThrough: !!doc.strikeThrough,
+      fauxBold: !!doc.fauxBold,
+      fauxItalic: !!doc.fauxItalic,
+      justification: doc.justification || 0,
+      firstLineIndent: doc.firstLineIndent || 0,
+      leftIndent: doc.leftIndent || 0,
+      rightIndent: doc.rightIndent || 0,
+      spaceBefore: doc.spaceBefore || 0,
+      spaceAfter: doc.spaceAfter || 0,
+      hyphenate: !!doc.hyphenate,
+      wordWrap: !!doc.wordWrap
+    });
+  }
+
+  function textApply(specJson) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    if (!sel.length) return fail("Select one or more text layers.");
+    var spec = null;
+    try { spec = eval("(" + specJson + ")"); } catch (eParse) { return fail("Invalid text settings."); }
+    if (!spec) return fail("Invalid text settings.");
+
+    var applied = 0;
+    app.beginUndoGroup("Aether: Apply Character & Paragraph");
+    try {
+      for (var i = 0; i < sel.length; i++) {
+        var lyr = sel[i];
+        if (!(lyr instanceof TextLayer)) continue;
+        var prop = txGetDocumentProp(lyr);
+        var doc = prop.value;
+
+        if (spec.font !== undefined) doc.font = String(spec.font);
+        if (spec.fontSize !== undefined) doc.fontSize = Number(spec.fontSize);
+        if (spec.leading !== undefined) doc.leading = Number(spec.leading);
+        if (spec.tracking !== undefined) doc.tracking = Number(spec.tracking);
+        if (spec.kerning !== undefined) doc.kerning = Number(spec.kerning);
+        if (spec.baselineShift !== undefined) doc.baselineShift = Number(spec.baselineShift);
+        if (spec.horizontalScale !== undefined) doc.horizontalScale = Number(spec.horizontalScale);
+        if (spec.verticalScale !== undefined) doc.verticalScale = Number(spec.verticalScale);
+        if (spec.fillColor !== undefined) doc.fillColor = txHexToColor(spec.fillColor);
+        if (spec.strokeColor !== undefined) doc.strokeColor = txHexToColor(spec.strokeColor);
+        if (spec.strokeWidth !== undefined) doc.strokeWidth = Number(spec.strokeWidth);
+        if (spec.allCaps !== undefined) doc.allCaps = !!spec.allCaps;
+        if (spec.smallCaps !== undefined) doc.smallCaps = !!spec.smallCaps;
+        if (spec.superscript !== undefined) doc.superscript = !!spec.superscript;
+        if (spec.subscript !== undefined) doc.subscript = !!spec.subscript;
+        if (spec.underline !== undefined) doc.underline = !!spec.underline;
+        if (spec.strikeThrough !== undefined) doc.strikeThrough = !!spec.strikeThrough;
+        if (spec.fauxBold !== undefined) doc.fauxBold = !!spec.fauxBold;
+        if (spec.fauxItalic !== undefined) doc.fauxItalic = !!spec.fauxItalic;
+        if (spec.justification !== undefined) doc.justification = Number(spec.justification);
+        if (spec.firstLineIndent !== undefined) doc.firstLineIndent = Number(spec.firstLineIndent);
+        if (spec.leftIndent !== undefined) doc.leftIndent = Number(spec.leftIndent);
+        if (spec.rightIndent !== undefined) doc.rightIndent = Number(spec.rightIndent);
+        if (spec.spaceBefore !== undefined) doc.spaceBefore = Number(spec.spaceBefore);
+        if (spec.spaceAfter !== undefined) doc.spaceAfter = Number(spec.spaceAfter);
+        if (spec.hyphenate !== undefined) doc.hyphenate = !!spec.hyphenate;
+        if (spec.wordWrap !== undefined) doc.wordWrap = !!spec.wordWrap;
+
+        prop.setValue(doc);
+        applied++;
+      }
+    } catch (errApply) {
+      return fail("Text apply failed: " + errApply.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+    if (!applied) return fail("No text layers selected.");
+    return ok("Applied text properties to " + applied + " text layer(s).");
+  }
+
+  function textCreateLayer() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    app.beginUndoGroup("Aether: New Text Layer");
+    try {
+      var lyr = comp.layers.addText("Text");
+      lyr.selected = true;
+      return ok("Created text layer.", { layerIndex: lyr.index, layerName: lyr.name });
+    } catch (errCreate) {
+      return fail("Could not create text layer: " + errCreate.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function textToFront() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var lyr = txFindTextLayer(comp);
+    if (!lyr) return fail("No text layer found.");
+    app.beginUndoGroup("Aether: Bring Text To Front");
+    try {
+      lyr.moveToBeginning();
+      lyr.selected = true;
+      return ok("Text layer moved to front.");
+    } catch (errFront) {
+      return fail("Could not move text layer: " + errFront.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
   return {
     setAnchorPoint: setAnchorPoint,
     alignLayers: alignLayers,
@@ -4096,6 +4265,10 @@ var Aether = (function () {
     getSelectedShareAssets: getSelectedShareAssets,
     pickShareFiles: pickShareFiles,
     pickShareDestFolder: pickShareDestFolder,
-    relinkSharedProject: relinkSharedProject
+    relinkSharedProject: relinkSharedProject,
+    textGetDoc: textGetDoc,
+    textApply: textApply,
+    textCreateLayer: textCreateLayer,
+    textToFront: textToFront
   };
 })();

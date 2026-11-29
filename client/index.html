@@ -1032,6 +1032,154 @@
           </div>
         </div>
       </section>
+
+      <!-- ==================== TEXT TAB (CHARACTER & PARAGRAPH) ==================== -->
+      <section id="tab-text" class="tab-panel" role="tabpanel">
+        <div class="tx-action-bar">
+          <button type="button" class="btn-dark" id="btn-tx-read" title="Load properties from the selected After Effects text layer">READ FROM AE</button>
+          <span class="tx-layer-tag" id="tx-layer-tag">NO TEXT LAYER</span>
+          <button type="button" class="icon-sq" id="btn-tx-new" title="Create a new text layer in the active composition">+</button>
+          <button type="button" class="icon-sq" id="btn-tx-front" title="Bring the selected text layer to front">↑</button>
+          <button type="button" class="btn-accent" id="btn-tx-apply" title="Apply these properties to the selected After Effects text layer(s)">APPLY TO AE</button>
+        </div>
+
+        <div class="tx-grid">
+          <!-- CHARACTER PANEL -->
+          <div class="module tx-module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">01</span> CHARACTER</span>
+              <span class="tx-mod-hint">AE TEXT DOCUMENT</span>
+            </div>
+
+            <div class="tx-field tx-field-wide">
+              <label class="tx-lbl" for="tx-font">FONT</label>
+              <input type="text" id="tx-font" class="field-input mono" placeholder="ArialMT" spellcheck="false" />
+            </div>
+
+            <div class="tx-field-row">
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-size">SIZE</label>
+                <input type="number" id="tx-size" class="field-input mono" value="50" min="1" max="2000" step="1" />
+              </div>
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-leading">LEADING</label>
+                <input type="number" id="tx-leading" class="field-input mono" value="60" step="1" />
+              </div>
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-tracking">TRACKING</label>
+                <input type="number" id="tx-tracking" class="field-input mono" value="0" step="1" />
+              </div>
+            </div>
+
+            <div class="tx-field-row">
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-kerning">KERNING</label>
+                <input type="number" id="tx-kerning" class="field-input mono" value="0" step="1" />
+              </div>
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-baseline">BASELINE</label>
+                <input type="number" id="tx-baseline" class="field-input mono" value="0" step="1" />
+              </div>
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-stroke-width">STROKE W</label>
+                <input type="number" id="tx-stroke-width" class="field-input mono" value="0" min="0" step="0.5" />
+              </div>
+            </div>
+
+            <div class="tx-field-row">
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-hscale">H SCALE %</label>
+                <input type="number" id="tx-hscale" class="field-input mono" value="100" min="1" max="1000" step="1" />
+              </div>
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-vscale">V SCALE %</label>
+                <input type="number" id="tx-vscale" class="field-input mono" value="100" min="1" max="1000" step="1" />
+              </div>
+            </div>
+
+            <div class="tx-color-row">
+              <div class="tx-color-field">
+                <label class="tx-lbl">FILL</label>
+                <input type="color" id="tx-fill-color" class="tx-color-input" value="#FFFFFF" />
+                <input type="text" id="tx-fill-hex" class="field-input mono tx-hex-in" value="#FFFFFF" spellcheck="false" />
+              </div>
+              <div class="tx-color-field">
+                <label class="tx-lbl">STROKE</label>
+                <input type="color" id="tx-stroke-color" class="tx-color-input" value="#000000" />
+                <input type="text" id="tx-stroke-hex" class="field-input mono tx-hex-in" value="#000000" spellcheck="false" />
+              </div>
+            </div>
+
+            <div class="tx-toggle-grid">
+              <label class="tx-toggle" title="All Caps"><input type="checkbox" id="tx-caps-all" /><span>ALL CAPS</span></label>
+              <label class="tx-toggle" title="Small Caps"><input type="checkbox" id="tx-caps-small" /><span>SMALL CAPS</span></label>
+              <label class="tx-toggle" title="Superscript"><input type="checkbox" id="tx-super" /><span>SUPERSCRIPT</span></label>
+              <label class="tx-toggle" title="Subscript"><input type="checkbox" id="tx-sub" /><span>SUBSCRIPT</span></label>
+              <label class="tx-toggle" title="Underline"><input type="checkbox" id="tx-underline" /><span>UNDERLINE</span></label>
+              <label class="tx-toggle" title="Strikethrough"><input type="checkbox" id="tx-strike" /><span>STRIKETHROUGH</span></label>
+              <label class="tx-toggle" title="Faux Bold"><input type="checkbox" id="tx-faux-bold" /><span>FAUX BOLD</span></label>
+              <label class="tx-toggle" title="Faux Italic"><input type="checkbox" id="tx-faux-italic" /><span>FAUX ITALIC</span></label>
+            </div>
+          </div>
+
+          <!-- PARAGRAPH PANEL -->
+          <div class="module tx-module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">02</span> PARAGRAPH</span>
+              <span class="tx-mod-hint">ALIGNMENT &amp; SPACING</span>
+            </div>
+
+            <div class="tx-align-wrap">
+              <label class="tx-lbl">ALIGNMENT</label>
+              <div class="mode-seg tx-align-seg" id="tx-align-seg" title="Paragraph justification">
+                <button type="button" class="mode-opt active" data-align="0" title="Left">L</button>
+                <button type="button" class="mode-opt" data-align="1" title="Center">C</button>
+                <button type="button" class="mode-opt" data-align="2" title="Right">R</button>
+                <button type="button" class="mode-opt" data-align="3" title="Justify Left">JL</button>
+                <button type="button" class="mode-opt" data-align="4" title="Justify Center">JC</button>
+                <button type="button" class="mode-opt" data-align="5" title="Justify Right">JR</button>
+                <button type="button" class="mode-opt" data-align="6" title="Full Justify">JF</button>
+              </div>
+            </div>
+
+            <div class="tx-field-row">
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-indent-left">LEFT INDENT</label>
+                <input type="number" id="tx-indent-left" class="field-input mono" value="0" step="1" />
+              </div>
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-indent-first">FIRST LINE</label>
+                <input type="number" id="tx-indent-first" class="field-input mono" value="0" step="1" />
+              </div>
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-indent-right">RIGHT INDENT</label>
+                <input type="number" id="tx-indent-right" class="field-input mono" value="0" step="1" />
+              </div>
+            </div>
+
+            <div class="tx-field-row">
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-space-before">SPACE BEFORE</label>
+                <input type="number" id="tx-space-before" class="field-input mono" value="0" step="1" />
+              </div>
+              <div class="tx-field">
+                <label class="tx-lbl" for="tx-space-after">SPACE AFTER</label>
+                <input type="number" id="tx-space-after" class="field-input mono" value="0" step="1" />
+              </div>
+            </div>
+
+            <div class="tx-toggle-grid">
+              <label class="tx-toggle" title="Hyphenate text"><input type="checkbox" id="tx-hyphenate" /><span>HYPHENATE</span></label>
+              <label class="tx-toggle" title="Word wrap"><input type="checkbox" id="tx-wordwrap" checked /><span>WORD WRAP</span></label>
+            </div>
+
+            <div class="tx-preview-box" id="tx-preview-box">
+              <div class="tx-preview-label">PREVIEW</div>
+              <div class="tx-preview-text" id="tx-preview-text">Aa Bb Cc 123</div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- STATUS FOOTER -->
