@@ -1208,6 +1208,7 @@
     } else if (typeof library !== "undefined" && library && library.onHidden) {
       library.onHidden();
     }
+    if (id === "preview") setTimeout(measureTlTrack, 20);
     if (prevTab === "preview" && id !== "preview") {
       try { if (dlPrevVid) dlPrevVid.pause(); } catch (ePvVid) {}
       try { if (dlPrevAud) dlPrevAud.pause(); } catch (ePvAud) {}
@@ -1240,6 +1241,7 @@
       }
       if (state.activeTab === "audio_ai" && audio) audio.resize();
       if (state.activeTab === "video_ai") drawDFPreview();
+      if (state.activeTab === "preview") measureTlTrack();
       if (state.activeTab === "project" && typeof drawCompSubjectPreview === "function") {
         drawCompSubjectPreview();
       }
@@ -5352,10 +5354,14 @@
   var dlTlIn = document.getElementById("dl-tl-in");
   var dlTlOut = document.getElementById("dl-tl-out");
   var dlTlPlayhead = document.getElementById("dl-tl-playhead");
+  var dlTlWave = document.getElementById("dl-tl-wave");
   var tabPreview = document.getElementById("tab-preview");
   var tlTrackWidth = 0;
   var tlRenderRaf = 0;
   var tlTickCount = 0;
+  var tlWaveKey = "";
+  var tlWaveW = 0;
+  var tlWaveH = 0;
   var dlQualSeg = document.getElementById("dl-qual-seg");
   var dlAfmtSeg = document.getElementById("dl-afmt-seg");
   var dlStartIn = document.getElementById("dl-start-input");
@@ -5682,6 +5688,85 @@
     });
   }
 
+  function hashWaveSeed(str) {
+    var s = String(str || "");
+    var h = 0;
+    for (var i = 0; i < s.length; i++) {
+      h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    }
+    return h >>> 0;
+  }
+
+  function drawDlWaveform() {
+    if (!dlTlWave || !dlTlTrack) return;
+    var rect = dlTlTrack.getBoundingClientRect();
+    var w = Math.round(rect.width - 4);
+    var h = Math.round(rect.height - 4);
+    if (w <= 0 || h <= 0) return;
+
+    var key = String(dlState.activePreviewId || "") + "|" +
+      String(dlState.localFilePath || "") + "|" +
+      String(dlState.activeSourceUrl || "") + "|" +
+      String(dlInfoTitle ? dlInfoTitle.textContent : "") + "|" +
+      String(Math.round((dlState.duration || 0) * 1000));
+    if (key === tlWaveKey && w === tlWaveW && h === tlWaveH) return;
+    tlWaveKey = key;
+    tlWaveW = w;
+    tlWaveH = h;
+
+    var dpr = window.devicePixelRatio || 1;
+    dlTlWave.width = Math.max(1, Math.round(w * dpr));
+    dlTlWave.height = Math.max(1, Math.round(h * dpr));
+    var ctx = dlTlWave.getContext("2d");
+    if (!ctx) return;
+    if (ctx.setTransform) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    else ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    var accent = "#FF4D2A";
+    try {
+      var cssAccent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+      if (cssAccent) accent = cssAccent;
+    } catch (eAccent) {}
+
+    var mid = h / 2;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.fillRect(0, Math.round(mid), w, 1);
+
+    var seed = hashWaveSeed(key) || 1;
+    var count = Math.max(24, Math.floor(w / 4));
+    var step = w / count;
+    var barW = Math.max(1.2, Math.min(3.4, step * 0.52));
+    var state = seed >>> 0;
+    var prev = 0.45;
+
+    for (var i = 0; i < count; i++) {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      var rnd = state / 4294967296;
+      var phase = i / count;
+      var envelope = 0.58
+        + 0.24 * Math.sin(phase * Math.PI * 6 + (seed % 17))
+        + 0.18 * Math.sin(phase * Math.PI * 17 + (seed % 11));
+      if (envelope < 0.18) envelope = 0.18;
+      if (envelope > 1) envelope = 1;
+      var amp = 0.18 + 0.82 * ((rnd * 0.58 + prev * 0.42) * envelope);
+      if (amp < 0.08) amp = 0.08;
+      if (amp > 1) amp = 1;
+      prev = amp;
+
+      var barH = Math.max(2, amp * h * 0.84);
+      var x = i * step + (step - barW) / 2;
+      var y = mid - barH / 2;
+
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.16;
+      ctx.fillRect(x - barW * 0.55, y, barW * 2.1, barH);
+      ctx.globalAlpha = 0.58 + amp * 0.34;
+      ctx.fillRect(x, y, barW, barH);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function measureTlTrack() {
     if (!dlTlTrack) return;
     var rect = dlTlTrack.getBoundingClientRect();
@@ -5711,6 +5796,7 @@
     setTlText(dlTlTime, formatTrimTime(dlState.curTime) + " / " + formatTrimTime(dur));
     var isTrimmed = dur > 0 && ((dlState.inTime > 0.05) || (dlState.outTime < dur - 0.05));
     setTlText(dlTlSpan, isTrimmed ? ("CUT " + formatTrimTime(Math.max(0, dlState.outTime - dlState.inTime))) : "FULL");
+    drawDlWaveform();
   }
 
   function syncInputsFromTimeline() {
@@ -6710,6 +6796,9 @@
   });
 
   window.addEventListener("resize", measureTlTrack);
+  if (typeof ResizeObserver === "function" && dlTlTrack) {
+    new ResizeObserver(function () { drawDlWaveform(); }).observe(dlTlTrack);
+  }
 
   window.addEventListener("beforeunload", function () {
     if (dlState.proc) { try { dlState.proc.kill(); } catch (e) {} dlState.proc = null; }
