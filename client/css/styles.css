@@ -5879,3 +5879,458 @@ body.ce-dragging * {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
+/* ==========================================================================
+   AETHER SPACIOUS ADAPTIVE LAYOUT - FINAL PASS
+   Override-only scaling for 210px minimum panels through 2200px wide panels,
+   and 320px short docks through 1800px tall docks. Existing behavior stays
+   intact; this block only gives every panel more room and better distribution.
+   ========================================================================== */
+
+:root {
+  --aether-gap: clamp(7px, 1.7vw, 14px);
+  --aether-pad: clamp(9px, 2.2vw, 18px);
+}
+
+.panel-body {
+  padding: var(--aether-pad);
+}
+
+.tab-panel.active {
+  gap: var(--aether-gap);
+}
+
+.module {
+  padding: clamp(9px, 2.4vw, 18px);
+  gap: clamp(7px, 1.8vw, 13px);
+}
+
+.seg-nav {
+  padding: 4px;
+  gap: 3px;
+}
+
+.nav-tab {
+  padding: clamp(5px, 1.5vw, 8px) clamp(6px, 1.8vw, 13px);
+}
+
+.main-tab {
+  padding: clamp(4px, 1.1vw, 6px) clamp(6px, 1.8vw, 12px);
+}
+
+.aether-shell.is-wide .panel-body {
+  padding: 16px 18px;
+}
+
+.aether-shell.is-xl .panel-body {
+  padding: 20px 24px;
+}
+
+/* ASSETS / DOWNLOADER: full-height, evenly distributed controls */
+#tab-assets.tab-panel.active {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+#tab-assets > .dl-module {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+#tab-assets .dl-module .mod-head {
+  min-height: 32px;
+}
+
+#tab-assets .dl-url-row {
+  gap: clamp(8px, 2vw, 14px);
+}
+
+#tab-assets .dl-url-row .field-input {
+  min-height: clamp(38px, 5.2vh, 48px);
+  padding: clamp(9px, 1.6vh, 13px) clamp(12px, 2vw, 18px);
+}
+
+#tab-assets .dl-url-row .icon-sq {
+  min-width: clamp(38px, 5.2vh, 48px);
+  min-height: clamp(38px, 5.2vh, 48px);
+}
+
+#tab-assets .dl-url-row .btn-dark {
+  min-height: clamp(38px, 5.2vh, 48px);
+  padding: 8px clamp(16px, 2.6vw, 26px);
+}
+
+#tab-assets .dl-ctrl-row {
+  gap: clamp(8px, 2vw, 14px);
+}
+
+#tab-assets .dl-ctrl-row .band-seg {
+  padding: 4px;
+  gap: 4px;
+}
+
+#tab-assets .dl-ctrl-row .band-btn {
+  min-height: clamp(30px, 4.2vh, 38px);
+  padding: 6px clamp(6px, 1.6vw, 12px);
+}
+
+#tab-assets .dl-time-in {
+  min-height: clamp(34px, 4.6vh, 42px);
+  padding: 7px clamp(10px, 1.8vw, 14px);
+}
+
+#tab-assets > .dl-module > .btn-accent {
+  min-height: clamp(40px, 5.4vh, 52px);
+  padding: 10px 16px;
+}
+
+#tab-assets .dl-module .prog-track {
+  height: clamp(8px, 1vh, 12px);
+}
+
+.aether-shell.is-wide #tab-assets .dl-ctrl-row,
+.aether-shell.is-wide #tab-assets .dl-trim-row {
+  flex-wrap: nowrap;
+}
+
+.aether-shell.is-wide #tab-assets .dl-ctrl-row .band-seg {
+  flex: 1 1 200px;
+}
+
+.aether-shell.is-short #tab-assets .dl-url-row .field-input,
+.aether-shell.is-short #tab-assets .dl-url-row .icon-sq,
+.aether-shell.is-short #tab-assets .dl-url-row .btn-dark {
+  min-height: 34px;
+}
+
+.aether-shell.is-narrow #tab-assets .dl-ctrl-row {
+  flex-wrap: wrap;
+}
+
+.aether-shell.is-narrow #tab-assets .dl-ctrl-row .band-seg {
+  flex: 1 1 100%;
+}
+
+.aether-shell.is-narrow #tab-assets .dl-ctrl-row .band-btn {
+  padding: 6px 2px;
+  font-size: calc(9px * var(--fit));
+}
+
+.aether-shell.is-narrow #tab-assets .dl-trim-row {
+  gap: 6px;
+}
+
+.aether-shell.is-narrow #tab-assets .dl-time-in {
+  flex: 1 1 52px;
+  min-width: 52px;
+}
+
+.aether-shell.is-narrow #tab-assets .dl-trim-row .icon-sq {
+  width: 24px;
+  min-width: 24px;
+  flex: 0 0 24px;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* ASSETS / PREVIEW: stage and timeline breathe, then shrink safely */
+#tab-preview.tab-panel.active,
+#tab-preview .pv-module {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+#tab-preview .pv-module {
+  gap: clamp(10px, 1.8vh, 16px);
+  padding: clamp(11px, 2.6vw, 20px);
+}
+
+#tab-preview .pv-module .mod-head {
+  min-height: 30px;
+}
+
+#tab-preview .pv-module .pv-session-row {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 8px 10px;
+}
+
+#tab-preview .pv-module .pv-session-chip {
+  max-width: clamp(150px, 24vw, 260px);
+  min-width: 110px;
+  padding: 6px 12px;
+}
+
+#tab-preview .pv-module .pv-empty {
+  flex: 1 1 auto;
+  min-height: clamp(150px, 30vh, 320px);
+  padding: clamp(18px, 4vw, 32px);
+}
+
+#tab-preview .pv-module .dl-preview-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: clamp(10px, 1.6vh, 16px);
+}
+
+#tab-preview .pv-module .dl-video-stage {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: clamp(180px, 34vh, 420px);
+}
+
+#tab-preview .pv-module .dl-tl-box {
+  flex: 0 0 auto;
+  gap: clamp(8px, 1.2vh, 12px);
+  padding: clamp(10px, 1.6vw, 16px);
+}
+
+#tab-preview .pv-module .dl-tl-bar {
+  gap: 10px 12px;
+}
+
+#tab-preview .pv-module .dl-tl-playbtn,
+#tab-preview .pv-module .dl-tl-mini {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+#tab-preview .pv-module .dl-tl-actions {
+  gap: 8px;
+}
+
+.aether-shell.is-wide #tab-preview .pv-module .pv-session-chip {
+  max-width: 280px;
+}
+
+.aether-shell.is-wide #tab-preview .pv-module .dl-video-stage {
+  min-height: clamp(280px, 44vh, 560px);
+}
+
+.aether-shell.is-xl #tab-preview .pv-module .dl-video-stage {
+  min-height: clamp(340px, 48vh, 640px);
+}
+
+.aether-shell.is-narrow #tab-preview .pv-module .dl-tl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.aether-shell.is-narrow #tab-preview .pv-module .dl-tl-actions {
+  flex-wrap: wrap;
+  max-width: 100%;
+  justify-self: auto;
+  margin-left: 0;
+}
+
+.aether-shell.is-narrow #tab-preview .pv-module .dl-cut-btn {
+  padding: 4px 7px;
+}
+
+.aether-shell.is-short #tab-preview .pv-module .pv-empty {
+  min-height: 110px;
+}
+
+.aether-shell.is-short #tab-preview .pv-module .dl-video-stage {
+  min-height: clamp(120px, 26vh, 220px);
+}
+
+/* ASSETS / LIBRARY: full-height explorer with adaptive tiles */
+#tab-library.tab-panel.active,
+#assets-view-library.proj-view.active,
+#assets-view-library > .lib-module {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+#assets-view-library > .lib-module {
+  gap: clamp(8px, 1.8vw, 13px);
+  padding: clamp(10px, 2.4vw, 18px);
+}
+
+#tab-library .lib-top-row,
+#tab-library .lib-search-row,
+#tab-library .lib-filter-bar,
+#tab-library .lib-crumb,
+#tab-library .lib-cmd-bar {
+  gap: clamp(6px, 1.4vw, 10px);
+}
+
+#tab-library .lib-search-row .field-input {
+  min-height: clamp(30px, 3.8vh, 38px);
+}
+
+.aether-shell.is-narrow #tab-library .lib-search-row {
+  flex-wrap: wrap;
+}
+
+.aether-shell.is-narrow #tab-library .lib-search-row > .mode-seg {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
+}
+
+.aether-shell.is-narrow #tab-library .lib-search-row .mode-opt {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px 3px;
+}
+
+#tab-library .lib-select {
+  min-height: clamp(28px, 3.4vh, 34px);
+}
+
+#tab-library .lib-mini-btn {
+  min-width: 28px;
+  height: 28px;
+}
+
+#tab-library .lib-cmd-btn {
+  min-height: clamp(26px, 3.4vh, 32px);
+  padding: 0 clamp(8px, 1.6vw, 12px);
+}
+
+#tab-library .lib-grid {
+  min-height: clamp(140px, 28vh, 320px);
+  gap: clamp(8px, 1.6vw, 14px);
+  padding-right: 6px;
+}
+
+#tab-library .lib-grid:not(.is-list) {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.aether-shell.is-wide #tab-library .lib-grid:not(.is-list) {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+
+.aether-shell.is-xl #tab-library .lib-grid:not(.is-list) {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.aether-shell.is-narrow #tab-library .lib-grid:not(.is-list),
+.aether-shell.is-tight #tab-library .lib-grid:not(.is-list) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#tab-library .lib-empty {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+#tab-library .lib-thumb {
+  height: clamp(120px, 22vh, 260px);
+}
+
+.aether-shell.is-narrow #tab-library .lib-thumb {
+  height: clamp(100px, 20vh, 150px);
+}
+
+.aether-shell.is-wide #tab-library .lib-thumb {
+  height: clamp(160px, 26vh, 300px);
+}
+
+.aether-shell.is-xl #tab-library .lib-thumb {
+  height: clamp(180px, 28vh, 340px);
+}
+
+.aether-shell.is-short #tab-library .lib-thumb {
+  height: clamp(90px, 18vh, 150px);
+}
+
+#tab-library .lib-list-head,
+#tab-library .lib-row {
+  grid-template-columns: minmax(110px, 1fr) 68px 58px 52px;
+  gap: clamp(4px, 1.2vw, 8px);
+}
+
+.aether-shell.is-narrow #tab-library .lib-list-head,
+.aether-shell.is-narrow #tab-library .lib-row {
+  grid-template-columns: minmax(82px, 1fr) 52px 48px 42px;
+}
+
+.aether-shell.is-wide #tab-library .lib-list-head,
+.aether-shell.is-wide #tab-library .lib-row {
+  grid-template-columns: minmax(220px, 1fr) 110px 90px 64px;
+}
+
+.lib-ctx-menu {
+  min-width: 190px;
+  max-width: 280px;
+}
+
+.lib-modal-box {
+  max-width: 420px;
+}
+
+.lib-tree-list {
+  max-height: clamp(200px, 40vh, 420px);
+}
+
+.aether-shell.is-narrow .lib-ctx-menu,
+.aether-shell.is-narrow .lib-modal-box {
+  max-width: calc(100vw - 16px);
+}
+
+/* OTHER PANELS: use wide layouts instead of leftover dead space */
+.aether-shell.is-wide .top-split,
+.aether-shell.is-wide .ce-main-split {
+  gap: 14px;
+}
+
+.aether-shell.is-wide .ce-main-split {
+  grid-template-columns: clamp(230px, 36%, 330px) minmax(0, 1fr);
+}
+
+.aether-shell.is-xl .ce-main-split {
+  grid-template-columns: clamp(280px, 32%, 400px) minmax(0, 1fr);
+}
+
+.aether-shell.is-wide .ce-preset-grid {
+  max-height: clamp(280px, 58vh, 460px);
+}
+
+.aether-shell.is-xl .ce-preset-grid {
+  max-height: clamp(360px, 62vh, 620px);
+}
+
+.aether-shell.is-wide .wave-well {
+  height: clamp(140px, 26vh, 260px);
+}
+
+.aether-shell.is-wide .canvas-well {
+  height: clamp(160px, 30vh, 300px);
+}
+
+.aether-shell.is-wide .paste-well {
+  min-height: clamp(70px, 12vh, 120px);
+  max-height: clamp(140px, 26vh, 260px);
+}
+
+.aether-shell.is-wide .share-list {
+  max-height: clamp(240px, 46vh, 460px);
+}
+
+.aether-shell.is-wide .modal-box {
+  max-width: 380px;
+}
+
+.aether-shell.is-xl .modal-box {
+  max-width: 480px;
+}
+
+.aether-shell.is-short .ce-preset-grid {
+  max-height: clamp(140px, 36vh, 240px);
+}
+
+.aether-shell.is-short .wave-well {
+  height: clamp(80px, 20vh, 140px);
+}
+
+.aether-shell.is-short .canvas-well {
+  height: clamp(110px, 24vh, 180px);
+}
+

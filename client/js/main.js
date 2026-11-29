@@ -184,7 +184,7 @@
   };
   var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "project", "share"];
   var AI_SUB_ORDER = ["video_ai", "audio_ai"];
-  var ASSETS_SUB_ORDER = ["library", "assets", "preview"];
+  var ASSETS_SUB_ORDER = ["assets", "library", "preview"];
 
   function isAiSubTab(id) {
     return id === "video_ai" || id === "audio_ai";
@@ -360,7 +360,7 @@
     prefs: loadPrefs(),
     activeMainTab: "workspace",
     activeTab: "layers",
-    activeSubByMain: { workspace: "layers", ai: "video_ai", assets: "library" },
+    activeSubByMain: { workspace: "layers", ai: "video_ai", assets: "assets" },
     activeAnchorDoor: "anchor",
     shiftHeld: false,
     shiftLocked: false,
