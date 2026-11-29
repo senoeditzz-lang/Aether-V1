@@ -23,8 +23,6 @@
   --accent-glow: rgba(255, 77, 42, 0.38);
   --ease-flow: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
-  --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-soft: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --ok: #34D399;
   --warn: #FBBF24;
   --err: #F87171;
@@ -223,13 +221,12 @@ input[type="text"] {
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  transition: transform 280ms var(--ease-spring), width 260ms var(--ease-flow), opacity 140ms ease;
+  transition: transform 340ms var(--ease-spring), width 300ms var(--ease-flow), opacity 160ms ease;
   will-change: transform, width;
 }
 
 .main-nav.has-pill .main-nav-pill {
   opacity: 1;
-  animation: pillPop 280ms var(--ease-spring) both;
 }
 
 .main-tab {
@@ -248,17 +245,16 @@ input[type="text"] {
   overflow: hidden;
   text-overflow: ellipsis;
   opacity: 0.84;
-  transition: color 180ms var(--ease-snappy), transform 220ms var(--ease-snappy), opacity 160ms var(--ease-snappy), background 160ms ease;
+  transition: color 240ms var(--ease-flow), transform 300ms var(--ease-spring), opacity 220ms var(--ease-flow), background 180ms ease;
 }
 
 .main-tab:hover {
   color: var(--ivory);
   opacity: 1;
-  transform: translate3d(0, -1px, 0);
 }
 
 .main-tab:active {
-  animation: buttonPress 100ms ease;
+  transform: scale(0.95);
 }
 
 .main-tab.active {
@@ -361,13 +357,12 @@ input[type="text"] {
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  transition: transform 300ms var(--ease-spring), width 280ms var(--ease-flow), opacity 140ms ease;
+  transition: transform 360ms var(--ease-spring), width 320ms var(--ease-flow), opacity 160ms ease;
   will-change: transform, width;
 }
 
 .seg-nav.has-pill .seg-nav-pill {
   opacity: 1;
-  animation: pillPop 280ms var(--ease-spring) both;
 }
 
 .nav-tab {
@@ -381,7 +376,7 @@ input[type="text"] {
   color: var(--text-dim);
   text-align: center;
   opacity: 0.84;
-  transition: color 180ms var(--ease-snappy), transform 220ms var(--ease-snappy), opacity 160ms var(--ease-snappy), background 160ms ease;
+  transition: color 240ms var(--ease-flow), transform 300ms var(--ease-spring), opacity 220ms var(--ease-flow), background 180ms ease;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -390,11 +385,10 @@ input[type="text"] {
 .nav-tab:hover {
   color: var(--ivory);
   opacity: 1;
-  transform: translate3d(0, -1px, 0);
 }
 
 .nav-tab:active {
-  animation: buttonPress 100ms ease;
+  transform: scale(0.95);
 }
 
 .nav-tab.active {
@@ -442,47 +436,12 @@ input[type="text"] {
 @keyframes tabPopIn {
   0% {
     opacity: 0;
-    transform: translate3d(var(--tab-enter-x, 20px), 4px, 0) scale(0.97);
-  }
-  60% {
-    opacity: 0.85;
-    transform: translate3d(calc(var(--tab-enter-x, 20px) * 0.3), 1.5px, 0) scale(1.01);
+    transform: translate3d(var(--tab-enter-x, 18px), 0, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
-}
-
-@keyframes pillPop {
-  0% {
-    opacity: 0;
-    transform: scaleX(0.6) scaleY(0.9);
-  }
-  50% {
-    opacity: 1;
-    transform: scaleX(1.05) scaleY(1.02);
-  }
-  100% {
-    opacity: 1;
-    transform: scaleX(1) scaleY(1);
-  }
-}
-
-@keyframes buttonPress {
-  0% { transform: scale(1); }
-  50% { transform: scale(0.94); }
-  100% { transform: scale(1); }
-}
-
-@keyframes shimmerSweep {
-  0% { background-position: -100% 0; }
-  100% { background-position: 200% 0; }
-}
-
-@keyframes focusRing {
-  0% { box-shadow: 0 0 0 0 var(--accent-soft); }
-  100% { box-shadow: 0 0 0 6px transparent; }
 }
 
 .tab-panel {
@@ -494,12 +453,12 @@ input[type="text"] {
 .tab-panel.active {
   display: flex;
   flex: 1 0 auto;
-  transition: opacity 200ms var(--ease-snappy), transform 260ms var(--ease-snappy);
+  transition: opacity 180ms ease, transform 220ms var(--ease-flow);
   will-change: transform, opacity;
 }
 
 .tab-panel.active.is-popping {
-  animation: tabPopIn 300ms var(--ease-spring) both;
+  animation: tabPopIn 220ms var(--ease-flow) both;
 }
 
 .tab-panel.is-drag-preview {
@@ -511,8 +470,6 @@ input[type="text"] {
   pointer-events: none;
   z-index: 2;
   will-change: transform, opacity;
-  opacity: 0;
-  animation: tabPopIn 220ms var(--ease-snappy) forwards;
 }
 
 .aether-shell.is-compact .tab-panel.is-drag-preview {
@@ -720,13 +677,11 @@ input[type="text"] {
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  transition: transform 260ms var(--ease-spring), width 220ms var(--ease-flow), opacity 120ms ease;
-  will-change: transform, width;
+  transition: transform 280ms var(--ease-spring), width 240ms var(--ease-flow), opacity 140ms ease;
 }
 
 .ap-switch-nav.has-pill .ap-switch-pill {
   opacity: 1;
-  animation: pillPop 240ms var(--ease-spring) both;
 }
 
 .ap-switch-tab {
@@ -741,23 +696,7 @@ input[type="text"] {
   color: var(--text-dim);
   text-align: center;
   opacity: 0.84;
-  transition: color 160ms var(--ease-snappy), transform 200ms var(--ease-snappy), opacity 160ms var(--ease-snappy);
-}
-
-.ap-switch-tab:hover {
-  color: var(--ivory);
-  opacity: 1;
-  transform: translate3d(0, -1px, 0);
-}
-
-.ap-switch-tab:active {
-  animation: buttonPress 90ms ease;
-}
-
-.ap-switch-tab.active {
-  color: var(--ivory);
-  opacity: 1;
-  transform: translate3d(0, -0.5px, 0) scale(1.02);
+  transition: color 220ms var(--ease-flow), transform 300ms var(--ease-spring), opacity 220ms var(--ease-flow);
 }
 
 .ap-switch-tab:hover {
@@ -5423,24 +5362,20 @@ body.ce-dragging * {
 .filter-chip,
 .folder-chip {
   transition:
-    transform 200ms var(--ease-snappy),
-    background 160ms var(--ease-flow),
-    border-color 160ms var(--ease-flow),
-    box-shadow 180ms var(--ease-flow),
-    color 140ms ease,
-    opacity 140ms ease;
+    transform 240ms var(--ease-spring),
+    background 200ms var(--ease-flow),
+    border-color 200ms var(--ease-flow),
+    box-shadow 220ms var(--ease-flow),
+    color 180ms ease,
+    opacity 180ms ease;
 }
 
 .create-tile:hover,
 .proj-tile:hover,
 .tile-btn:hover,
 .btn-accent:hover,
-.lib-card:hover,
-.icon-sq:hover,
-.preset-card:hover,
-.anchor-cell:hover {
-  transform: translate3d(0, -2px, 0);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+.lib-card:hover {
+  transform: translate3d(0, -1px, 0);
 }
 
 .btn-dark:active,
@@ -5454,10 +5389,8 @@ body.ce-dragging * {
 .mode-opt:active,
 .brand-btn:active,
 .gear-btn:active,
-.shift-pill:active,
-.anchor-cell:active,
-.preset-card:active {
-  animation: buttonPress 90ms ease;
+.shift-pill:active {
+  transform: scale(0.96);
 }
 
 .btn-accent:hover {
