@@ -2034,11 +2034,17 @@
   };
 
   AetherLibrary.prototype.previewInAssets = function (item) {
-    if (!item || item.isDir || (item.type !== "video" && item.type !== "audio")) return;
+    var items = Array.isArray(item) ? item : [item];
+    items = items.filter(function (i) {
+      return i && !i.isDir && (i.type === "video" || i.type === "audio");
+    });
+    if (!items.length) return;
     this._stopAllPreviews();
     var api = window.AetherPreview;
     if (api && typeof api.loadLocalFile === "function") {
-      api.loadLocalFile(item.path, item.name, item.type === "audio");
+      items.forEach(function (media) {
+        api.loadLocalFile(media.path, media.name, media.type === "audio");
+      });
     } else {
       this.setStatus("Preview engine is still loading — try again.", "warn");
     }
@@ -2093,11 +2099,18 @@
     } else {
       var multi = sel.length > 1;
       var targetPaths = multi ? sel.map(function (i) { return i.path; }) : [item.path];
+      var mediaItems = sel.filter(function (i) { return !i.isDir && (i.type === "video" || i.type === "audio"); });
       var previewItem = (!item.isDir && (item.type === "video" || item.type === "audio"))
         ? item
-        : (multi ? sel.filter(function (i) { return !i.isDir && (i.type === "video" || i.type === "audio"); })[0] : null);
+        : (multi ? mediaItems[0] : null);
       if (previewItem) {
         entries.push({ label: "Preview", onClick: function () { self.previewInAssets(previewItem); } });
+        if (mediaItems.length > 1) {
+          var orderedMedia = mediaItems.slice();
+          var clickedIdx = orderedMedia.indexOf(previewItem);
+          if (clickedIdx > 0) orderedMedia = [previewItem].concat(orderedMedia.filter(function (i) { return i !== previewItem; }));
+          entries.push({ label: "Preview All Selected (" + orderedMedia.length + ")", onClick: function () { self.previewInAssets(orderedMedia); } });
+        }
         entries.push({ sep: true });
       }
       if (!multi && item.importable) {

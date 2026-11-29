@@ -5302,7 +5302,12 @@
     previewHlsLong: false,
     localPreview: false,
     localFilePath: "",
+    localPreviewSrc: "",
+    localPreviewConverted: false,
     localTranscodeProc: null,
+    previewSlots: [],
+    activePreviewId: "",
+    previewSlotSeq: 0,
     hlsBaseOffset: 0,
     hlsSid: "",
     sources: [],
@@ -5324,6 +5329,8 @@
   var dlSourceSel = document.getElementById("dl-source-select");
   var dlPreviewWrap = document.getElementById("dl-preview-wrap");
   var pvEmpty = document.getElementById("pv-empty");
+  var pvSessionRow = document.getElementById("pv-session-row");
+  var pvRemoveBtn = document.getElementById("btn-pv-remove");
   var dlVideoStage = document.getElementById("dl-video-stage");
   var dlPrevVid = document.getElementById("dl-prev-vid");
   var dlPrevAud = document.getElementById("dl-prev-aud");
@@ -5808,6 +5815,7 @@
   }
 
   function stopAndClearPreview() {
+    captureActivePreviewSlot();
     stopPreviewTicker();
     if (dlState.seekTimer) { clearTimeout(dlState.seekTimer); dlState.seekTimer = 0; }
     dlState.lastDragSeekSec = null;
@@ -5837,8 +5845,12 @@
     dlState.previewHlsLong = false;
     dlState.localPreview = false;
     dlState.localFilePath = "";
+    dlState.localPreviewSrc = "";
+    dlState.localPreviewConverted = false;
+    dlState.activePreviewId = "";
     dlState.hlsBaseOffset = 0;
     dlState.hlsSid = "";
+    renderPreviewSessions();
     updatePlayButtonIcon(false);
     dlPrevLoading.style.display = "none";
     dlPrevAudOnly.style.display = "none";
@@ -5847,6 +5859,7 @@
     if (pvEmpty) pvEmpty.style.display = "flex";
     renderTimelineUI();
     cleanupPreviewSession();
+    updatePreviewRemoveButton();
   }
 
   function loadPreviewMedia(parsed) {
@@ -5918,12 +5931,134 @@
     });
   }
 
+  function findPreviewSlot(id) {
+    var slots = dlState.previewSlots || [];
+    for (var i = 0; i < slots.length; i++) {
+      if (slots[i].id === id) return slots[i];
+    }
+    return null;
+  }
+
+  function findPreviewSlotByPath(filePath) {
+    var key = String(filePath || "").toLowerCase();
+    var slots = dlState.previewSlots || [];
+    for (var i = 0; i < slots.length; i++) {
+      if (String(slots[i].filePath || "").toLowerCase() === key) return slots[i];
+    }
+    return null;
+  }
+
+  function captureActivePreviewSlot() {
+    if (!dlState.localPreview || !dlState.activePreviewId) return;
+    var slot = findPreviewSlot(dlState.activePreviewId);
+    if (!slot) return;
+    var master = getActiveMediaEl();
+    slot.label = dlInfoTitle.textContent || slot.label;
+    slot.isAudio = Boolean(dlState.isAudioOnly);
+    slot.filePath = dlState.localFilePath || slot.filePath;
+    slot.src = dlState.localPreviewSrc || slot.src;
+    if (dlState.localPreviewConverted) slot.convertedSrc = dlState.localPreviewSrc;
+    slot.duration = dlState.duration;
+    slot.inTime = dlState.inTime;
+    slot.outTime = dlState.outTime;
+    slot.curTime = master && isFinite(master.currentTime) ? master.currentTime : dlState.curTime;
+    slot.startIn = dlStartIn.value;
+    slot.endIn = dlEndIn.value;
+  }
+
+  function updatePreviewRemoveButton() {
+    if (!pvRemoveBtn) return;
+    var visible = (dlPreviewWrap && dlPreviewWrap.style.display === "flex") || Boolean(dlState.activePreviewId);
+    pvRemoveBtn.style.display = visible ? "inline-flex" : "none";
+  }
+
+  function renderPreviewSessions() {
+    if (!pvSessionRow) return;
+    pvSessionRow.innerHTML = "";
+    var slots = dlState.previewSlots || [];
+    if (!slots.length) {
+      pvSessionRow.style.display = "none";
+      return;
+    }
+    pvSessionRow.style.display = "flex";
+    slots.forEach(function (slot) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "pv-session-chip" + (slot.id === dlState.activePreviewId ? " is-active" : "");
+      chip.title = slot.label + " — click to preview";
+
+      var name = document.createElement("span");
+      name.className = "pv-session-name";
+      name.textContent = (slot.isAudio ? "♫ " : "▶ ") + slot.label;
+
+      var close = document.createElement("span");
+      close.className = "pv-session-close";
+      close.textContent = "×";
+      close.title = "Remove " + slot.label;
+      close.addEventListener("click", function (e) {
+        e.stopPropagation();
+        removePreviewSlot(slot.id, true);
+      });
+
+      chip.addEventListener("click", function () { activatePreviewSlot(slot.id); });
+      chip.appendChild(name);
+      chip.appendChild(close);
+      pvSessionRow.appendChild(chip);
+    });
+  }
+
+  function removePreviewSlot(id, activateNext) {
+    var slots = dlState.previewSlots || [];
+    var idx = -1;
+    for (var i = 0; i < slots.length; i++) {
+      if (slots[i].id === id) { idx = i; break; }
+    }
+    if (idx === -1) return;
+
+    var wasActive = dlState.activePreviewId === id;
+    slots.splice(idx, 1);
+    if (wasActive) {
+      stopAndClearPreview();
+      dlState.activePreviewId = "";
+      clearDlInfoBar();
+      setDlProgress(0, DL_READY_MSG);
+      if (activateNext !== false && slots.length) {
+        var next = slots[Math.min(idx, slots.length - 1)];
+        activatePreviewSlot(next.id, true);
+        return;
+      }
+    }
+    setStatus("Preview removed.", "ok");
+    renderPreviewSessions();
+    updatePreviewRemoveButton();
+  }
+
+  function activatePreviewSlot(id) {
+    var slot = findPreviewSlot(id);
+    if (!slot) return;
+    captureActivePreviewSlot();
+    var preferred = slot.convertedSrc || slot.src || slot.filePath;
+    var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+    if (req && preferred !== slot.filePath) {
+      try { if (!req("fs").existsSync(preferred)) preferred = slot.filePath; } catch (ePreferred) { preferred = slot.filePath; }
+    }
+    loadLocalPreviewFile(slot.filePath, slot.label, slot.isAudio, { restore: slot, src: preferred });
+  }
+
   function previewLocalUnsupportedMsg() {
     setStatus("Preview unavailable — this codec is not supported in the panel.", "warn");
   }
 
   function attachLocalPreviewSource(srcPath, label, isAudio, converted, seq) {
     if (seq !== dlState.probeSeq) return;
+    dlState.localPreviewSrc = srcPath;
+    dlState.localPreviewConverted = Boolean(converted);
+    var activeSlot = findPreviewSlot(dlState.activePreviewId);
+    if (activeSlot) {
+      activeSlot.src = srcPath;
+      if (converted) activeSlot.convertedSrc = srcPath;
+      renderPreviewSessions();
+    }
     dlPreviewWrap.style.display = "flex";
     if (pvEmpty) pvEmpty.style.display = "none";
     dlPrevLoading.style.display = "flex";
@@ -5949,6 +6084,7 @@
       dlPrevVid.src = src;
     }
     updatePreviewModeVisuals();
+    updatePreviewRemoveButton();
   }
 
   function transcodeLocalPreview(sourcePath, label, isAudio, seq) {
@@ -6046,7 +6182,8 @@
     });
   }
 
-  function loadLocalPreviewFile(filePath, displayName, isAudio) {
+  function loadLocalPreviewFile(filePath, displayName, isAudio, opts) {
+    opts = opts || {};
     var cleanPath = String(filePath || "").trim();
     if (!cleanPath) { setStatus("No local media selected.", "warn"); return; }
 
@@ -6067,7 +6204,42 @@
 
     var label = displayName || cleanPath.split(/[\\/]/).pop() || "Local Media";
     var seq = dlState.probeSeq;
+    var slot = opts.restore ? findPreviewSlot(opts.restore.id) : null;
+    if (!slot) slot = findPreviewSlotByPath(cleanPath);
+    if (!slot) {
+      slot = {
+        id: "pv" + (++dlState.previewSlotSeq),
+        filePath: cleanPath,
+        label: label,
+        isAudio: Boolean(isAudio),
+        src: cleanPath,
+        convertedSrc: "",
+        duration: 0,
+        inTime: 0,
+        outTime: 0,
+        curTime: 0,
+        startIn: "",
+        endIn: ""
+      };
+      dlState.previewSlots.push(slot);
+    }
+    slot.label = label;
+    slot.isAudio = Boolean(isAudio);
+    slot.filePath = cleanPath;
+    dlState.activePreviewId = slot.id;
+
+    if (opts.restore) {
+      dlState.duration = floatOrZero(slot.duration);
+      dlState.inTime = floatOrZero(slot.inTime);
+      dlState.outTime = floatOrZero(slot.outTime) || dlState.duration;
+      dlState.curTime = floatOrZero(slot.curTime);
+      dlStartIn.value = slot.startIn || "";
+      dlEndIn.value = slot.endIn || "";
+    }
+
     dlState.localFilePath = cleanPath;
+    dlState.localPreviewSrc = "";
+    dlState.localPreviewConverted = false;
     dlState.localPreview = true;
     dlState.isAudioOnly = Boolean(isAudio);
     dlState.hasSeparateAudio = false;
@@ -6077,12 +6249,35 @@
 
     dlInfoBar.style.display = "flex";
     dlInfoTitle.textContent = label;
-    dlInfoDur.textContent = "LOCAL";
+    dlInfoDur.textContent = dlState.duration > 0 ? formatDur(dlState.duration) : "LOCAL";
     setDlProgress(0, "LOCAL PREVIEW · SCRUB & CUT RANGE");
     renderTimelineUI();
+    renderPreviewSessions();
+    updatePreviewRemoveButton();
     switchTab("preview");
 
-    attachLocalPreviewSource(cleanPath, label, isAudio, false, seq);
+    var preferred = opts.src || slot.convertedSrc || slot.src || cleanPath;
+    if (req && preferred !== cleanPath) {
+      try { if (!req("fs").existsSync(preferred)) preferred = cleanPath; } catch (ePref) { preferred = cleanPath; }
+    }
+    var restoredCur = dlState.curTime;
+    if (restoredCur > 0) {
+      var didSeek = false;
+      var seekRestored = function () {
+        if (didSeek) return;
+        didSeek = true;
+        dlPrevVid.removeEventListener("loadedmetadata", seekRestored);
+        dlPrevAud.removeEventListener("loadedmetadata", seekRestored);
+        try {
+          var m = getActiveMediaEl();
+          if (m) m.currentTime = restoredCur;
+        } catch (eSeek) {}
+      };
+      dlPrevVid.addEventListener("loadedmetadata", seekRestored);
+      dlPrevAud.addEventListener("loadedmetadata", seekRestored);
+    }
+
+    attachLocalPreviewSource(preferred, label, isAudio, Boolean(preferred !== cleanPath), seq);
     setStatus("Previewing " + label, "ok");
   }
 
@@ -6544,6 +6739,21 @@
   }
   document.getElementById("btn-dl-clrtrim").addEventListener("click", resetDlTrimRange);
   document.getElementById("btn-dl-reset").addEventListener("click", resetDlTrimRange);
+
+  if (pvRemoveBtn) {
+    pvRemoveBtn.addEventListener("click", function () {
+      if (dlState.activePreviewId && findPreviewSlot(dlState.activePreviewId)) {
+        removePreviewSlot(dlState.activePreviewId, true);
+        return;
+      }
+      stopAndClearPreview();
+      dlState.activePreviewId = "";
+      clearDlInfoBar();
+      setDlProgress(0, DL_READY_MSG);
+      renderPreviewSessions();
+      setStatus("Preview removed.", "ok");
+    });
+  }
 
   document.getElementById("btn-dl-folder").addEventListener("click", function () {
     runJSX("Aether.pickFolder()", function (d) {

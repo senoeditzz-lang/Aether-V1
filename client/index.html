@@ -723,6 +723,7 @@
             <span class="mod-title"><span class="mod-num">01</span> MEDIA PREVIEW</span>
             <div class="head-chips">
               <span class="badge-tag badge-accent">SCRUB · CUT · LOOP</span>
+              <button type="button" class="chip-toggle pv-remove-btn" id="btn-pv-remove" title="Remove the current preview">× REMOVE</button>
             </div>
           </div>
 
@@ -736,9 +737,11 @@
             <select id="dl-source-select" class="ce-select dl-source-sel" title="Switch extracted server / stream / audio track"></select>
           </div>
 
+          <div class="pv-session-row" id="pv-session-row" style="display:none;"></div>
+
           <div class="pv-empty" id="pv-empty">
             <span>NO SOURCE LOADED</span>
-            <span class="pv-empty-sub">Paste a URL in Downloader and press Load</span>
+            <span class="pv-empty-sub">Paste a URL in Downloader, or right-click footage in Library → Preview</span>
           </div>
 
           <div class="dl-preview-wrap" id="dl-preview-wrap" style="display:none;">
