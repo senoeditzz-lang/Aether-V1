@@ -1099,12 +1099,14 @@
 
             <div class="tx-color-row">
               <div class="tx-color-field">
-                <label class="tx-lbl">FILL</label>
+                <label class="tx-lbl" for="tx-fill-on">FILL</label>
+                <input type="checkbox" id="tx-fill-on" class="tx-color-on" checked title="Enable text fill" />
                 <input type="color" id="tx-fill-color" class="tx-color-input" value="#FFFFFF" />
                 <input type="text" id="tx-fill-hex" class="field-input mono tx-hex-in" value="#FFFFFF" spellcheck="false" />
               </div>
               <div class="tx-color-field">
-                <label class="tx-lbl">STROKE</label>
+                <label class="tx-lbl" for="tx-stroke-on">STROKE</label>
+                <input type="checkbox" id="tx-stroke-on" class="tx-color-on" title="Enable text stroke" />
                 <input type="color" id="tx-stroke-color" class="tx-color-input" value="#000000" />
                 <input type="text" id="tx-stroke-hex" class="field-input mono tx-hex-in" value="#000000" spellcheck="false" />
               </div>
@@ -1132,13 +1134,13 @@
             <div class="tx-align-wrap">
               <label class="tx-lbl">ALIGNMENT</label>
               <div class="mode-seg tx-align-seg" id="tx-align-seg" title="Paragraph justification">
-                <button type="button" class="mode-opt active" data-align="0" title="Left">L</button>
-                <button type="button" class="mode-opt" data-align="1" title="Center">C</button>
-                <button type="button" class="mode-opt" data-align="2" title="Right">R</button>
-                <button type="button" class="mode-opt" data-align="3" title="Justify Left">JL</button>
-                <button type="button" class="mode-opt" data-align="4" title="Justify Center">JC</button>
-                <button type="button" class="mode-opt" data-align="5" title="Justify Right">JR</button>
-                <button type="button" class="mode-opt" data-align="6" title="Full Justify">JF</button>
+                <button type="button" class="mode-opt tx-align-btn active" data-align="0" title="Align Left" aria-label="Align Left"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="12" height="1.6"/><rect x="2" y="6.2" width="8" height="1.6"/><rect x="2" y="9.4" width="11" height="1.6"/><rect x="2" y="12.6" width="7" height="1.6"/></svg></button>
+                <button type="button" class="mode-opt tx-align-btn" data-align="1" title="Align Center" aria-label="Align Center"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="1.6"/><rect x="4" y="6.2" width="8" height="1.6"/><rect x="2.5" y="9.4" width="11" height="1.6"/><rect x="4.5" y="12.6" width="7" height="1.6"/></svg></button>
+                <button type="button" class="mode-opt tx-align-btn" data-align="2" title="Align Right" aria-label="Align Right"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="12" height="1.6"/><rect x="6" y="6.2" width="8" height="1.6"/><rect x="3" y="9.4" width="11" height="1.6"/><rect x="7" y="12.6" width="7" height="1.6"/></svg></button>
+                <button type="button" class="mode-opt tx-align-btn" data-align="3" title="Justify Left" aria-label="Justify Left"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="12" height="1.6"/><rect x="2" y="6.2" width="12" height="1.6"/><rect x="2" y="9.4" width="12" height="1.6"/><rect x="2" y="12.6" width="6" height="1.6"/></svg></button>
+                <button type="button" class="mode-opt tx-align-btn" data-align="4" title="Justify Center" aria-label="Justify Center"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="12" height="1.6"/><rect x="2" y="6.2" width="12" height="1.6"/><rect x="2" y="9.4" width="12" height="1.6"/><rect x="5" y="12.6" width="6" height="1.6"/></svg></button>
+                <button type="button" class="mode-opt tx-align-btn" data-align="5" title="Justify Right" aria-label="Justify Right"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="12" height="1.6"/><rect x="2" y="6.2" width="12" height="1.6"/><rect x="2" y="9.4" width="12" height="1.6"/><rect x="8" y="12.6" width="6" height="1.6"/></svg></button>
+                <button type="button" class="mode-opt tx-align-btn" data-align="6" title="Full Justify" aria-label="Full Justify"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="3" width="12" height="1.6"/><rect x="2" y="6.2" width="12" height="1.6"/><rect x="2" y="9.4" width="12" height="1.6"/><rect x="2" y="12.6" width="12" height="1.6"/></svg></button>
               </div>
             </div>
 
@@ -1174,8 +1176,8 @@
             </div>
 
             <div class="tx-preview-box" id="tx-preview-box">
-              <div class="tx-preview-label">PREVIEW</div>
-              <div class="tx-preview-text" id="tx-preview-text">Aa Bb Cc 123</div>
+              <span class="tx-preview-label">PREVIEW</span>
+              <span class="tx-preview-text" id="tx-preview-text">Aa Bb Cc 123</span>
             </div>
           </div>
         </div>

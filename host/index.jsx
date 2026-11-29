@@ -4079,6 +4079,15 @@ var Aether = (function () {
     return lyr.property("ADBE Text Properties").property("ADBE Text Document");
   }
 
+  function txGetApplyFlag(doc, propName, colorArr, fallback) {
+    var flag = fallback;
+    try {
+      if (doc[propName] !== undefined && doc[propName] !== null) flag = !!doc[propName];
+      else if (colorArr && colorArr.length > 3) flag = Number(colorArr[3]) > 0;
+    } catch (eFlag) {}
+    return flag;
+  }
+
   function textGetDoc() {
     var comp = getActiveComp();
     if (!comp) return fail("Select an active composition.");
@@ -4099,7 +4108,9 @@ var Aether = (function () {
       horizontalScale: doc.horizontalScale || 100,
       verticalScale: doc.verticalScale || 100,
       fillColor: txColorToHex(doc.fillColor),
+      applyFill: txGetApplyFlag(doc, "applyFill", doc.fillColor, true),
       strokeColor: txColorToHex(doc.strokeColor),
+      applyStroke: txGetApplyFlag(doc, "applyStroke", doc.strokeColor, false),
       strokeWidth: doc.strokeWidth || 0,
       allCaps: !!doc.allCaps,
       smallCaps: !!doc.smallCaps,
@@ -4146,8 +4157,20 @@ var Aether = (function () {
         if (spec.baselineShift !== undefined) doc.baselineShift = Number(spec.baselineShift);
         if (spec.horizontalScale !== undefined) doc.horizontalScale = Number(spec.horizontalScale);
         if (spec.verticalScale !== undefined) doc.verticalScale = Number(spec.verticalScale);
-        if (spec.fillColor !== undefined) doc.fillColor = txHexToColor(spec.fillColor);
-        if (spec.strokeColor !== undefined) doc.strokeColor = txHexToColor(spec.strokeColor);
+        if (spec.fillColor !== undefined || spec.applyFill !== undefined) {
+          var fillOn = spec.applyFill !== false;
+          var fCol = txHexToColor(spec.fillColor !== undefined ? spec.fillColor : "#FFFFFF");
+          if (!fillOn) fCol[3] = 0;
+          doc.fillColor = fCol;
+          try { doc.applyFill = fillOn; } catch (eFillFlag) {}
+        }
+        if (spec.strokeColor !== undefined || spec.applyStroke !== undefined) {
+          var strokeOn = !!spec.applyStroke;
+          var sCol = txHexToColor(spec.strokeColor !== undefined ? spec.strokeColor : "#000000");
+          if (!strokeOn) sCol[3] = 0;
+          doc.strokeColor = sCol;
+          try { doc.applyStroke = strokeOn; } catch (eStrokeFlag) {}
+        }
         if (spec.strokeWidth !== undefined) doc.strokeWidth = Number(spec.strokeWidth);
         if (spec.allCaps !== undefined) doc.allCaps = !!spec.allCaps;
         if (spec.smallCaps !== undefined) doc.smallCaps = !!spec.smallCaps;

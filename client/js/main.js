@@ -6933,8 +6933,8 @@
     var txIds = [
       "btn-tx-read", "tx-layer-tag", "btn-tx-new", "btn-tx-front", "btn-tx-apply",
       "tx-font", "tx-size", "tx-leading", "tx-tracking", "tx-kerning", "tx-baseline",
-      "tx-hscale", "tx-vscale", "tx-stroke-width", "tx-fill-color", "tx-fill-hex",
-      "tx-stroke-color", "tx-stroke-hex", "tx-caps-all", "tx-caps-small", "tx-super",
+      "tx-hscale", "tx-vscale", "tx-stroke-width", "tx-fill-color", "tx-fill-hex", "tx-fill-on",
+      "tx-stroke-color", "tx-stroke-hex", "tx-stroke-on", "tx-caps-all", "tx-caps-small", "tx-super",
       "tx-sub", "tx-underline", "tx-strike", "tx-faux-bold", "tx-faux-italic",
       "tx-align-seg", "tx-indent-left", "tx-indent-first", "tx-indent-right",
       "tx-space-before", "tx-space-after", "tx-hyphenate", "tx-wordwrap",
@@ -6965,24 +6965,26 @@
       var wrap = txEl["tx-preview-box"];
       if (!box || !wrap) return;
       var font = txVal("tx-font") || "ArialMT";
-      var size = Math.max(8, Math.min(120, txNum("tx-size") || 50));
+      var size = Math.max(10, Math.min(20, (txNum("tx-size") || 50) * 0.35));
       var h = Math.max(10, Math.min(400, txNum("tx-hscale") || 100));
       var v = Math.max(10, Math.min(400, txNum("tx-vscale") || 100));
       var fill = txVal("tx-fill-hex") || "#FFFFFF";
       var stroke = txVal("tx-stroke-hex") || "#000000";
       var sw = txNum("tx-stroke-width") || 0;
+      var fillOn = txCheck("tx-fill-on");
+      var strokeOn = txCheck("tx-stroke-on");
       var tr = Math.max(-100, Math.min(100, txNum("tx-tracking") || 0)) / 20;
       box.style.fontFamily = '"' + font.replace(/[-_]/g, " ") + '", Arial, sans-serif';
       box.style.fontSize = size + "px";
       box.style.transform = "scaleX(" + (h / 100) + ") scaleY(" + (v / 100) + ")";
       box.style.transformOrigin = "left center";
-      box.style.color = fill;
+      box.style.color = fillOn ? fill : "transparent";
       box.style.letterSpacing = tr + "px";
       box.style.textTransform = txCheck("tx-caps-all") ? "uppercase" : "none";
       box.style.fontWeight = txCheck("tx-faux-bold") ? "700" : "400";
       box.style.fontStyle = txCheck("tx-faux-italic") ? "italic" : "normal";
       box.style.textDecoration = (txCheck("tx-underline") ? "underline" : "") + (txCheck("tx-strike") ? " line-through" : "");
-      if (sw > 0) {
+      if (strokeOn && sw > 0) {
         box.style.textShadow = "-1px 0 " + stroke + ", 1px 0 " + stroke + ", 0 -1px " + stroke + ", 0 1px " + stroke;
       } else {
         box.style.textShadow = "";
@@ -7057,9 +7059,11 @@
           var fh = d.fillColor || "#FFFFFF";
           txEl["tx-fill-color"].value = fh;
           txEl["tx-fill-hex"].value = String(fh).toUpperCase();
+          txEl["tx-fill-on"].checked = d.applyFill !== false;
           var sh = d.strokeColor || "#000000";
           txEl["tx-stroke-color"].value = sh;
           txEl["tx-stroke-hex"].value = String(sh).toUpperCase();
+          txEl["tx-stroke-on"].checked = !!d.applyStroke;
           txEl["tx-caps-all"].checked = !!d.allCaps;
           txEl["tx-caps-small"].checked = !!d.smallCaps;
           txEl["tx-super"].checked = !!d.superscript;
@@ -7093,7 +7097,9 @@
           horizontalScale: txNum("tx-hscale") || 100,
           verticalScale: txNum("tx-vscale") || 100,
           fillColor: txVal("tx-fill-hex") || "#FFFFFF",
+          applyFill: txCheck("tx-fill-on"),
           strokeColor: txVal("tx-stroke-hex") || "#000000",
+          applyStroke: txCheck("tx-stroke-on"),
           strokeWidth: txNum("tx-stroke-width"),
           allCaps: txCheck("tx-caps-all"),
           smallCaps: txCheck("tx-caps-small"),
