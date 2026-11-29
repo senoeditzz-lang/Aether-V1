@@ -5356,8 +5356,8 @@
   var tlTrackWidth = 0;
   var tlRenderRaf = 0;
   var tlTickCount = 0;
-  var dlQualSeg = document.getElementById("dl-qual-seg");
-  var dlAfmtSeg = document.getElementById("dl-afmt-seg");
+  var dlQualRow = document.getElementById("dl-qual-row");
+  var dlAfmtRow = document.getElementById("dl-afmt-row");
   var dlStartIn = document.getElementById("dl-start-input");
   var dlEndIn = document.getElementById("dl-end-input");
   var dlAutoImpBtn = document.getElementById("btn-dl-autoimp");
@@ -6756,8 +6756,8 @@
       dlState.kind = b.getAttribute("data-dkind");
       document.querySelectorAll("#dl-kind-seg .band-btn").forEach(function (x) { x.classList.toggle("active", x === b); });
       var isAudio = dlState.kind === "audio";
-      dlQualSeg.style.display = isAudio ? "none" : "";
-      dlAfmtSeg.style.display = isAudio ? "" : "none";
+      if (dlQualRow) dlQualRow.style.display = isAudio ? "none" : "";
+      if (dlAfmtRow) dlAfmtRow.style.display = isAudio ? "" : "none";
       updatePreviewModeVisuals();
     });
   });

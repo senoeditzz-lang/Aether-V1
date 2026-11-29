@@ -673,26 +673,36 @@
             <button type="button" class="btn-dark" id="btn-dl-probe" title="Load live preview, duration &amp; available qualities">Load</button>
           </div>
 
-          <div class="dl-ctrl-row">
-            <div class="band-seg" id="dl-kind-seg" title="Download stream mode">
-              <button type="button" class="band-btn active" data-dkind="video">VIDEO</button>
-              <button type="button" class="band-btn" data-dkind="video_noaudio">NO AUD</button>
-              <button type="button" class="band-btn" data-dkind="audio">MUSIC</button>
+          <div class="dl-settings">
+            <div class="dl-set-row">
+              <span class="dl-set-lbl">MODE</span>
+              <div class="band-seg" id="dl-kind-seg" title="Download stream mode">
+                <button type="button" class="band-btn active" data-dkind="video">VIDEO</button>
+                <button type="button" class="band-btn" data-dkind="video_noaudio">NO AUD</button>
+                <button type="button" class="band-btn" data-dkind="audio">MUSIC</button>
+              </div>
             </div>
-            <div class="band-seg" id="dl-qual-seg" title="Maximum video resolution">
-              <button type="button" class="band-btn active" data-dqual="best">MAX</button>
-              <button type="button" class="band-btn" data-dqual="1080">1080</button>
-              <button type="button" class="band-btn" data-dqual="720">720</button>
-              <button type="button" class="band-btn" data-dqual="480">480</button>
+            <div class="dl-set-row" id="dl-qual-row">
+              <span class="dl-set-lbl">QUALITY</span>
+              <div class="band-seg" id="dl-qual-seg" title="Maximum video resolution">
+                <button type="button" class="band-btn active" data-dqual="best">MAX</button>
+                <button type="button" class="band-btn" data-dqual="1080">1080</button>
+                <button type="button" class="band-btn" data-dqual="720">720</button>
+                <button type="button" class="band-btn" data-dqual="480">480</button>
+              </div>
             </div>
-            <div class="band-seg" id="dl-afmt-seg" style="display:none;" title="Music output format">
-              <button type="button" class="band-btn active" data-dafmt="wav">WAV</button>
-              <button type="button" class="band-btn" data-dafmt="mp3">MP3</button>
-              <button type="button" class="band-btn" data-dafmt="m4a">M4A</button>
+            <div class="dl-set-row" id="dl-afmt-row" style="display:none;">
+              <span class="dl-set-lbl">FORMAT</span>
+              <div class="band-seg" id="dl-afmt-seg" title="Music output format">
+                <button type="button" class="band-btn active" data-dafmt="wav">WAV</button>
+                <button type="button" class="band-btn" data-dafmt="mp3">MP3</button>
+                <button type="button" class="band-btn" data-dafmt="m4a">M4A</button>
+              </div>
             </div>
           </div>
 
           <div class="dl-trim-row" title="Optional Start / End trim (e.g. 0:15 to 0:45 or seconds)">
+            <span class="dl-set-lbl dl-trim-lbl">TRIM</span>
             <span class="ctrl-lbl">IN</span>
             <input type="text" id="dl-start-input" class="field-input mono dl-time-in" placeholder="0:00" spellcheck="false" />
             <span class="ctrl-lbl">OUT</span>
@@ -706,12 +716,14 @@
             <span id="dl-run-lbl">DOWNLOAD MEDIA</span>
           </button>
 
-          <div class="prog-meta">
-            <span id="dl-status-txt">READY · YT, SOCIAL, MP4, M3U8 SUPPORTED</span>
-            <span class="mono-accent" id="dl-pct-txt">0%</span>
-          </div>
-          <div class="prog-track">
-            <div class="prog-fill" id="dl-prog-fill"></div>
+          <div class="dl-progress">
+            <div class="prog-meta">
+              <span id="dl-status-txt">READY · YT, SOCIAL, MP4, M3U8 SUPPORTED</span>
+              <span class="mono-accent" id="dl-pct-txt">0%</span>
+            </div>
+            <div class="prog-track">
+              <div class="prog-fill" id="dl-prog-fill"></div>
+            </div>
           </div>
         </div>
       </section>

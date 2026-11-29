@@ -6335,3 +6335,112 @@ body.ce-dragging * {
   height: clamp(110px, 24vh, 180px);
 }
 
+/* ASSETS / DOWNLOADER: labeled, grouped controls */
+#tab-assets .dl-settings {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.3vh, 10px);
+  padding: clamp(7px, 1.5vh, 11px) clamp(8px, 2vw, 12px);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.006));
+}
+
+#tab-assets .dl-set-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vw, 12px);
+  min-width: 0;
+}
+
+#tab-assets .dl-set-lbl {
+  flex: 0 0 auto;
+  width: clamp(46px, 11vw, 62px);
+  font-family: var(--font-mono);
+  font-size: calc(9px * var(--fit));
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: var(--text-dim);
+}
+
+#tab-assets .dl-set-row .band-seg {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#tab-assets .dl-set-row .band-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+#tab-assets .dl-trim-row {
+  align-items: center;
+  gap: clamp(6px, 1.6vw, 10px);
+  padding: 0 2px;
+}
+
+#tab-assets .dl-trim-row .dl-trim-lbl {
+  width: auto;
+  padding-right: clamp(6px, 1.6vw, 10px);
+  margin-right: 2px;
+  border-right: 1px solid var(--border);
+}
+
+#tab-assets .dl-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+#tab-assets > .dl-module > .btn-accent {
+  letter-spacing: 0.6px;
+  box-shadow: 0 6px 18px var(--accent-soft);
+}
+
+#tab-assets .dl-module .prog-fill {
+  box-shadow: 0 0 10px var(--accent-soft);
+}
+
+.aether-shell.is-narrow #tab-assets .dl-set-row {
+  gap: 7px;
+}
+
+.aether-shell.is-narrow #tab-assets .dl-set-lbl {
+  width: 40px;
+  font-size: calc(8.5px * var(--fit));
+  letter-spacing: 0.4px;
+}
+
+.aether-shell.is-narrow #tab-assets .dl-set-row .band-btn {
+  padding: 5px 2px;
+  font-size: calc(8.5px * var(--fit));
+}
+
+.aether-shell.is-narrow #tab-assets .dl-trim-row .dl-trim-lbl {
+  width: auto;
+}
+
+.aether-shell.is-short #tab-assets .dl-settings {
+  gap: 5px;
+  padding: 6px 8px;
+}
+
+.aether-shell.is-wide #tab-assets .dl-settings {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: clamp(12px, 2.4vw, 20px);
+}
+
+.aether-shell.is-wide #tab-assets .dl-set-row {
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.aether-shell.is-wide #tab-assets .dl-set-lbl {
+  width: auto;
+}
+
