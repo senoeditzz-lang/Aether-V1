@@ -640,7 +640,10 @@
       if (typeof library !== "undefined" && library && library.renderGrid) library.renderGrid();
     }
 
-    if (typeof bezier !== "undefined" && bezier) bezier.draw();
+    if (typeof bezier !== "undefined" && bezier) {
+      if (typeof bezier.invalidateAccent === "function") bezier.invalidateAccent();
+      bezier.draw();
+    }
     if (typeof audio !== "undefined" && audio) audio.draw();
     if (typeof library !== "undefined" && library && library.redrawWaves) library.redrawWaves();
     if (typeof drawDFPreview === "function") drawDFPreview();

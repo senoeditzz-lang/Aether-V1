@@ -90,6 +90,13 @@
     this.dragging = null;
     this.hovering = null;
     this._dragStartCurve = null;
+    this._dragRect = null;
+
+    // Cached static scene + accent (avoid per-frame computed-style and redraw work)
+    this._accent = getAccent();
+    this._staticCanvas = null;
+    this._staticCtx = null;
+    this._staticKey = "";
 
     // Motion Preview dot animation state
     this.previewing = false;
@@ -111,14 +118,25 @@
     if (!this.canvas || !this.canvas.parentElement) return;
     var rect = this.canvas.parentElement.getBoundingClientRect();
     var dpr = Math.max(window.devicePixelRatio || 1, 2);
-    this.width = Math.max(rect.width, 180);
-    this.height = Math.max(rect.height, 150);
-    this.canvas.width = Math.round(this.width * dpr);
-    this.canvas.height = Math.round(this.height * dpr);
+    var w = Math.max(rect.width, 180);
+    var h = Math.max(rect.height, 150);
+    var pw = Math.round(w * dpr);
+    var ph = Math.round(h * dpr);
+    if (this.width === w && this.height === h && this.canvas.width === pw && this.canvas.height === ph) return;
+    this.width = w;
+    this.height = h;
+    this.canvas.width = pw;
+    this.canvas.height = ph;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = true;
     this.ctx.imageSmoothingQuality = "high";
+    this._staticKey = "";
     this.draw();
+  };
+
+  BezierEditor.prototype.invalidateAccent = function () {
+    this._accent = getAccent();
+    this._staticKey = "";
   };
 
   BezierEditor.prototype.getBox = function () {
@@ -138,9 +156,12 @@
     };
   };
 
-  BezierEditor.prototype.toScreen = function (nx, ny) {
-    var b = this.getBox();
+  BezierEditor.prototype._toScreenInBox = function (nx, ny, b) {
     return { x: b.x + nx * b.size, y: b.y + (1 - ny) * b.size };
+  };
+
+  BezierEditor.prototype.toScreen = function (nx, ny) {
+    return this._toScreenInBox(nx, ny, this.getBox());
   };
 
   BezierEditor.prototype.fromScreen = function (sx, sy) {
@@ -281,8 +302,8 @@
     if (!silent && this._onPreviewState) this._onPreviewState(false);
   };
 
-  BezierEditor.prototype._pt = function (e) {
-    var r = this.canvas.getBoundingClientRect();
+  BezierEditor.prototype._pt = function (e, rect) {
+    var r = rect || this.canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
@@ -300,7 +321,8 @@
     var self = this;
     this.canvas.addEventListener("pointerdown", function (e) {
       self._stopMorph(true);
-      var hit = self._hit(self._pt(e));
+      self._dragRect = self.canvas.getBoundingClientRect();
+      var hit = self._hit(self._pt(e, self._dragRect));
       if (hit) {
         self.dragging = hit;
         self._dragBox = self.getBox();
@@ -311,8 +333,8 @@
     });
 
     window.addEventListener("pointermove", function (e) {
-      var pt = self._pt(e);
       if (self.dragging) {
+        var pt = self._pt(e, self._dragRect);
         var n = self.fromScreen(pt.x, pt.y);
         var nx = n.x;
         var ny = n.y;
@@ -342,13 +364,18 @@
         self.renderCurve = self.curve.slice();
         self.draw();
         self.onChange(self.curve.slice());
-      } else {
+      } else if (e.target === self.canvas) {
+        var pt = self._pt(e);
         var hit = self._hit(pt);
         if (hit !== self.hovering) {
           self.hovering = hit;
           self.canvas.style.cursor = hit ? "grab" : "crosshair";
           self.draw();
         }
+      } else if (self.hovering) {
+        self.hovering = null;
+        self.canvas.style.cursor = "crosshair";
+        self.draw();
       }
     });
 
@@ -356,6 +383,7 @@
       if (self.dragging) {
         self.dragging = null;
         self._dragBox = null;
+        self._dragRect = null;
         self.renderCurve = self.curve.slice();
         self.draw();
         if (self._dragStartCurve) {
@@ -367,10 +395,15 @@
     });
   };
 
-  BezierEditor.prototype.draw = function () {
-    var ctx = this.ctx;
-    var b = this.getBox();
-    var accent = getAccent();
+  BezierEditor.prototype._staticCacheKey = function (b, dc) {
+    return this.width + "|" + this.height + "|" + this.gridStep + "|" + this.zoom +
+      "|" + this._accent + "|" + (this.dragging || "") + "|" + (this.hovering || "") +
+      "|" + dc[0] + "|" + dc[1] + "|" + dc[2] + "|" + dc[3] +
+      "|" + b.x + "|" + b.y + "|" + b.size;
+  };
+
+  BezierEditor.prototype._renderStatic = function (ctx, b, dc) {
+    var accent = this._accent;
     ctx.clearRect(0, 0, this.width, this.height);
 
     // Seamless full-viewport coordinate grid anchored at center (0.5, 0.5)
@@ -419,11 +452,10 @@
       ctx.stroke();
     }
 
-    var dc = this.dragging ? this.curve : (this.renderCurve || this.curve);
-    var p0 = this.toScreen(0, 0);
-    var p1 = this.toScreen(dc[0], dc[1]);
-    var p2 = this.toScreen(dc[2], dc[3]);
-    var p3 = this.toScreen(1, 1);
+    var p0 = this._toScreenInBox(0, 0, b);
+    var p1 = this._toScreenInBox(dc[0], dc[1], b);
+    var p2 = this._toScreenInBox(dc[2], dc[3], b);
+    var p3 = this._toScreenInBox(1, 1, b);
 
     // Tangent lines
     ctx.lineWidth = 1.25;
@@ -449,8 +481,8 @@
     ctx.restore();
 
     // Handle dots (handle-sized grey/silver circular dots on tangent arms)
-    this._drawHandle(p1, "#A8A8B3", "#1A1A1F", this.dragging === "p1" || this.hovering === "p1");
-    this._drawHandle(p2, "#A8A8B3", "#1A1A1F", this.dragging === "p2" || this.hovering === "p2");
+    this._drawHandle(ctx, p1, "#A8A8B3", "#1A1A1F", this.dragging === "p1" || this.hovering === "p1");
+    this._drawHandle(ctx, p2, "#A8A8B3", "#1A1A1F", this.dragging === "p2" || this.hovering === "p2");
 
     // Start & end anchor points (matching accent circular dots)
     ctx.fillStyle = accent;
@@ -461,10 +493,41 @@
     ctx.beginPath();
     ctx.arc(p3.x, p3.y, 4.2, 0, Math.PI * 2);
     ctx.fill();
+  };
+
+  BezierEditor.prototype.draw = function () {
+    var b = this.getBox();
+    var dc = this.dragging ? this.curve : (this.renderCurve || this.curve);
+    var key = this._staticCacheKey(b, dc);
+
+    if (!this._staticCanvas) {
+      this._staticCanvas = document.createElement("canvas");
+      this._staticCtx = this._staticCanvas.getContext("2d");
+    }
+    var dpr = this.canvas.width / Math.max(1, this.width);
+    var pw = Math.round(this.width * dpr);
+    var ph = Math.round(this.height * dpr);
+
+    // Rebuild the static scene only when geometry, curve, accent or hover state changes.
+    // During Preview only the dot is redrawn on top of this cached layer.
+    if (key !== this._staticKey || this._staticCanvas.width !== pw || this._staticCanvas.height !== ph) {
+      this._staticCanvas.width = pw;
+      this._staticCanvas.height = ph;
+      var sctx = this._staticCtx;
+      sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = "high";
+      this._renderStatic(sctx, b, dc);
+      this._staticKey = key;
+    }
+
+    var ctx = this.ctx;
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.drawImage(this._staticCanvas, 0, 0, this.width, this.height);
 
     // Motion preview dot sliding directly along the curve during Preview playback
     if (this.previewPos) {
-      var pp = this.toScreen(this.previewPos.x, this.previewPos.y);
+      var pp = this._toScreenInBox(this.previewPos.x, this.previewPos.y, b);
       ctx.save();
       ctx.setLineDash([2, 2]);
       ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
@@ -483,14 +546,13 @@
       ctx.arc(pp.x, pp.y, 5.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = accent;
+      ctx.strokeStyle = this._accent;
       ctx.stroke();
       ctx.restore();
     }
   };
 
-  BezierEditor.prototype._drawHandle = function (pt, fill, stroke, active) {
-    var ctx = this.ctx;
+  BezierEditor.prototype._drawHandle = function (ctx, pt, fill, stroke, active) {
     ctx.fillStyle = active ? "#F5F3EE" : fill;
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, active ? 6 : 4.5, 0, Math.PI * 2);
