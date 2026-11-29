@@ -2033,6 +2033,17 @@
     modal.setAttribute("aria-hidden", "true");
   };
 
+  AetherLibrary.prototype.previewInAssets = function (item) {
+    if (!item || item.isDir || (item.type !== "video" && item.type !== "audio")) return;
+    this._stopAllPreviews();
+    var api = window.AetherPreview;
+    if (api && typeof api.loadLocalFile === "function") {
+      api.loadLocalFile(item.path, item.name, item.type === "audio");
+    } else {
+      this.setStatus("Preview engine is still loading — try again.", "warn");
+    }
+  };
+
   /* ---------------- CONTEXT MENU ---------------- */
 
   AetherLibrary.prototype._openContextMenu = function (clientX, clientY, item) {
@@ -2082,6 +2093,13 @@
     } else {
       var multi = sel.length > 1;
       var targetPaths = multi ? sel.map(function (i) { return i.path; }) : [item.path];
+      var previewItem = (!item.isDir && (item.type === "video" || item.type === "audio"))
+        ? item
+        : (multi ? sel.filter(function (i) { return !i.isDir && (i.type === "video" || i.type === "audio"); })[0] : null);
+      if (previewItem) {
+        entries.push({ label: "Preview", onClick: function () { self.previewInAssets(previewItem); } });
+        entries.push({ sep: true });
+      }
       if (!multi && item.importable) {
         entries.push({ label: item.type === "fx" ? "Apply .ffx Preset" : ("Import to " + (this.importMode === "comp" ? "Comp" : "Project")), key: "DblClick", onClick: function () { self.importItem(item); } });
       } else if (multi) {

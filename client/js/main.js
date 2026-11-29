@@ -5300,6 +5300,7 @@
     hasSeparateAudio: false,
     isAudioOnly: false,
     previewHlsLong: false,
+    localPreview: false,
     hlsBaseOffset: 0,
     hlsSid: "",
     sources: [],
@@ -5810,6 +5811,8 @@
     dlState.lastDragSeekSec = null;
     try { dlPrevVid.pause(); } catch (e1) {}
     try { dlPrevAud.pause(); } catch (e2) {}
+    dlPrevVid.onerror = null;
+    dlPrevAud.onerror = null;
     if (dlPrevVid.getAttribute("src")) {
       dlPrevVid.removeAttribute("src");
       try { dlPrevVid.load(); } catch (e3) {}
@@ -5826,6 +5829,7 @@
     dlState.hasSeparateAudio = false;
     dlState.isAudioOnly = false;
     dlState.previewHlsLong = false;
+    dlState.localPreview = false;
     dlState.hlsBaseOffset = 0;
     dlState.hlsSid = "";
     updatePlayButtonIcon(false);
@@ -5907,6 +5911,68 @@
     });
   }
 
+  function loadLocalPreviewFile(filePath, displayName, isAudio) {
+    var cleanPath = String(filePath || "").trim();
+    if (!cleanPath) { setStatus("No local media selected.", "warn"); return; }
+
+    var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+    if (req) {
+      try {
+        if (!req("fs").existsSync(cleanPath)) {
+          setStatus("Could not find " + (displayName || "that file") + ".", "error");
+          return;
+        }
+      } catch (eFs) {}
+    }
+
+    dlState.probeSeq++;
+    if (dlState.probeProc) { try { dlState.probeProc.kill(); } catch (eProbe) {} dlState.probeProc = null; }
+    stopAndClearPreview();
+    clearDlSources();
+
+    var label = displayName || cleanPath.split(/[\\/]/).pop() || "Local Media";
+    dlState.localPreview = true;
+    dlState.isAudioOnly = Boolean(isAudio);
+    dlState.hasSeparateAudio = false;
+    dlState.previewHlsLong = false;
+    dlState.hasAudio = true;
+    dlState.kind = isAudio ? "audio" : "video";
+
+    dlInfoBar.style.display = "flex";
+    dlInfoTitle.textContent = label;
+    dlInfoDur.textContent = "LOCAL";
+    setDlProgress(0, "LOCAL PREVIEW · SCRUB & CUT RANGE");
+
+    dlPreviewWrap.style.display = "flex";
+    if (pvEmpty) pvEmpty.style.display = "none";
+    dlPrevLoading.style.display = "flex";
+    dlPrevLoadTxt.textContent = "LOADING LOCAL MEDIA...";
+
+    var onPreviewError = function () {
+      dlPrevLoading.style.display = "none";
+      setStatus("Preview unavailable — this codec is not supported in the panel.", "warn");
+    };
+    var src = toFileUrl(cleanPath);
+    if (dlState.isAudioOnly) {
+      dlPrevAud.onerror = onPreviewError;
+      dlPrevAud.src = src;
+    } else {
+      dlPrevVid.onerror = onPreviewError;
+      dlPrevVid.src = src;
+    }
+
+    updatePreviewModeVisuals();
+    renderTimelineUI();
+    switchTab("preview");
+    setStatus("Previewing " + label, "ok");
+  }
+
+  window.AetherPreview = {
+    loadLocalFile: function (filePath, displayName, isAudio) {
+      loadLocalPreviewFile(filePath, displayName, isAudio);
+    }
+  };
+
   function floatOrZero(v) {
     var n = parseFloat(v);
     return isFinite(n) && n > 0 ? n : 0;
@@ -5923,7 +5989,9 @@
         syncTimelineFromInputs(null);
       }
       var parsedDurTxt = formatDur(dlState.duration);
-      if (dlInfoDur.textContent.indexOf("LIVE") === 0) {
+      if (dlState.localPreview) {
+        dlInfoDur.textContent = parsedDurTxt;
+      } else if (dlInfoDur.textContent.indexOf("LIVE") === 0) {
         dlInfoDur.textContent = parsedDurTxt + dlInfoDur.textContent.replace("LIVE/STREAM", "");
       }
       renderTimelineUI();
