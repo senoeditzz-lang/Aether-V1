@@ -6603,17 +6603,18 @@
     dlRunLbl.textContent = running ? "STOP DOWNLOAD" : "DOWNLOAD MEDIA";
   }
 
-  function runDlProbe(url, explicitSourceObj, explicitIdx) {
+  function runDlProbe(url, explicitSourceObj, explicitIdx, withPreview) {
     var cleanUrl = (url || "").trim();
     if (!cleanUrl) { setStatus("Enter or paste a video URL first.", "warn"); return; }
     var pt = findProjectPythonTool("media_tools.py");
     if (!pt) { setStatus("Python media engine not found.", "error"); return; }
+    var openPreview = withPreview !== false;
 
     var mySeq = ++dlState.probeSeq;
     if (dlState.probeProc) { try { dlState.probeProc.kill(); } catch (eKill) {} dlState.probeProc = null; }
     stopAndClearPreview();
     if (!explicitSourceObj) clearDlSources();
-    setDlProgress(18, explicitSourceObj ? "SWITCHING SOURCE..." : "LOADING LIVE PREVIEW...");
+    setDlProgress(18, explicitSourceObj ? "SWITCHING SOURCE..." : (openPreview ? "LOADING LIVE PREVIEW..." : "FETCHING MEDIA DETAILS..."));
 
     var probeArgs = [pt.scriptPath, "--mode", "probe", "--url", cleanUrl];
     if (explicitSourceObj && explicitSourceObj.url) {
@@ -6641,7 +6642,7 @@
         }
       }
       if (!parsed || !parsed.ok) {
-        setDlProgress(0, "PREVIEW UNAVAILABLE");
+        setDlProgress(0, openPreview ? "PREVIEW UNAVAILABLE" : "DETAILS UNAVAILABLE");
         setStatus((parsed && parsed.msg) || "Could not extract stream — site may block automation or lack direct media.", "warn");
         return;
       }
@@ -6661,11 +6662,13 @@
       } else if (explicitSourceObj && dlState.sources.length && explicitIdx !== undefined) {
         dlState.selectedSourceIdx = explicitIdx;
       }
-      setDlProgress(0, "PREVIEW READY · SCRUB & CUT RANGE");
-      loadPreviewMedia(parsed);
-      if (!explicitSourceObj) {
-        switchTab("preview");
-        measureTlTrack();
+      setDlProgress(0, openPreview ? "PREVIEW READY · SCRUB & CUT RANGE" : "DETAILS READY · LOAD TO PREVIEW OR DOWNLOAD");
+      if (openPreview) {
+        loadPreviewMedia(parsed);
+        if (!explicitSourceObj) {
+          switchTab("preview");
+          measureTlTrack();
+        }
       }
     });
   }
@@ -6705,7 +6708,7 @@
     if (dlState.running) return;
     setTimeout(function () {
       var v = dlUrlIn.value.trim();
-      if (/^https?:\/\//i.test(v)) runDlProbe(v);
+      if (/^https?:\/\//i.test(v)) runDlProbe(v, null, undefined, false);
     }, 30);
   });
 
@@ -6724,7 +6727,7 @@
       dlUrlIn.value = val;
       clearDlInfoBar();
       if (/^https?:\/\//i.test(val)) {
-        runDlProbe(val);
+        runDlProbe(val, null, undefined, false);
       } else {
         stopAndClearPreview();
         setDlProgress(0, DL_READY_MSG);
