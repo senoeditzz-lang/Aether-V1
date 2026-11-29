@@ -5301,6 +5301,8 @@
     isAudioOnly: false,
     previewHlsLong: false,
     localPreview: false,
+    localFilePath: "",
+    localTranscodeProc: null,
     hlsBaseOffset: 0,
     hlsSid: "",
     sources: [],
@@ -5811,6 +5813,10 @@
     dlState.lastDragSeekSec = null;
     try { dlPrevVid.pause(); } catch (e1) {}
     try { dlPrevAud.pause(); } catch (e2) {}
+    if (dlState.localTranscodeProc) {
+      try { dlState.localTranscodeProc.kill(); } catch (eTr) {}
+      dlState.localTranscodeProc = null;
+    }
     dlPrevVid.onerror = null;
     dlPrevAud.onerror = null;
     if (dlPrevVid.getAttribute("src")) {
@@ -5830,6 +5836,7 @@
     dlState.isAudioOnly = false;
     dlState.previewHlsLong = false;
     dlState.localPreview = false;
+    dlState.localFilePath = "";
     dlState.hlsBaseOffset = 0;
     dlState.hlsSid = "";
     updatePlayButtonIcon(false);
@@ -5911,6 +5918,134 @@
     });
   }
 
+  function previewLocalUnsupportedMsg() {
+    setStatus("Preview unavailable — this codec is not supported in the panel.", "warn");
+  }
+
+  function attachLocalPreviewSource(srcPath, label, isAudio, converted, seq) {
+    if (seq !== dlState.probeSeq) return;
+    dlPreviewWrap.style.display = "flex";
+    if (pvEmpty) pvEmpty.style.display = "none";
+    dlPrevLoading.style.display = "flex";
+    dlPrevLoadTxt.textContent = converted ? "LOADING CONVERTED PREVIEW..." : "LOADING LOCAL MEDIA...";
+
+    var onPreviewError = function () {
+      if (seq !== dlState.probeSeq) return;
+      if (converted) {
+        dlPrevLoading.style.display = "none";
+        previewLocalUnsupportedMsg();
+        return;
+      }
+      if (dlState.localTranscodeProc) return;
+      transcodeLocalPreview(dlState.localFilePath, label, isAudio, seq);
+    };
+
+    var src = toFileUrl(srcPath);
+    if (isAudio) {
+      dlPrevAud.onerror = onPreviewError;
+      dlPrevAud.src = src;
+    } else {
+      dlPrevVid.onerror = onPreviewError;
+      dlPrevVid.src = src;
+    }
+    updatePreviewModeVisuals();
+  }
+
+  function transcodeLocalPreview(sourcePath, label, isAudio, seq) {
+    if (seq !== dlState.probeSeq || !sourcePath) { previewLocalUnsupportedMsg(); return; }
+    var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+    if (!req) {
+      dlPrevLoading.style.display = "none";
+      previewLocalUnsupportedMsg();
+      return;
+    }
+    var fs = req("fs"), path = req("path"), os = req("os"), cp = req("child_process"), crypto = req("crypto");
+    var ffExe = (window.AetherCore && window.AetherCore.findFfmpegExe())
+      || path.join(process.env.LOCALAPPDATA || os.homedir(), "Aether", "bin", "ffmpeg.exe");
+    if (!fs.existsSync(ffExe)) ffExe = "ffmpeg";
+
+    var cacheDir = path.join(process.env.LOCALAPPDATA || os.homedir(), "Aether", "PreviewCache");
+    try { fs.mkdirSync(cacheDir, { recursive: true }); } catch (eMk) {}
+
+    var hash = "local";
+    try {
+      var st = fs.statSync(sourcePath);
+      var seed = sourcePath.toLowerCase() + "|" + st.size + "|" + st.mtimeMs;
+      hash = crypto && crypto.createHash
+        ? crypto.createHash("sha1").update(seed).digest("hex").slice(0, 20)
+        : (seed.replace(/[^a-z0-9]/gi, "").slice(-20) || "local");
+    } catch (eHash) {
+      hash = (sourcePath.toLowerCase().replace(/[^a-z0-9]/gi, "").slice(-20) || "local");
+    }
+    var outPath = path.join(cacheDir, hash + ".mp4");
+    var partPath = outPath + ".part";
+
+    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 1024) {
+      dlPrevLoadTxt.textContent = "LOADING CACHED PREVIEW...";
+      attachLocalPreviewSource(outPath, label, isAudio, true, seq);
+      return;
+    }
+    try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (eDel) {}
+
+    var args = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", sourcePath];
+    if (isAudio) {
+      args.push("-vn", "-c:a", "aac", "-b:a", "160k");
+    } else {
+      args.push(
+        "-map", "0:v:0", "-map", "0:a:0?",
+        "-vf", "scale='min(1280,iw)':-2:flags=fast_bilinear",
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-crf", "23",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k"
+      );
+    }
+    args.push("-sn", "-dn", "-movflags", "+faststart", "-f", "mp4", partPath);
+
+    dlPrevLoadTxt.textContent = "CONVERTING FOR PREVIEW...";
+    setDlProgress(6, "CONVERTING FOR PREVIEW...");
+    setStatus("Converting " + label + " for Preview…", "ok");
+
+    var fail = function () {
+      try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (eDel2) {}
+      if (seq !== dlState.probeSeq) return;
+      dlPrevLoading.style.display = "none";
+      setDlProgress(0, "PREVIEW UNAVAILABLE");
+      previewLocalUnsupportedMsg();
+    };
+    var child = cp.spawn(ffExe, args, { windowsHide: true });
+    dlState.localTranscodeProc = child;
+    if (child.stderr) child.stderr.on("data", function () {});
+    child.on("error", fail);
+    child.on("close", function (code) {
+      if (dlState.localTranscodeProc === child) dlState.localTranscodeProc = null;
+      if (seq !== dlState.probeSeq) return;
+      var ok = false;
+      try {
+        ok = code === 0 && fs.existsSync(partPath) && fs.statSync(partPath).size > 1024;
+        if (ok) {
+          if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
+          fs.renameSync(partPath, outPath);
+        }
+      } catch (eFinal) { ok = false; }
+      if (!ok) { fail(); return; }
+
+      // Keep the preview cache small — only the 12 most recent conversions.
+      try {
+        var cached = fs.readdirSync(cacheDir).filter(function (n) { return /^[a-f0-9]{20}\.mp4$/i.test(n); })
+          .map(function (n) {
+            var p = path.join(cacheDir, n);
+            return { p: p, t: fs.statSync(p).mtimeMs };
+          })
+          .sort(function (a, b) { return b.t - a.t; });
+        for (var i = 12; i < cached.length; i++) {
+          try { fs.unlinkSync(cached[i].p); } catch (ePrune) {}
+        }
+      } catch (eCache) {}
+
+      setDlProgress(0, "LOCAL PREVIEW · SCRUB & CUT RANGE");
+      attachLocalPreviewSource(outPath, label, isAudio, true, seq);
+    });
+  }
+
   function loadLocalPreviewFile(filePath, displayName, isAudio) {
     var cleanPath = String(filePath || "").trim();
     if (!cleanPath) { setStatus("No local media selected.", "warn"); return; }
@@ -5931,6 +6066,8 @@
     clearDlSources();
 
     var label = displayName || cleanPath.split(/[\\/]/).pop() || "Local Media";
+    var seq = dlState.probeSeq;
+    dlState.localFilePath = cleanPath;
     dlState.localPreview = true;
     dlState.isAudioOnly = Boolean(isAudio);
     dlState.hasSeparateAudio = false;
@@ -5942,28 +6079,10 @@
     dlInfoTitle.textContent = label;
     dlInfoDur.textContent = "LOCAL";
     setDlProgress(0, "LOCAL PREVIEW · SCRUB & CUT RANGE");
-
-    dlPreviewWrap.style.display = "flex";
-    if (pvEmpty) pvEmpty.style.display = "none";
-    dlPrevLoading.style.display = "flex";
-    dlPrevLoadTxt.textContent = "LOADING LOCAL MEDIA...";
-
-    var onPreviewError = function () {
-      dlPrevLoading.style.display = "none";
-      setStatus("Preview unavailable — this codec is not supported in the panel.", "warn");
-    };
-    var src = toFileUrl(cleanPath);
-    if (dlState.isAudioOnly) {
-      dlPrevAud.onerror = onPreviewError;
-      dlPrevAud.src = src;
-    } else {
-      dlPrevVid.onerror = onPreviewError;
-      dlPrevVid.src = src;
-    }
-
-    updatePreviewModeVisuals();
     renderTimelineUI();
     switchTab("preview");
+
+    attachLocalPreviewSource(cleanPath, label, isAudio, false, seq);
     setStatus("Previewing " + label, "ok");
   }
 
