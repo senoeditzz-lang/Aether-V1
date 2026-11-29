@@ -1666,11 +1666,13 @@ def _download_single_candidate(ff_exe, bin_dir, node_exe, cand_url, out_dir, kin
             )
     try:
         pre_info = _extract_ydl_info(cand_url, ydl_opts, headers=nh)
-        explicit_fmt, hls_v_url, sep_audio_url = _resolve_hls_split_format(pre_info, kind, quality, page_url=page_url)
-        if explicit_fmt:
-            ydl_opts["format"] = explicit_fmt
-        if any("m3u8" in str(f.get("protocol") or "").lower() or ".m3u8" in str(f.get("url") or "").lower() for f in (pre_info.get("formats") or [])):
-            is_hls_stream = True
+        # Only apply HLS-specific format splitting when the candidate itself is HLS.
+        # Mixed-format hosts such as YouTube expose m3u8 variants inside their format
+        # list; treating those as an HLS stream sends broken CDN URLs to FFmpeg.
+        if is_hls_stream:
+            explicit_fmt, hls_v_url, sep_audio_url = _resolve_hls_split_format(pre_info, kind, quality, page_url=page_url)
+            if explicit_fmt:
+                ydl_opts["format"] = explicit_fmt
     except Exception:
         pass
 
