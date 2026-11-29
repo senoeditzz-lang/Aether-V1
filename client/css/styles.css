@@ -5925,7 +5925,7 @@ body.ce-dragging * {
   padding: 20px 24px;
 }
 
-/* ASSETS / DOWNLOADER: full-height, evenly distributed controls */
+/* ASSETS / DOWNLOADER: original compact controls, spacing fills panel */
 #tab-assets.tab-panel.active {
   flex: 1 0 auto;
   min-height: auto;
@@ -5938,20 +5938,11 @@ body.ce-dragging * {
 }
 
 #tab-assets .dl-module .mod-head {
-  flex: 0 0 auto;
   min-height: 32px;
 }
 
 #tab-assets .dl-url-row {
-  flex: 1 1 37px;
-  min-height: 38px;
-  max-height: 96px;
-  align-items: stretch;
   gap: clamp(8px, 2vw, 14px);
-}
-
-#tab-assets .dl-url-row > * {
-  align-self: stretch;
 }
 
 #tab-assets .dl-url-row .field-input {
@@ -5970,36 +5961,17 @@ body.ce-dragging * {
 }
 
 #tab-assets .dl-ctrl-row {
-  flex: 1.4 1 39px;
-  min-height: 42px;
-  max-height: 140px;
-  align-items: stretch;
   gap: clamp(8px, 2vw, 14px);
 }
 
 #tab-assets .dl-ctrl-row .band-seg {
-  align-items: stretch;
   padding: 4px;
   gap: 4px;
 }
 
 #tab-assets .dl-ctrl-row .band-btn {
-  flex: 1 1 0;
-  align-self: stretch;
   min-height: clamp(30px, 4.2vh, 38px);
   padding: 6px clamp(6px, 1.6vw, 12px);
-}
-
-#tab-assets .dl-trim-row {
-  flex: 1 1 33px;
-  min-height: 38px;
-  max-height: 96px;
-  align-items: stretch;
-}
-
-#tab-assets .dl-trim-row .field-input,
-#tab-assets .dl-trim-row .icon-sq {
-  align-self: stretch;
 }
 
 #tab-assets .dl-time-in {
@@ -6008,15 +5980,8 @@ body.ce-dragging * {
 }
 
 #tab-assets > .dl-module > .btn-accent {
-  flex: 1.4 1 39px;
-  min-height: clamp(44px, 5.8vh, 56px);
-  max-height: 110px;
+  min-height: clamp(40px, 5.4vh, 52px);
   padding: 10px 16px;
-}
-
-#tab-assets .dl-module .prog-meta,
-#tab-assets .dl-module .prog-track {
-  flex: 0 0 auto;
 }
 
 #tab-assets .dl-module .prog-track {
