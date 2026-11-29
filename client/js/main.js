@@ -180,7 +180,7 @@
     audio_ai: "AUDIO AI",
     library: "Library",
     assets: "Downloader",
-    preview: "PREVIEW"
+    preview: "Preview"
   };
   var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "project", "share"];
   var AI_SUB_ORDER = ["video_ai", "audio_ai"];
