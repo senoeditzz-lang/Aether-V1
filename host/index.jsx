@@ -2698,11 +2698,18 @@ var Aether = (function () {
     var w = (!useAEFrames && target.source && target.source.width > 0) ? target.source.width : comp.width;
     var h = (!useAEFrames && target.source && target.source.height > 0) ? target.source.height : comp.height;
     var srcStart = useAEFrames ? 0 : Math.max(0, target.inPoint - target.startTime);
+    var projectDir = "";
+    try {
+      if (app.project && app.project.file && app.project.file.exists && app.project.file.parent) {
+        projectDir = app.project.file.parent.fsName;
+      }
+    } catch (ePd) {}
 
     return ok("Clip ready for AI interpolation.", {
       layerIndex: target.index,
       name: target.name,
       path: filePath,
+      projectDir: projectDir,
       useAEFrames: useAEFrames,
       srcStart: srcStart,
       srcDur: spanDur,
@@ -2810,6 +2817,206 @@ var Aether = (function () {
       return fail("Import error: " + err.toString());
     } finally {
       app.endUndoGroup();
+    }
+  }
+
+  function importPassClip(filePath, targetLayerIndex, passLabel, usedAEFrames) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var f = new File(filePath);
+    if (!f.exists) return fail("Generated pass file not found.");
+
+    var tag = passLabel || "Pass";
+    app.beginUndoGroup("Aether: AI " + tag);
+    try {
+      var io = new ImportOptions(f);
+      var footage = app.project.importFile(io);
+      var newLyr = comp.layers.add(footage);
+
+      if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
+        var ref = comp.layer(targetLayerIndex + 1);
+        if (ref) {
+          var targetIn = ref.inPoint;
+          var targetOut = ref.outPoint;
+          newLyr.startTime = targetIn;
+          newLyr.inPoint = targetIn;
+          newLyr.outPoint = targetOut;
+          if (!usedAEFrames) {
+            var sXf = ref.property("ADBE Transform Group");
+            var dXf = newLyr.property("ADBE Transform Group");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Anchor Point");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Position");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Scale");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Rotate Z");
+            copyStaticPropIfUnkeyed(sXf, dXf, "ADBE Opacity");
+          }
+          try { if (ref.parent) newLyr.parent = ref.parent; } catch (eP) {}
+          newLyr.moveBefore(ref);
+          try { newLyr.name = ref.name + " · " + tag; } catch (eNm) {}
+        }
+      }
+
+      return ok(tag + " pass added above layer.", {
+        name: footage.name
+      });
+    } catch (err) {
+      return fail("Import pass error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function preRenderLayer(preDir, layerIndex, nameHint) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var rq = app.project.renderQueue;
+    var isRendering = false;
+    try { isRendering = (rq.rendering === true); } catch (e0) {}
+    if (isRendering) return fail("After Effects is already rendering.");
+
+    var preFolder = new Folder(preDir);
+    if (!preFolder.exists) {
+      try { preFolder.create(); } catch (eMk) {}
+    }
+    if (!preFolder.exists) return fail("Pre-render folder not found: " + preDir);
+
+    var target = null;
+    try { target = comp.layer(parseInt(layerIndex, 10)); } catch (eL) { target = null; }
+    if (!target || !target.hasVideo) return fail("Target video layer not found.");
+
+    var compDur = comp.duration || 0;
+    var fd = comp.frameDuration > 0 ? comp.frameDuration : (1 / (comp.frameRate || 24));
+    var dispStart = 0;
+    try { dispStart = comp.displayStartTime || 0; } catch (eDs) {}
+
+    var inP = target.inPoint;
+    var outP = target.outPoint;
+    if (dispStart !== 0 && inP >= dispStart - 1e-6 && (inP > compDur + 1e-6 || outP > compDur + 1e-6)) {
+      inP -= dispStart;
+      outP -= dispStart;
+    }
+    inP = Math.max(0, Math.min(compDur, Math.round(inP / fd) * fd));
+    outP = Math.max(0, Math.min(compDur, Math.round(outP / fd) * fd));
+    var spanDur = outP - inP;
+    if (!(spanDur > 0)) return fail("Selected layer has empty duration in composition.");
+
+    // Isolate target layer + track matte + lights/cameras + active adjustment layers above it
+    var keep = [target];
+    function addKeep(lyr) {
+      if (!lyr) return;
+      for (var k = 0; k < keep.length; k++) { if (keep[k] === lyr) return; }
+      keep.push(lyr);
+    }
+    var hasMatte = false;
+    try { hasMatte = (target.hasTrackMatte === true); } catch (eM1) {}
+    if (!hasMatte) {
+      try {
+        hasMatte = (typeof TrackMatteType !== "undefined") && target.trackMatteType !== TrackMatteType.NO_TRACK_MATTE;
+      } catch (eM2) {}
+    }
+    if (hasMatte && target.index > 1) {
+      try { addKeep(comp.layer(target.index - 1)); } catch (eM3) {}
+    }
+    for (var i = 1; i <= comp.numLayers; i++) {
+      var L = comp.layer(i);
+      if (!L) continue;
+      var isLight = (typeof LightLayer !== "undefined") && (L instanceof LightLayer);
+      var isCam = (typeof CameraLayer !== "undefined") && (L instanceof CameraLayer);
+      if (isLight || isCam) { addKeep(L); continue; }
+      if (L.adjustmentLayer && i < target.index && L.enabled !== false) { addKeep(L); }
+    }
+
+    var savedSolo = [];
+    for (var s = 1; s <= comp.numLayers; s++) {
+      var lay = comp.layer(s);
+      if (!lay) continue;
+      var rec = { layer: lay, solo: false, audio: true };
+      try { rec.solo = (lay.solo === true); } catch (eS1) {}
+      try { rec.audio = (lay.audioEnabled !== false); } catch (eS2) {}
+      savedSolo.push(rec);
+      var inSet = false;
+      for (var k2 = 0; k2 < keep.length; k2++) { if (keep[k2] === lay) { inSet = true; break; } }
+      try { lay.solo = inSet; } catch (eS3) {}
+      if (!inSet) {
+        try { lay.audioEnabled = false; } catch (eS4) {}
+      }
+    }
+
+    var item = null;
+    try {
+      item = rq.items.add(comp);
+      try { item.timeSpanStart = inP; } catch (eTs) {}
+      try { item.timeSpanDuration = spanDur; } catch (eTd) {}
+
+      var om = item.outputModule(1);
+      var discovered = null;
+      try {
+        if (om.templates) {
+          discovered = [];
+          for (var dt = 0; dt < om.templates.length; dt++) {
+            if (om.templates[dt]) discovered.push(String(om.templates[dt]));
+          }
+        }
+      } catch (eDisc) {}
+      function hasTpl(name) {
+        if (!discovered) return true;
+        for (var h = 0; h < discovered.length; h++) { if (discovered[h] === name) return true; }
+        return false;
+      }
+
+      var template = "";
+      var extGuess = "mov";
+      var ladder = [
+        ["Apple ProRes 422", "mov"],
+        ["Apple ProRes 4444", "mov"],
+        ["Lossless", "mov"],
+        ["Match Source - High bitrate", "mp4"],
+        ["H.264", "mp4"]
+      ];
+      for (var li = 0; li < ladder.length && !template; li++) {
+        if (!hasTpl(ladder[li][0])) continue;
+        try {
+          om.applyTemplate(ladder[li][0]);
+          template = ladder[li][0];
+          extGuess = ladder[li][1];
+        } catch (eTpl) { template = ""; }
+      }
+      if (!template) {
+        try { om.format = "QuickTime"; template = "QuickTime"; extGuess = "mov"; } catch (eQt) {}
+      }
+
+      var safeTag = String(nameHint || target.name || "Layer").replace(/[^a-zA-Z0-9._-]+/g, "_");
+      var outFile = new File(preFolder.fsName + "/PreRender_" + safeTag + "_" + (new Date()).getTime() + "." + extGuess);
+      om.file = outFile;
+
+      var shown = false;
+      try { rq.showWindow(true); shown = true; } catch (eSw) {}
+      try {
+        rq.render();
+      } finally {
+        if (shown) { try { rq.showWindow(false); } catch (eHw) {} }
+      }
+
+      var finalFile = om.file && om.file.exists ? om.file : outFile;
+      if (!finalFile || !finalFile.exists || finalFile.length <= 0) {
+        return fail("AE pre-render produced no output file.");
+      }
+
+      return ok("Pre-rendered layer.", {
+        path: finalFile.fsName,
+        dur: spanDur,
+        fps: comp.frameRate,
+        width: comp.width,
+        height: comp.height
+      });
+    } catch (err) {
+      return fail("Pre-render error: " + err.toString());
+    } finally {
+      try { if (item) item.remove(); } catch (eRm) {}
+      for (var r = 0; r < savedSolo.length; r++) {
+        try { savedSolo[r].layer.solo = savedSolo[r].solo; } catch (eR1) {}
+        try { savedSolo[r].layer.audioEnabled = savedSolo[r].audio; } catch (eR2) {}
+      }
     }
   }
 
@@ -4262,6 +4469,8 @@ var Aether = (function () {
     interpGetTargetLayer: interpGetTargetLayer,
     interpRenderFrameChunk: interpRenderFrameChunk,
     importInterpolatedClip: importInterpolatedClip,
+    importPassClip: importPassClip,
+    preRenderLayer: preRenderLayer,
     getSelectedAudioInfo: getSelectedAudioInfo,
     addBeatMarkers: addBeatMarkers,
     addBeatMarkersNative: addBeatMarkersNative,

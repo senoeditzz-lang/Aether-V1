@@ -358,13 +358,31 @@
     return info;
   }
 
+  function getVramLimitGb() {
+    var raw = storeGet("aether_vram_limit_gb");
+    if (raw === null || raw === undefined || raw === "") return 8;
+    var n = parseInt(raw, 10);
+    return isNaN(n) ? 8 : n;
+  }
+
   function getSpawnEnv(extraEnv) {
     var base = {};
     if (typeof process !== "undefined" && process.env) {
       base = Object.assign({}, process.env);
     }
     var activeDir = getConfiguredCoreDir();
-    if (activeDir) base.AETHER_CORE_DIR = activeDir;
+    if (activeDir && nodePath) {
+      base.AETHER_CORE_DIR = activeDir;
+      var cacheRoot = nodePath.join(activeDir, "cache");
+      base.XDG_CACHE_HOME = cacheRoot;
+      base.HF_HOME = nodePath.join(cacheRoot, "huggingface");
+      base.HUGGINGFACE_HUB_CACHE = nodePath.join(cacheRoot, "huggingface", "hub");
+      base.HF_XET_CACHE = nodePath.join(cacheRoot, "huggingface", "xet");
+      base.TORCH_HOME = nodePath.join(cacheRoot, "torch");
+      base.TIMM_CACHE_DIR = nodePath.join(cacheRoot, "timm");
+      base.PIP_CACHE_DIR = nodePath.join(cacheRoot, "pip");
+    }
+    base.AETHER_VRAM_LIMIT_GB = String(getVramLimitGb());
     if (extraEnv && typeof extraEnv === "object") {
       Object.assign(base, extraEnv);
     }
@@ -386,6 +404,193 @@
     return base ? nodePath.join(base, sub) : "";
   }
 
+  // ==================== PERSISTENT DISK SETTINGS STORE ====================
+  function getPanelStateFilePath() {
+    if (!nodePath || !nodeOs) return "";
+    var base = "";
+    if (typeof process !== "undefined" && process.env) {
+      base = process.env.APPDATA || process.env.LOCALAPPDATA || "";
+    }
+    if (!base) {
+      var home = typeof nodeOs.homedir === "function" ? nodeOs.homedir() : "";
+      if (home) {
+        base = process.platform === "win32"
+          ? nodePath.join(home, "AppData", "Roaming")
+          : nodePath.join(home, ".config");
+      }
+    }
+    return base ? nodePath.join(base, "Aether", "panel_state.json") : "";
+  }
+
+  var _storeFile = getPanelStateFilePath();
+  var _storeCache = null;
+
+  function loadStoreCache() {
+    if (_storeCache !== null) return _storeCache;
+    var loaded = parseJsonFile(_storeFile);
+    _storeCache = (loaded && typeof loaded === "object" && !Array.isArray(loaded)) ? loaded : {};
+    return _storeCache;
+  }
+
+  function flushStoreCache() {
+    if (!nodeFs || !nodePath || !_storeFile || !_storeCache) return false;
+    try {
+      var dir = nodePath.dirname(_storeFile);
+      if (!nodeFs.existsSync(dir)) nodeFs.mkdirSync(dir, { recursive: true });
+      var tmp = _storeFile + ".tmp";
+      nodeFs.writeFileSync(tmp, JSON.stringify(_storeCache, null, 2), "utf8");
+      nodeFs.renameSync(tmp, _storeFile);
+      return true;
+    } catch (e) {
+      try {
+        nodeFs.writeFileSync(_storeFile, JSON.stringify(_storeCache, null, 2), "utf8");
+        return true;
+      } catch (e2) { return false; }
+    }
+  }
+
+  function storeGet(key) {
+    var cache = loadStoreCache();
+    if (Object.prototype.hasOwnProperty.call(cache, key) && cache[key] !== undefined && cache[key] !== null) {
+      return String(cache[key]);
+    }
+    try {
+      if (window.localStorage) {
+        var lsVal = window.localStorage.getItem(key);
+        if (lsVal !== null && lsVal !== undefined) return lsVal;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function storeSet(key, val) {
+    var strVal = String(val);
+    var cache = loadStoreCache();
+    cache[key] = strVal;
+    flushStoreCache();
+    try {
+      if (window.localStorage && _origLsSet) {
+        _origLsSet.call(window.localStorage, key, strVal);
+      } else if (window.localStorage) {
+        window.localStorage.setItem(key, strVal);
+      }
+    } catch (e) {}
+  }
+
+  function storeRemove(key) {
+    var cache = loadStoreCache();
+    if (Object.prototype.hasOwnProperty.call(cache, key)) {
+      delete cache[key];
+      flushStoreCache();
+    }
+    try {
+      if (window.localStorage && _origLsRemove) {
+        _origLsRemove.call(window.localStorage, key);
+      } else if (window.localStorage) {
+        window.localStorage.removeItem(key);
+      }
+    } catch (e) {}
+  }
+
+  var _origLsSet = null;
+  var _origLsRemove = null;
+  (function initPersistentStorageSync() {
+    var cache = loadStoreCache();
+    try {
+      if (typeof window.Storage === "function" && window.Storage.prototype) {
+        _origLsSet = window.Storage.prototype.setItem;
+        _origLsRemove = window.Storage.prototype.removeItem;
+      }
+    } catch (eProto) {}
+
+    // Hydrate localStorage from disk cache on boot, or seed disk cache from localStorage if disk is empty
+    try {
+      if (window.localStorage) {
+        var diskKeys = Object.keys(cache);
+        if (diskKeys.length > 0) {
+          for (var i = 0; i < diskKeys.length; i++) {
+            var dk = diskKeys[i];
+            if (_origLsSet) _origLsSet.call(window.localStorage, dk, String(cache[dk]));
+            else window.localStorage.setItem(dk, String(cache[dk]));
+          }
+        } else if (window.localStorage.length > 0) {
+          var dirty = false;
+          for (var j = 0; j < window.localStorage.length; j++) {
+            var lk = window.localStorage.key(j);
+            if (lk && lk.indexOf("aether_") === 0) {
+              cache[lk] = window.localStorage.getItem(lk);
+              dirty = true;
+            }
+          }
+          if (dirty) flushStoreCache();
+        }
+      }
+    } catch (eHydrate) {}
+
+    // Mirror any aether_* localStorage writes to disk automatically
+    try {
+      if (_origLsSet && typeof window.Storage === "function" && window.Storage.prototype) {
+        window.Storage.prototype.setItem = function (k, v) {
+          try { _origLsSet.apply(this, arguments); } catch (eLs) {}
+          try {
+            if (this === window.localStorage && k && String(k).indexOf("aether_") === 0) {
+              loadStoreCache()[String(k)] = String(v);
+              flushStoreCache();
+            }
+          } catch (eSync) {}
+        };
+        if (_origLsRemove) {
+          window.Storage.prototype.removeItem = function (k) {
+            try { _origLsRemove.apply(this, arguments); } catch (eLs) {}
+            try {
+              if (this === window.localStorage && k && String(k).indexOf("aether_") === 0) {
+                var c = loadStoreCache();
+                if (Object.prototype.hasOwnProperty.call(c, String(k))) {
+                  delete c[String(k)];
+                  flushStoreCache();
+                }
+              }
+            } catch (eSync) {}
+          };
+        }
+      }
+    } catch (eHook) {}
+  })();
+
+  window.AetherStore = {
+    getFilePath: function () { return _storeFile; },
+    get: storeGet,
+    set: storeSet,
+    remove: storeRemove
+  };
+
+  function ensureProjectOutputDirs(projectDir, fallbackDir) {
+    if (!nodeFs || !nodePath) return null;
+    var base = (projectDir && String(projectDir).trim()) || "";
+    if (!base || !nodeFs.existsSync(base)) {
+      base = fallbackDir || (nodeOs ? nodeOs.tmpdir() : "");
+    }
+    if (!base) return null;
+    var root = nodePath.join(base, "Aether Outputs");
+    var depthDir = nodePath.join(root, "Depth Map");
+    var normalDir = nodePath.join(root, "Normal Map");
+    var rifeDir = nodePath.join(root, "RIFE");
+    var preRendersDir = nodePath.join(root, "Pre Renders");
+    var all = [root, depthDir, normalDir, rifeDir, preRendersDir];
+    for (var i = 0; i < all.length; i++) {
+      try {
+        if (!nodeFs.existsSync(all[i])) nodeFs.mkdirSync(all[i], { recursive: true });
+      } catch (e) {}
+    }
+    return {
+      root: root,
+      depthDir: depthDir,
+      normalDir: normalDir,
+      rifeDir: rifeDir,
+      preRendersDir: preRendersDir
+    };
+  }
+
   window.AetherCore = {
     getExtensionRoot: getExtensionRoot,
     getDefaultCoreDir: getDefaultCoreDir,
@@ -400,6 +605,8 @@
     getWritableCoreDir: getWritableCoreDir,
     getWritableSubdir: getWritableSubdir,
     inspectCoreState: inspectCoreState,
-    getSpawnEnv: getSpawnEnv
+    getVramLimitGb: getVramLimitGb,
+    getSpawnEnv: getSpawnEnv,
+    ensureProjectOutputDirs: ensureProjectOutputDirs
   };
 })(window);

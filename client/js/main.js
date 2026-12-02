@@ -238,10 +238,30 @@
     };
   }
 
+  function readStore(key) {
+    try {
+      if (window.AetherStore && typeof window.AetherStore.get === "function") {
+        var v = window.AetherStore.get(key);
+        if (v !== null && v !== undefined) return v;
+      }
+    } catch (e1) {}
+    try { return localStorage.getItem(key); } catch (e2) { return null; }
+  }
+
+  function writeStore(key, val) {
+    try {
+      if (window.AetherStore && typeof window.AetherStore.set === "function") {
+        window.AetherStore.set(key, val);
+        return;
+      }
+    } catch (e1) {}
+    try { localStorage.setItem(key, val); } catch (e2) {}
+  }
+
   function loadPrefs() {
     var def = defaultPrefs();
     try {
-      var p = JSON.parse(localStorage.getItem(KEY_PREFS) || "{}");
+      var p = JSON.parse(readStore(KEY_PREFS) || "{}");
       var out = {};
       for (var k in def) {
         out[k] = (p[k] !== undefined && p[k] !== null) ? p[k] : def[k];
@@ -276,7 +296,7 @@
 
   function loadCurves() {
     try {
-      var raw = JSON.parse(localStorage.getItem(KEY_CURVES) || "[]");
+      var raw = JSON.parse(readStore(KEY_CURVES) || "[]");
       if (!Array.isArray(raw)) return [];
       return raw.map(function (c, idx) {
         return {
@@ -290,7 +310,7 @@
 
   function loadCurveLibs(legacyCurves) {
     try {
-      var raw = JSON.parse(localStorage.getItem(KEY_CURVE_LIBS) || "null");
+      var raw = JSON.parse(readStore(KEY_CURVE_LIBS) || "null");
       if (Array.isArray(raw)) {
         return raw.map(function (lib, li) {
           var curves = Array.isArray(lib && lib.curves) ? lib.curves : [];
@@ -330,7 +350,7 @@
 
   function loadCurveFavs() {
     try {
-      var raw = JSON.parse(localStorage.getItem(KEY_CURVE_FAVS) || "null");
+      var raw = JSON.parse(readStore(KEY_CURVE_FAVS) || "null");
       if (Array.isArray(raw)) return raw;
     } catch (e) {}
     return ["ease_io", "linear", "bounce", "elastic", "back_in", "back_out"];
@@ -338,7 +358,7 @@
 
   function loadCurveOpts() {
     try {
-      var raw = JSON.parse(localStorage.getItem(KEY_CURVE_OPTS) || "{}");
+      var raw = JSON.parse(readStore(KEY_CURVE_OPTS) || "{}");
       var rawGs = Number(raw.gridStep);
       var gs = Math.max(0.05, Math.min(0.50, (isFinite(rawGs) && rawGs > 0) ? rawGs : 0.25));
       return {
@@ -403,14 +423,14 @@
     state.activeTab = state.prefs.tabOrder[0];
   }
 
-  function savePrefs() { localStorage.setItem(KEY_PREFS, JSON.stringify(state.prefs)); }
+  function savePrefs() { writeStore(KEY_PREFS, JSON.stringify(state.prefs)); }
   function saveCurves() {
     state.customCurves = flattenCustomCurves(state.curveLibs);
-    localStorage.setItem(KEY_CURVE_LIBS, JSON.stringify(state.curveLibs));
-    localStorage.setItem(KEY_CURVES, JSON.stringify(state.customCurves));
+    writeStore(KEY_CURVE_LIBS, JSON.stringify(state.curveLibs));
+    writeStore(KEY_CURVES, JSON.stringify(state.customCurves));
   }
-  function saveCurveFavs() { localStorage.setItem(KEY_CURVE_FAVS, JSON.stringify(state.curveFavs)); }
-  function saveCurveOpts() { localStorage.setItem(KEY_CURVE_OPTS, JSON.stringify(state.curveOpts)); }
+  function saveCurveFavs() { writeStore(KEY_CURVE_FAVS, JSON.stringify(state.curveFavs)); }
+  function saveCurveOpts() { writeStore(KEY_CURVE_OPTS, JSON.stringify(state.curveOpts)); }
 
   function contrastFgForHex(hex) {
     var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
@@ -4449,8 +4469,8 @@
   bindSeg("[data-ifmt]", function (b) { interp.format = b.getAttribute("data-ifmt") || "prores"; });
 
   // Video AI: Depth Map & Normal Map UI State (controls ready for processing backend)
-  var depthUiState = { model: "base", format: "16bit", invert: false, autoComp: true, smooth: true };
-  var normalUiState = { source: "clip", strength: "medium", flipY: false, autoComp: true };
+  var depthUiState = { model: "vda_base", format: "16bit", invert: false, autoComp: true, smooth: true };
+  var normalUiState = { model: "normalcrafter_768", strength: "medium", flipY: false, autoComp: true };
 
   function bindStaticSeg(selector, onPick) {
     var els = document.querySelectorAll(selector);
@@ -4473,29 +4493,498 @@
     });
   }
 
-  bindStaticSeg("[data-dmodel]", function (b) { depthUiState.model = b.getAttribute("data-dmodel") || "base"; });
+  var DEPTH_MODEL_GROUPS = [
+    {
+      tier: "small",
+      badge: "SMALL",
+      label: "Small · Fast / Low VRAM",
+      items: [
+        { id: "vda_small", name: "Video Depth Anything Small", desc: "Video tuned · No flicker · ~3GB VRAM" },
+        { id: "da_v2_small", name: "Depth Anything V2 Small", desc: "5 to 10x faster · Per-frame · Lower detail" },
+        { id: "da3_small", name: "Depth Anything 3 Small", desc: "Fast 3D consistent · Streaming · Low VRAM" }
+      ]
+    },
+    {
+      tier: "med",
+      badge: "MED",
+      label: "Medium · Balanced / Daily Driver",
+      items: [
+        { id: "vda_base", name: "Video Depth Anything Base", desc: "No flicker · Overlapping windows · Balanced detail" },
+        { id: "da3_base", name: "Depth Anything 3 Base", desc: "3D consistent · Sliding window · Sharp edges" },
+        { id: "moge2_base", name: "MoGe-2 Base", desc: "Ultra-sharp · Depth + Normal · Per-frame" }
+      ]
+    },
+    {
+      tier: "big",
+      badge: "BIG",
+      label: "Big · Max Sharpness / Heavy",
+      items: [
+        { id: "vda_large", name: "Video Depth Anything Large", desc: "Max video detail · No flicker · Slower" },
+        { id: "depth_pro", name: "Apple Depth Pro", desc: "Razor-sharp edges & hair · 2.25MP · Pair with VDPP" },
+        { id: "moge3_large", name: "MoGe-3 Large", desc: "Max fine detail · Depth + Normal · Pair with VDPP" },
+        { id: "depthcrafter", name: "DepthCrafter", desc: "Diffusion video depth · Ultra smooth · High VRAM" }
+      ]
+    }
+  ];
+
+  var NORMAL_MODEL_GROUPS = [
+    {
+      tier: "small",
+      badge: "SMALL",
+      label: "Small · Fast / Low VRAM",
+      items: [
+        { id: "dsine", name: "DSINE", desc: "Fastest normals · Lightweight · Per-frame" },
+        { id: "stablenormal_turbo", name: "StableNormal Turbo", desc: "10x faster diffusion · Sharp · Per-frame" },
+        { id: "normalcrafter_512", name: "NormalCrafter (512p)", desc: "No flicker · Overlapping windows · ~6GB VRAM" }
+      ]
+    },
+    {
+      tier: "med",
+      badge: "MED",
+      label: "Medium · Balanced / Daily Driver",
+      items: [
+        { id: "normalcrafter_768", name: "NormalCrafter (768p Offload)", desc: "No flicker · Video diffusion · 12GB VRAM safe" },
+        { id: "moge2_base", name: "MoGe-2 Base", desc: "Crisp normals · Fast FP16 · Depth + Normal" },
+        { id: "lotus", name: "Lotus (Discriminative)", desc: "Fine surface detail · Fast · Per-frame" }
+      ]
+    },
+    {
+      tier: "big",
+      badge: "BIG",
+      label: "Big · Max Sharpness / Heavy",
+      items: [
+        { id: "normalcrafter_1024", name: "NormalCrafter (1024p)", desc: "Best no-flicker video normals · Overlapping windows · High VRAM" },
+        { id: "moge3_large", name: "MoGe-3 Large", desc: "Razor-sharp surfaces · Depth + Normal · ~60ms per frame" },
+        { id: "stablenormal_full", name: "StableNormal (Full)", desc: "High-detail diffusion · Slow · Per-frame" }
+      ]
+    }
+  ];
+
+  var openAiDropdowns = [];
+  var refreshAiCacheFns = [];
+  function refreshAllAiModelCaches() {
+    refreshAiCacheFns.forEach(function (fn) { try { fn(); } catch (e) {} });
+  }
+
+  function isAiModelCached(task, modelId) {
+    if (!window.AetherCore) return false;
+    try {
+      var found = window.AetherCore.resolveCoreFile(["models", task, modelId, ".ready.json"]);
+      return Boolean(found);
+    } catch (e) { return false; }
+  }
+
+  function closeAllAiDropdowns(exceptWrap) {
+    openAiDropdowns.forEach(function (dd) {
+      if (dd !== exceptWrap) {
+        dd.classList.remove("is-open");
+        var mod = dd.closest(".module");
+        if (mod) mod.classList.remove("has-dd-open");
+      }
+    });
+  }
+
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest(".ai-dd")) {
+      closeAllAiDropdowns(null);
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeAllAiDropdowns(null);
+  });
+
+  function bindModelDropdown(ddId, taskName, groups, statusId, storeKey, stateObj, defaultId) {
+    var root = document.getElementById(ddId);
+    var statEl = document.getElementById(statusId);
+    if (!root) return;
+
+    openAiDropdowns.push(root);
+
+    var byId = {};
+    groups.forEach(function (g) {
+      g.items.forEach(function (it) {
+        byId[it.id] = { id: it.id, name: it.name, desc: it.desc, tier: g.tier, badge: g.badge };
+      });
+    });
+
+    var saved = readStore(storeKey);
+    var currentId = (saved && byId[saved]) ? saved : defaultId;
+    if (!byId[currentId]) currentId = groups[0].items[0].id;
+
+    root.innerHTML = "";
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ai-dd-btn";
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+
+    var topRow = document.createElement("span");
+    topRow.className = "ai-dd-top";
+    var tierEl = document.createElement("span");
+    tierEl.className = "ai-dd-tier";
+    var nameEl = document.createElement("span");
+    nameEl.className = "ai-dd-name";
+    var topCacheEl = document.createElement("span");
+    topCacheEl.className = "ai-dd-cached";
+    topCacheEl.textContent = "CACHED";
+    topCacheEl.style.display = "none";
+    var chevEl = document.createElement("span");
+    chevEl.className = "ai-dd-chev";
+    chevEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+    topRow.appendChild(tierEl);
+    topRow.appendChild(nameEl);
+    topRow.appendChild(topCacheEl);
+    topRow.appendChild(chevEl);
+
+    var subEl = document.createElement("span");
+    subEl.className = "ai-dd-sub";
+
+    btn.appendChild(topRow);
+    btn.appendChild(subEl);
+
+    var menu = document.createElement("div");
+    menu.className = "ai-dd-menu";
+    menu.setAttribute("role", "listbox");
+
+    var optEls = [];
+    groups.forEach(function (g) {
+      var gh = document.createElement("div");
+      gh.className = "ai-dd-group";
+      gh.textContent = g.label;
+      menu.appendChild(gh);
+
+      g.items.forEach(function (it) {
+        var opt = document.createElement("button");
+        opt.type = "button";
+        opt.className = "ai-dd-opt";
+        opt.setAttribute("role", "option");
+        opt.setAttribute("data-val", it.id);
+
+        var row = document.createElement("span");
+        row.className = "ai-dd-opt-row";
+        var title = document.createElement("span");
+        title.className = "ai-dd-opt-title";
+        title.textContent = it.name;
+        var rightWrap = document.createElement("span");
+        rightWrap.style.cssText = "display:inline-flex;align-items:center;gap:5px;flex-shrink:0;";
+        var cBadge = document.createElement("span");
+        cBadge.className = "ai-dd-cached";
+        cBadge.textContent = "CACHED";
+        cBadge.style.display = "none";
+        var chk = document.createElement("span");
+        chk.className = "ai-dd-opt-check";
+        chk.textContent = "ACTIVE";
+        rightWrap.appendChild(cBadge);
+        rightWrap.appendChild(chk);
+        row.appendChild(title);
+        row.appendChild(rightWrap);
+
+        var dsc = document.createElement("span");
+        dsc.className = "ai-dd-opt-desc";
+        dsc.textContent = it.desc;
+
+        opt.appendChild(row);
+        opt.appendChild(dsc);
+        opt.addEventListener("click", function (e) {
+          e.stopPropagation();
+          selectModel(it.id, true);
+          closeAllAiDropdowns(null);
+          btn.setAttribute("aria-expanded", "false");
+        });
+        menu.appendChild(opt);
+        optEls.push({ id: it.id, el: opt, chk: chk, cBadge: cBadge });
+      });
+    });
+
+    root.appendChild(btn);
+    root.appendChild(menu);
+
+    function syncCachedBadges() {
+      var curCached = isAiModelCached(taskName, stateObj.model);
+      topCacheEl.style.display = curCached ? "" : "none";
+      optEls.forEach(function (o) {
+        o.cBadge.style.display = isAiModelCached(taskName, o.id) ? "" : "none";
+      });
+    }
+    refreshAiCacheFns.push(syncCachedBadges);
+
+    function selectModel(id, persist) {
+      var info = byId[id] || byId[defaultId];
+      if (!info) return;
+      stateObj.model = info.id;
+      tierEl.textContent = info.badge;
+      tierEl.className = "ai-dd-tier is-" + info.tier;
+      nameEl.textContent = info.name;
+      subEl.textContent = info.desc;
+      if (statEl) statEl.textContent = "READY · " + info.name.toUpperCase();
+      optEls.forEach(function (o) {
+        var on = o.id === info.id;
+        o.el.classList.toggle("is-selected", on);
+        o.chk.style.display = on ? "" : "none";
+      });
+      syncCachedBadges();
+      if (persist) writeStore(storeKey, info.id);
+    }
+
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      syncCachedBadges();
+      var willOpen = !root.classList.contains("is-open");
+      closeAllAiDropdowns(willOpen ? root : null);
+      if (willOpen) {
+        var rect = btn.getBoundingClientRect();
+        var spaceBelow = window.innerHeight - rect.bottom;
+        menu.classList.toggle("open-up", spaceBelow < 245 && rect.top > 245);
+        root.classList.add("is-open");
+        btn.setAttribute("aria-expanded", "true");
+        var mod = root.closest(".module");
+        if (mod) mod.classList.add("has-dd-open");
+        var selOpt = menu.querySelector(".ai-dd-opt.is-selected");
+        if (selOpt) {
+          try { selOpt.scrollIntoView({ block: "nearest" }); } catch (eScr) {}
+        }
+      } else {
+        root.classList.remove("is-open");
+        btn.setAttribute("aria-expanded", "false");
+        var mod2 = root.closest(".module");
+        if (mod2) mod2.classList.remove("has-dd-open");
+      }
+    });
+
+    selectModel(currentId, false);
+  }
+
+  bindModelDropdown("depth-model-dd", "depth", DEPTH_MODEL_GROUPS, "depth-status-txt", "aether_depth_model_v1", depthUiState, "vda_base");
   bindStaticSeg("[data-dfmt]", function (b) { depthUiState.format = b.getAttribute("data-dfmt") || "16bit"; });
-  bindChipToggle("btn-depth-invert", depthUiState.invert, function (v) { depthUiState.invert = v; });
-  bindChipToggle("btn-depth-autocomp", depthUiState.autoComp, function (v) { depthUiState.autoComp = v; });
-  bindChipToggle("btn-depth-smooth", depthUiState.smooth, function (v) { depthUiState.smooth = v; });
 
-  bindStaticSeg("[data-nsrc]", function (b) { normalUiState.source = b.getAttribute("data-nsrc") || "clip"; });
+  bindModelDropdown("normal-model-dd", "normal", NORMAL_MODEL_GROUPS, "normal-status-txt", "aether_normal_model_v1", normalUiState, "normalcrafter_768");
   bindStaticSeg("[data-nstr]", function (b) { normalUiState.strength = b.getAttribute("data-nstr") || "medium"; });
-  bindChipToggle("btn-normal-flipy", normalUiState.flipY, function (v) { normalUiState.flipY = v; });
-  bindChipToggle("btn-normal-autocomp", normalUiState.autoComp, function (v) { normalUiState.autoComp = v; });
 
-  var depthRunBtn = document.getElementById("btn-depth-run");
-  if (depthRunBtn) {
-    depthRunBtn.addEventListener("click", function () {
-      setStatus("Depth Map UI ready (" + depthUiState.model.toUpperCase() + ", " + depthUiState.format.toUpperCase() + ") — function coming next.", "ok");
+  function createAiMapRunner(cfg) {
+    var btn = document.getElementById(cfg.btnId);
+    var lbl = document.getElementById(cfg.lblId);
+    var statEl = document.getElementById(cfg.statusId);
+    var pctEl = document.getElementById(cfg.pctId);
+    var fillEl = document.getElementById(cfg.fillId);
+    if (!btn) return;
+
+    var job = { running: false, aborted: false, proc: null };
+
+    function setProg(pct, msg) {
+      var p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+      if (fillEl) fillEl.style.width = p + "%";
+      if (pctEl) pctEl.textContent = p + "%";
+      if (statEl && msg) statEl.textContent = msg;
+    }
+
+    function setRunning(active) {
+      job.running = active;
+      btn.classList.toggle("is-stop", active);
+      if (lbl) lbl.textContent = active ? ("STOP " + cfg.passLabel.toUpperCase()) : cfg.defaultLabel;
+    }
+
+    function cleanupDir(fs, pathMod, dirPath) {
+      if (!dirPath || !fs) return;
+      try {
+        if (fs.existsSync(dirPath)) {
+          fs.readdirSync(dirPath).forEach(function (f) {
+            try { fs.unlinkSync(pathMod.join(dirPath, f)); } catch (eF) {}
+          });
+          fs.rmdirSync(dirPath);
+        }
+      } catch (eD) {}
+    }
+
+    btn.addEventListener("click", function () {
+      if (job.running) {
+        job.aborted = true;
+        if (job.proc) { try { job.proc.kill(); } catch (eK) {} }
+        setProg(0, "STOPPING " + cfg.passLabel.toUpperCase() + "...");
+        return;
+      }
+
+      var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (!req) { setStatus("CEP Node.js is required.", "error"); return; }
+      var fs = req("fs"), path = req("path"), os = req("os"), cp = req("child_process");
+
+      var pyExe = window.AetherCore ? window.AetherCore.findPythonExe() : "";
+      var scriptPath = window.AetherCore ? window.AetherCore.findHostScript("depth_normal_ai.py") : "";
+      if (!pyExe || !scriptPath) {
+        setStatus("Aether Core Python not found — install Core in Settings -> Core.", "error");
+        return;
+      }
+
+      job.aborted = false;
+      job.proc = null;
+      setRunning(true);
+      setProg(2, "INSPECTING SELECTED CLIP...");
+
+      runJSX("Aether.interpGetTargetLayer()", function (info) {
+        if (!info || job.aborted) {
+          setRunning(false);
+          setProg(0, job.aborted ? "STOPPED" : "READY · SELECT VIDEO CLIPS");
+          return;
+        }
+
+        var st = cfg.getState();
+        var ext = (cfg.task === "depth" && st.format === "8bit") ? ".mp4" : ".mov";
+        var baseName = String(info.name || "Clip").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_");
+        var fileName = baseName + "_" + cfg.passLabel + "_" + Date.now() + ext;
+        var baseProjDir = info.projectDir || (info.path ? path.dirname(info.path) : os.tmpdir());
+        var outDirs = (window.AetherCore && typeof window.AetherCore.ensureProjectOutputDirs === "function")
+          ? window.AetherCore.ensureProjectOutputDirs(baseProjDir, os.tmpdir())
+          : null;
+        var outDir = outDirs
+          ? (cfg.task === "depth" ? outDirs.depthDir : outDirs.normalDir)
+          : (info.path ? path.dirname(info.path) : path.join(os.tmpdir(), "Aether_AI"));
+        try { if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true }); } catch (eM) {
+          outDir = path.join(os.tmpdir(), "Aether_AI");
+          if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
+        }
+        var outPath = path.join(outDir, fileName);
+        var preRenderPath = "";
+
+        function cleanupPreRender() {
+          if (!preRenderPath) return;
+          try { if (fs.existsSync(preRenderPath)) fs.unlinkSync(preRenderPath); } catch (eRm) {}
+        }
+
+        function launchPython(preRes) {
+          if (job.aborted) {
+            cleanupPreRender();
+            setRunning(false);
+            setProg(0, "STOPPED");
+            return;
+          }
+          var args = [
+            scriptPath,
+            "--task", cfg.task,
+            "--model", st.model,
+            "--output", outPath,
+            "--src-fps", String((preRes && preRes.fps) || info.compFps || info.srcFps),
+            "--width", String((preRes && preRes.width) || info.width),
+            "--height", String((preRes && preRes.height) || info.height),
+            "--bit-depth", st.format || "16bit",
+            "--strength", st.strength || "medium",
+            "--input", preRenderPath,
+            "--start", "0",
+            "--dur", String((preRes && preRes.dur) || info.srcDur)
+          ];
+
+          var spawnOpts = { windowsHide: true };
+          if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+            spawnOpts.env = window.AetherCore.getSpawnEnv();
+          }
+          var child = cp.spawn(pyExe, args, spawnOpts);
+          job.proc = child;
+          var buf = "", errLog = "";
+
+          child.stdout.on("data", function (chunk) {
+            buf += chunk.toString("utf8");
+            var lines = buf.split(/\r?\n/);
+            buf = lines.pop();
+            for (var i = 0; i < lines.length; i++) {
+              var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
+              if (m) {
+                var p = parseInt(m[1], 10);
+                var uiP = Math.round(18 + p * 0.79);
+                setProg(Math.min(97, uiP), m[2]);
+              }
+            }
+          });
+          child.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
+          child.on("close", function (code) {
+            job.proc = null;
+            cleanupPreRender();
+            refreshAllAiModelCaches();
+
+            if (job.aborted) {
+              try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (eRm) {}
+              setRunning(false);
+              setProg(0, "STOPPED");
+              return;
+            }
+            if (code !== 0 || !fs.existsSync(outPath)) {
+              var lines = errLog.trim().split(/\r?\n/).filter(function (l) { return l.trim(); });
+              var msg = lines.slice(-1)[0] || (cfg.passLabel + " failed (exit " + code + ")");
+              setRunning(false);
+              setProg(0, msg.slice(0, 72));
+              setStatus(msg, "error");
+              return;
+            }
+
+            setProg(98, "IMPORTING TO TIMELINE...");
+            var escPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+            runJSX(
+              'Aether.importPassClip("' + escPath + '", ' + info.layerIndex + ', "' + cfg.passLabel + '", true)',
+              function () {
+                setRunning(false);
+                setProg(100, cfg.passLabel.toUpperCase() + " PASS ADDED");
+              },
+              function (errImp) {
+                setRunning(false);
+                setProg(0, errImp || "IMPORT FAILED");
+              }
+            );
+          });
+        }
+
+        var preDir = (outDirs && outDirs.preRendersDir) || os.tmpdir();
+        try { if (!fs.existsSync(preDir)) fs.mkdirSync(preDir, { recursive: true }); } catch (eMk) {}
+        var escPreDir = preDir.replace(/\\/g, "/").replace(/"/g, '\\"');
+        var safeHint = String(info.name || cfg.passLabel).replace(/[^a-zA-Z0-9._-]+/g, "_");
+        setProg(6, "PRE-RENDERING LAYER IN AE...");
+        runJSX(
+          'Aether.preRenderLayer("' + escPreDir + '", ' + info.layerIndex + ', "' + cfg.passLabel + "_" + safeHint + '")',
+          function (preRes) {
+            if (!preRes || !preRes.path || job.aborted) {
+              if (preRes && preRes.path) { preRenderPath = preRes.path; cleanupPreRender(); }
+              setRunning(false);
+              setProg(0, job.aborted ? "STOPPED" : "AE PRE-RENDER FAILED");
+              return;
+            }
+            preRenderPath = preRes.path;
+            setProg(18, "PRE-RENDER READY · STARTING AI...");
+            launchPython(preRes);
+          },
+          function (errPre) {
+            cleanupPreRender();
+            setRunning(false);
+            setProg(0, errPre || "PRE-RENDER FAILED");
+          },
+          true
+        );
+      }, function (errMsg) {
+        setRunning(false);
+        setProg(0, errMsg || "SELECT A VIDEO OR PRECOMP LAYER");
+      });
     });
   }
-  var normalRunBtn = document.getElementById("btn-normal-run");
-  if (normalRunBtn) {
-    normalRunBtn.addEventListener("click", function () {
-      setStatus("Normal Map UI ready (" + normalUiState.source.toUpperCase() + ", " + normalUiState.strength.toUpperCase() + ") — function coming next.", "ok");
-    });
-  }
+
+  createAiMapRunner({
+    task: "depth",
+    btnId: "btn-depth-run",
+    lblId: "depth-run-lbl",
+    statusId: "depth-status-txt",
+    pctId: "depth-pct-txt",
+    fillId: "depth-prog-fill",
+    defaultLabel: "GENERATE DEPTH MAP",
+    passLabel: "Depth",
+    getState: function () { return depthUiState; }
+  });
+
+  createAiMapRunner({
+    task: "normal",
+    btnId: "btn-normal-run",
+    lblId: "normal-run-lbl",
+    statusId: "normal-status-txt",
+    pctId: "normal-pct-txt",
+    fillId: "normal-prog-fill",
+    defaultLabel: "GENERATE NORMAL MAP",
+    passLabel: "Normal",
+    getState: function () { return normalUiState; }
+  });
 
   interpDedupBtn.addEventListener("click", function () {
     if (interp.running) return;
@@ -8076,7 +8565,9 @@
             var label = i2 !== -1 ? tail.slice(0, i2) : tail;
             var detail = i2 !== -1 ? tail.slice(i2 + 1) : "";
             var txt = detail ? (label.toUpperCase() + " · " + detail) : label.toUpperCase();
-            setCoreProg(isNaN(pct) ? 0 : pct, txt);
+            var pVal = isNaN(pct) ? 0 : pct;
+            setCoreProg(pVal, txt);
+            if (opts && typeof opts.onStep === "function") opts.onStep(pVal, txt);
             return;
           }
         }
@@ -8116,10 +8607,12 @@
           setCoreProg(100, "CORE READY · STANDALONE PYTHON " + ((doneObj && doneObj.python) || ""));
           refresh(true);
           setStatus("Aether Core ready at " + cleanTarget, "ok");
+          if (opts && typeof opts.onComplete === "function") opts.onComplete(true);
         } else {
           setCoreProg(0, "CORE INSTALL FAILED (EXIT " + code + ")");
           refresh(false);
           setStatus("Core setup failed. Check log details in Settings -> Core.", "error");
+          if (opts && typeof opts.onComplete === "function") opts.onComplete(false);
         }
       });
     }
@@ -8271,7 +8764,168 @@
       });
     }
 
+    var vramBtns = document.querySelectorAll("#core-vram-seg .mode-opt");
+    function syncVramSegUI() {
+      var curVram = (window.AetherCore && typeof window.AetherCore.getVramLimitGb === "function")
+        ? String(window.AetherCore.getVramLimitGb())
+        : (readStore("aether_vram_limit_gb") || "8");
+      vramBtns.forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-vram") === curVram);
+      });
+    }
+    vramBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        var val = b.getAttribute("data-vram") || "8";
+        writeStore("aether_vram_limit_gb", val);
+        syncVramSegUI();
+        setStatus(val === "0" ? "VRAM Limit set to No Limit." : ("VRAM Limit set to " + val + " GB."), "ok");
+      });
+    });
+    syncVramSegUI();
     refresh(true);
+
+    // First-run Core Setup Popup when no installed Core exists on the machine
+    (function initFirstRunCorePopup() {
+      var modal = document.getElementById("core-setup-modal");
+      var closeBtn = document.getElementById("btn-core-setup-close");
+      var changeBtn = document.getElementById("btn-cs-change");
+      var csPathIn = document.getElementById("cs-path-input");
+      var driveLbl = document.getElementById("cs-drive-lbl");
+      var driveVal = document.getElementById("cs-drive-val");
+      var driveFill = document.getElementById("cs-drive-fill");
+      var progWrap = document.getElementById("cs-prog-wrap");
+      var progStat = document.getElementById("cs-prog-status");
+      var progPct = document.getElementById("cs-prog-pct");
+      var progFill = document.getElementById("cs-prog-fill");
+      var laterBtn = document.getElementById("btn-cs-later");
+      var goBtn = document.getElementById("btn-cs-install");
+      if (!modal || !csPathIn || !goBtn) return;
+
+      function formatGb(bytes) {
+        var gb = bytes / (1024 * 1024 * 1024);
+        return gb >= 100 ? gb.toFixed(0) : (gb >= 10 ? gb.toFixed(1) : gb.toFixed(2));
+      }
+
+      function updateDriveSpace(dirPath) {
+        var m = /^([A-Za-z]):/.exec(String(dirPath || "").trim());
+        var drv = m ? m[1].toUpperCase() : "C";
+        if (driveLbl) driveLbl.textContent = "DRIVE " + drv + ": SPACE";
+        if (!cp) return;
+        if (driveVal) driveVal.textContent = "Checking...";
+        cp.execFile(
+          "powershell.exe",
+          [
+            "-NoProfile", "-Command",
+            "$d=[System.IO.DriveInfo]::new('" + drv + "'); if($d.IsReady){ Write-Output ($d.TotalFreeSpace.ToString() + '|' + $d.TotalSize.ToString()) }"
+          ],
+          { windowsHide: true },
+          function (err, stdout) {
+            if (err || !stdout) {
+              if (driveVal) driveVal.textContent = "Unavailable";
+              return;
+            }
+            var parts = String(stdout).trim().split("|");
+            var freeB = parseFloat(parts[0]);
+            var totalB = parseFloat(parts[1]);
+            if (isFinite(freeB) && isFinite(totalB) && totalB > 0) {
+              var usedPct = Math.max(0, Math.min(100, ((totalB - freeB) / totalB) * 100));
+              if (driveVal) driveVal.textContent = formatGb(freeB) + " GB free of " + formatGb(totalB) + " GB";
+              if (driveFill) driveFill.style.width = usedPct.toFixed(1) + "%";
+            }
+          }
+        );
+      }
+
+      function openSetupModal() {
+        var defDir = (window.AetherCore && (window.AetherCore.getConfiguredCoreDir() || window.AetherCore.getDefaultCoreDir())) || "";
+        csPathIn.value = defDir;
+        updateDriveSpace(defDir);
+        if (progWrap) progWrap.style.display = "none";
+        goBtn.disabled = false;
+        goBtn.textContent = "Install";
+        if (laterBtn) laterBtn.disabled = false;
+        if (changeBtn) changeBtn.disabled = false;
+        modal.classList.add("open");
+        modal.setAttribute("aria-hidden", "false");
+      }
+
+      function closeSetupModal() {
+        if (coreState.running) return;
+        modal.classList.remove("open");
+        modal.setAttribute("aria-hidden", "true");
+      }
+
+      if (closeBtn) closeBtn.addEventListener("click", closeSetupModal);
+      if (laterBtn) laterBtn.addEventListener("click", closeSetupModal);
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeSetupModal();
+      });
+
+      csPathIn.addEventListener("change", function () {
+        var norm = normalizePickedDir(csPathIn.value);
+        if (norm) csPathIn.value = norm;
+        updateDriveSpace(csPathIn.value);
+      });
+
+      if (changeBtn) {
+        changeBtn.addEventListener("click", function () {
+          if (coreState.running) return;
+          pickCoreFolderDialog("Select Install Location for Aether Core", function (chosenDir) {
+            if (!chosenDir) return;
+            csPathIn.value = chosenDir;
+            updateDriveSpace(chosenDir);
+          });
+        });
+      }
+
+      goBtn.addEventListener("click", function () {
+        if (coreState.running) return;
+        var target = normalizePickedDir(csPathIn.value);
+        if (!target) {
+          setStatus("Choose a valid install folder first.", "warn");
+          return;
+        }
+        csPathIn.value = target;
+        if (progWrap) progWrap.style.display = "flex";
+        if (progStat) progStat.textContent = "STARTING CORE INSTALL...";
+        if (progPct) progPct.textContent = "2%";
+        if (progFill) progFill.style.width = "2%";
+        goBtn.disabled = true;
+        goBtn.textContent = "Installing...";
+        if (laterBtn) laterBtn.disabled = true;
+        if (changeBtn) changeBtn.disabled = true;
+        csPathIn.disabled = true;
+
+        runInstaller("Install", target, {
+          onStep: function (pct, txt) {
+            if (progFill) progFill.style.width = Math.max(0, Math.min(100, Math.round(pct))) + "%";
+            if (progPct) progPct.textContent = Math.round(pct) + "%";
+            if (progStat && txt) progStat.textContent = txt;
+          },
+          onComplete: function (ok) {
+            goBtn.disabled = false;
+            goBtn.textContent = ok ? "Installed" : "Retry Install";
+            if (laterBtn) laterBtn.disabled = false;
+            if (changeBtn) changeBtn.disabled = false;
+            csPathIn.disabled = false;
+            if (ok) {
+              if (progFill) progFill.style.width = "100%";
+              if (progPct) progPct.textContent = "100%";
+              if (progStat) progStat.textContent = "AETHER CORE READY";
+              updateDriveSpace(target);
+              setTimeout(function () {
+                modal.classList.remove("open");
+                modal.setAttribute("aria-hidden", "true");
+              }, 650);
+            }
+          }
+        });
+      });
+
+      if (!getInstalledSourceDir()) {
+        setTimeout(openSetupModal, 220);
+      }
+    })();
   })();
 
   // ---------------------------------------------------------

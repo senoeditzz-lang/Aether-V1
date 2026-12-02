@@ -1,0 +1,1055 @@
+"""
+Aether On-Demand AI Depth Map & Normal Map Engine
+- Checks <Core>/models/<task>/<model_id>/.ready.json before running
+- Downloads ONLY the selected model (and lazy runtime packages if missing) on demand
+- Supports AE video layers, precomps (PNG frame chunks), 16-bit/8-bit depth, and tangent normal strength
+Streams 'PROGRESS:<pct>:<status>' lines for real-time CEP UI progress.
+"""
+import argparse
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+
+import imageio_ffmpeg
+import numpy as np
+from PIL import Image
+
+from aether_paths import find_core_file, get_writable_core_dir
+
+# Keep all HuggingFace, Xet, Torch, Timm, Pip, and Temp caches strictly inside active Core (never C:\Users\...\.cache)
+_cache_root = get_writable_core_dir("cache")
+_tmp_root = os.path.join(_cache_root, "tmp")
+os.makedirs(_tmp_root, exist_ok=True)
+os.environ["XDG_CACHE_HOME"] = _cache_root
+os.environ["HF_HOME"] = os.path.join(_cache_root, "huggingface")
+os.environ["HUGGINGFACE_HUB_CACHE"] = os.path.join(_cache_root, "huggingface", "hub")
+os.environ["HF_XET_CACHE"] = os.path.join(_cache_root, "huggingface", "xet")
+os.environ["TORCH_HOME"] = os.path.join(_cache_root, "torch")
+os.environ["TIMM_CACHE_DIR"] = os.path.join(_cache_root, "timm")
+os.environ["PIP_CACHE_DIR"] = os.path.join(_cache_root, "pip")
+os.environ["TMP"] = _tmp_root
+os.environ["TEMP"] = _tmp_root
+
+
+def progress(pct, msg):
+    print(f"PROGRESS:{int(max(0, min(100, pct)))}:{msg}", flush=True)
+
+
+DEPTH_MODELS = {
+    "vda_small": {
+        "name": "Video Depth Anything Small",
+        "backend": "vda",
+        "repo": "depth-anything/Video-Depth-Anything-Small",
+        "code_zip": "https://github.com/DepthAnything/Video-Depth-Anything/archive/refs/heads/main.zip",
+        "code_name": "Video-Depth-Anything",
+        "encoder": "vits",
+        "ckpt": "video_depth_anything_vits.pth",
+    },
+    "da_v2_small": {
+        "name": "Depth Anything V2 Small",
+        "backend": "onnx_da2",
+        "repo": "onnx-community/depth-anything-v2-small",
+        "onnx_url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx",
+    },
+    "da3_small": {
+        "name": "Depth Anything 3 Small",
+        "backend": "da3",
+        "repo": "depth-anything/DA3-SMALL",
+        "code_zip": "https://github.com/ByteDance-Seed/Depth-Anything-3/archive/refs/heads/main.zip",
+        "code_name": "Depth-Anything-3",
+    },
+    "vda_base": {
+        "name": "Video Depth Anything Base",
+        "backend": "vda",
+        "repo": "depth-anything/Video-Depth-Anything-Base",
+        "code_zip": "https://github.com/DepthAnything/Video-Depth-Anything/archive/refs/heads/main.zip",
+        "code_name": "Video-Depth-Anything",
+        "encoder": "vitb",
+        "ckpt": "video_depth_anything_vitb.pth",
+    },
+    "da3_base": {
+        "name": "Depth Anything 3 Base",
+        "backend": "da3",
+        "repo": "depth-anything/DA3-BASE",
+        "code_zip": "https://github.com/ByteDance-Seed/Depth-Anything-3/archive/refs/heads/main.zip",
+        "code_name": "Depth-Anything-3",
+    },
+    "moge2_base": {
+        "name": "MoGe-2 Base",
+        "backend": "moge",
+        "repo": "Ruicheng/moge-2-vitb-normal",
+        "code_zip": "https://github.com/microsoft/MoGe/archive/refs/heads/main.zip",
+        "code_name": "MoGe",
+        "version": "v2",
+    },
+    "vda_large": {
+        "name": "Video Depth Anything Large",
+        "backend": "vda",
+        "repo": "depth-anything/Video-Depth-Anything-Large",
+        "code_zip": "https://github.com/DepthAnything/Video-Depth-Anything/archive/refs/heads/main.zip",
+        "code_name": "Video-Depth-Anything",
+        "encoder": "vitl",
+        "ckpt": "video_depth_anything_vitl.pth",
+    },
+    "depth_pro": {
+        "name": "Apple Depth Pro",
+        "backend": "depth_pro",
+        "repo": "apple/DepthPro",
+        "code_zip": "https://github.com/apple/ml-depth-pro/archive/refs/heads/main.zip",
+        "code_name": "ml-depth-pro",
+    },
+    "moge3_large": {
+        "name": "MoGe-3 Large",
+        "backend": "moge",
+        "repo": "Ruicheng/moge-3-vitl",
+        "code_zip": "https://github.com/microsoft/MoGe/archive/refs/heads/main.zip",
+        "code_name": "MoGe",
+        "version": "v3",
+    },
+    "depthcrafter": {
+        "name": "DepthCrafter",
+        "backend": "depthcrafter",
+        "repo": "tencent/DepthCrafter",
+        "code_zip": "https://github.com/Tencent/DepthCrafter/archive/refs/heads/main.zip",
+        "code_name": "DepthCrafter",
+    },
+}
+
+NORMAL_MODELS = {
+    "dsine": {
+        "name": "DSINE",
+        "backend": "dsine",
+        "repo": "camenduru/DSINE",
+        "code_zip": "https://github.com/baegwangbin/DSINE/archive/refs/heads/main.zip",
+        "code_name": "DSINE",
+        "ckpt": "dsine.pt",
+    },
+    "stablenormal_turbo": {
+        "name": "StableNormal Turbo",
+        "backend": "stablenormal",
+        "repo": "Stable-X/yoso-normal-v0-3",
+        "code_zip": "https://github.com/Stable-X/StableNormal/archive/refs/heads/main.zip",
+        "code_name": "StableNormal",
+        "yoso": True,
+    },
+    "normalcrafter_512": {
+        "name": "NormalCrafter (512p)",
+        "backend": "normalcrafter",
+        "repo": "Yanrui95/NormalCrafter",
+        "code_zip": "https://github.com/Binyr/NormalCrafter/archive/refs/heads/main.zip",
+        "code_name": "NormalCrafter",
+        "max_res": 512,
+        "offload": False,
+    },
+    "normalcrafter_768": {
+        "name": "NormalCrafter (768p Offload)",
+        "backend": "normalcrafter",
+        "repo": "Yanrui95/NormalCrafter",
+        "code_zip": "https://github.com/Binyr/NormalCrafter/archive/refs/heads/main.zip",
+        "code_name": "NormalCrafter",
+        "max_res": 768,
+        "offload": True,
+    },
+    "moge2_base": {
+        "name": "MoGe-2 Base",
+        "backend": "moge",
+        "repo": "Ruicheng/moge-2-vitb-normal",
+        "code_zip": "https://github.com/microsoft/MoGe/archive/refs/heads/main.zip",
+        "code_name": "MoGe",
+        "version": "v2",
+    },
+    "lotus": {
+        "name": "Lotus (Discriminative)",
+        "backend": "lotus",
+        "repo": "jingheya/lotus-normal-d-v1-1",
+        "code_zip": "https://github.com/EnVision-Research/Lotus/archive/refs/heads/main.zip",
+        "code_name": "Lotus",
+    },
+    "normalcrafter_1024": {
+        "name": "NormalCrafter (1024p)",
+        "backend": "normalcrafter",
+        "repo": "Yanrui95/NormalCrafter",
+        "code_zip": "https://github.com/Binyr/NormalCrafter/archive/refs/heads/main.zip",
+        "code_name": "NormalCrafter",
+        "max_res": 1024,
+        "offload": True,
+    },
+    "moge3_large": {
+        "name": "MoGe-3 Large",
+        "backend": "moge",
+        "repo": "Ruicheng/moge-3-vitl",
+        "code_zip": "https://github.com/microsoft/MoGe/archive/refs/heads/main.zip",
+        "code_name": "MoGe",
+        "version": "v3",
+    },
+    "stablenormal_full": {
+        "name": "StableNormal (Full)",
+        "backend": "stablenormal",
+        "repo": "Stable-X/yoso-normal-v1-8-1",
+        "code_zip": "https://github.com/Stable-X/StableNormal/archive/refs/heads/main.zip",
+        "code_name": "StableNormal",
+        "yoso": True,
+    },
+}
+
+
+def get_ffmpeg_exe():
+    ff = find_core_file("bin", "ffmpeg.exe", min_size=1000000)
+    return ff if ff else imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def has_nvidia_gpu():
+    try:
+        r = subprocess.run(["nvidia-smi"], capture_output=True, text=True, timeout=5)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def download_file_stream(url, dest_path, label, base_pct=5, span_pct=20):
+    os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+    part = dest_path + ".part"
+    req = urllib.request.Request(url, headers={"User-Agent": "Aether-Core/2.0"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        total = int(resp.headers.get("Content-Length") or 0)
+        done = 0
+        with open(part, "wb") as out:
+            while True:
+                chunk = resp.read(262144)
+                if not chunk:
+                    break
+                out.write(chunk)
+                done += len(chunk)
+                if total > 0:
+                    pct = base_pct + int(span_pct * min(1.0, done / float(total)))
+                    progress(pct, f"DOWNLOADING {label} ({done // (1024 * 1024)}/{max(1, total // (1024 * 1024))} MB)...")
+    if os.path.exists(dest_path):
+        os.remove(dest_path)
+    os.replace(part, dest_path)
+
+
+def ensure_code_repo(spec):
+    code_name = spec.get("code_name")
+    code_zip = spec.get("code_zip")
+    if not code_name or not code_zip:
+        return ""
+    repo_dir = get_writable_core_dir("repos", code_name)
+    marker = os.path.join(repo_dir, ".repo_ready")
+    if os.path.exists(marker):
+        return repo_dir
+
+    progress(8, f"FETCHING {code_name.upper()} ENGINE...")
+    tmp_zip = os.path.join(repo_dir, "_src.zip")
+    download_file_stream(code_zip, tmp_zip, code_name, base_pct=8, span_pct=6)
+
+    extract_tmp = os.path.join(repo_dir, "_extract")
+    if os.path.exists(extract_tmp):
+        shutil.rmtree(extract_tmp, ignore_errors=True)
+    with zipfile.ZipFile(tmp_zip, "r") as zf:
+        zf.extractall(extract_tmp)
+    os.remove(tmp_zip)
+
+    entries = [os.path.join(extract_tmp, e) for e in os.listdir(extract_tmp)]
+    src_root = entries[0] if len(entries) == 1 and os.path.isdir(entries[0]) else extract_tmp
+    for item in os.listdir(src_root):
+        s = os.path.join(src_root, item)
+        d = os.path.join(repo_dir, item)
+        if os.path.exists(d):
+            if os.path.isdir(d):
+                shutil.rmtree(d, ignore_errors=True)
+            else:
+                os.remove(d)
+        shutil.move(s, d)
+    shutil.rmtree(extract_tmp, ignore_errors=True)
+    with open(marker, "w", encoding="utf-8") as fh:
+        fh.write("ok\n")
+    return repo_dir
+
+
+def pip_install(args_list, label="INSTALLING AI PACKAGES..."):
+    progress(10, label)
+    cmd = [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--no-warn-script-location"] + list(args_list)
+    proc = subprocess.run(cmd, capture_output=True, text=True, errors="ignore")
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-3:]
+        raise RuntimeError("pip install failed: " + " | ".join(tail))
+
+
+def ensure_torch_runtime(needs_diffusers=False):
+    need_torch = False
+    try:
+        import torch
+        if has_nvidia_gpu() and not torch.cuda.is_available():
+            need_torch = True
+    except ImportError:
+        need_torch = True
+
+    if need_torch:
+        if has_nvidia_gpu():
+            pip_install(
+                ["--upgrade", "--index-url", "https://download.pytorch.org/whl/cu128", "torch", "torchvision"],
+                "INSTALLING PYTORCH GPU (CUDA 12.8)...",
+            )
+        else:
+            pip_install(["--upgrade", "torch", "torchvision"], "INSTALLING PYTORCH RUNTIME...")
+
+    pkgs = []
+    for mod, pkg in [
+        ("huggingface_hub", "huggingface_hub"),
+        ("safetensors", "safetensors"),
+        ("einops", "einops"),
+        ("timm", "timm"),
+        ("scipy", "scipy"),
+        ("cv2", "opencv-python-headless"),
+        ("transformers", "transformers"),
+        ("accelerate", "accelerate"),
+        ("omegaconf", "omegaconf"),
+        ("easydict", "easydict"),
+        ("tqdm", "tqdm"),
+    ]:
+        try:
+            __import__(mod)
+        except ImportError:
+            pkgs.append(pkg)
+    if needs_diffusers:
+        try:
+            __import__("diffusers")
+        except ImportError:
+            pkgs.append("diffusers")
+    if pkgs:
+        pip_install(pkgs, "INSTALLING MODEL DEPENDENCIES...")
+
+
+def ensure_backend_packages(backend, spec):
+    """Install any backend-specific helper packages once alongside model download."""
+    extra_specs = {
+        "vda": [("easydict", "easydict"), ("tqdm", "tqdm")],
+        "da3": [("addict", "addict"), ("trimesh", "trimesh"), ("plyfile", "plyfile")],
+        "depth_pro": [("pillow_heif", "pillow-heif"), ("matplotlib", "matplotlib")],
+        "depthcrafter": [("diffusers", "diffusers"), ("peft", "peft")],
+        "dsine": [("matplotlib", "matplotlib"), ("geffnet", "geffnet")],
+        "stablenormal": [("diffusers", "diffusers"), ("peft", "peft")],
+        "normalcrafter": [("diffusers", "diffusers"), ("peft", "peft")],
+        "lotus": [("diffusers", "diffusers"), ("peft", "peft")],
+        "moge": [("trimesh", "trimesh"), ("matplotlib", "matplotlib"), ("click", "click")],
+    }
+    to_install = []
+    for mod, pkg in extra_specs.get(backend, []):
+        try:
+            __import__(mod)
+        except ImportError:
+            to_install.append(pkg)
+
+    if backend == "moge":
+        try:
+            try:
+                __import__("utils3d_moge")
+            except ImportError:
+                __import__("utils3d")
+        except ImportError:
+            to_install.append("https://github.com/EasternJournalist/utils3d-moge/archive/62f09d58509485564e24d5d9f6aac9ee9ebc0c37.zip")
+        if spec.get("version") == "v3":
+            try:
+                __import__("flex_gemm")
+            except ImportError:
+                to_install.append("https://github.com/JeffreyXiang/FlexGEMM/archive/b2fadb29d41846c7981ade6801ffc689fae119cf.zip")
+
+    if to_install:
+        pip_install(to_install, f"INSTALLING {spec['name'].upper()} HELPER PACKAGES...")
+
+
+def ensure_model_downloaded(task, model_id, spec):
+    model_dir = get_writable_core_dir("models", task, model_id)
+    ready_file = os.path.join(model_dir, ".ready.json")
+    backend = spec["backend"]
+
+    if backend == "onnx_da2":
+        onnx_path = os.path.join(model_dir, "model.onnx")
+        if not (os.path.exists(ready_file) and os.path.exists(onnx_path) and os.path.getsize(onnx_path) > 1000000):
+            progress(6, f"DOWNLOADING {spec['name'].upper()}...")
+            download_file_stream(spec["onnx_url"], onnx_path, spec["name"], base_pct=6, span_pct=22)
+            with open(ready_file, "w", encoding="utf-8") as fh:
+                json.dump({"id": model_id, "task": task, "backend": backend, "deps_ok": True}, fh)
+        else:
+            progress(12, f"USING CACHED {spec['name'].upper()}...")
+        return model_dir, ""
+
+    needs_diffusers = backend in ("depthcrafter", "stablenormal", "normalcrafter", "lotus")
+    ready_meta = {}
+    if os.path.exists(ready_file):
+        try:
+            with open(ready_file, "r", encoding="utf-8") as fh:
+                ready_meta = json.load(fh) or {}
+        except Exception:
+            ready_meta = {}
+
+    if not ready_meta.get("deps_ok"):
+        ensure_torch_runtime(needs_diffusers=needs_diffusers)
+        ensure_backend_packages(backend, spec)
+
+    code_dir = ensure_code_repo(spec)
+
+    if not os.path.exists(ready_file) or not ready_meta.get("deps_ok"):
+        if not os.path.exists(ready_file):
+            progress(18, f"DOWNLOADING {spec['name'].upper()} WEIGHTS...")
+            from huggingface_hub import snapshot_download
+            snapshot_download(
+                repo_id=spec["repo"],
+                local_dir=model_dir,
+                cache_dir=os.path.join(_cache_root, "huggingface", "hub"),
+                local_dir_use_symlinks=False,
+            )
+        with open(ready_file, "w", encoding="utf-8") as fh:
+            json.dump({"id": model_id, "task": task, "repo": spec["repo"], "deps_ok": True}, fh)
+    else:
+        progress(18, f"USING CACHED {spec['name'].upper()}...")
+
+    return model_dir, code_dir
+
+
+def resolve_vram_budget(cli_limit=None):
+    if cli_limit is not None and cli_limit >= 0:
+        gb = int(cli_limit)
+    else:
+        try:
+            gb = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "8") or "8")
+        except ValueError:
+            gb = 8
+    if gb == 0:
+        return {"limit_gb": 0, "max_res": 1024, "window": 24, "pin_vram": True}
+    if gb >= 8:
+        return {"limit_gb": gb, "max_res": 768, "window": 16, "pin_vram": True}
+    if gb >= 6:
+        return {"limit_gb": gb, "max_res": 640, "window": 12, "pin_vram": False}
+    return {"limit_gb": gb, "max_res": 512, "window": 8, "pin_vram": False}
+
+
+def apply_torch_vram_settings(vram_cfg):
+    import torch
+    if torch.cuda.is_available():
+        torch.backends.cudnn.benchmark = True
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        lim = vram_cfg.get("limit_gb", 0)
+        if lim > 0:
+            try:
+                total_gb = torch.cuda.get_device_properties(0).total_memory / float(1024 ** 3)
+                frac = max(0.15, min(1.0, float(lim) / max(0.5, total_gb)))
+                torch.cuda.set_per_process_memory_fraction(frac, 0)
+            except Exception:
+                pass
+
+
+def probe_video(ffmpeg_exe, path):
+    p = subprocess.run([ffmpeg_exe, "-hide_banner", "-i", path], capture_output=True, text=True, errors="ignore")
+    txt = p.stderr or ""
+    m = re.search(r"(\d{2,5})x(\d{2,5})", txt)
+    w, h = (int(m.group(1)), int(m.group(2))) if m else (1920, 1080)
+    mfps = re.search(r"(\d+(?:\.\d+)?)\s*fps", txt)
+    fps = float(mfps.group(1)) if mfps else 24.0
+    mdur = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", txt)
+    dur = (int(mdur.group(1)) * 3600 + int(mdur.group(2)) * 60 + float(mdur.group(3))) if mdur else 0.0
+    return w, h, fps, dur
+
+
+def _read_exact(stream, n_bytes):
+    chunks = []
+    rem = n_bytes
+    while rem > 0:
+        part = stream.read(rem)
+        if not part:
+            break
+        chunks.append(part)
+        rem -= len(part)
+    if not chunks:
+        return b""
+    return b"".join(chunks)
+
+
+def iter_stream_chunks(ffmpeg_exe, video_path, frames_dir, start_s, dur_s, target_w, target_h, fps, chunk_size):
+    if frames_dir and os.path.isdir(frames_dir):
+        cmd = [
+            ffmpeg_exe, "-hide_banner", "-loglevel", "error",
+            "-framerate", f"{fps:.6f}", "-i", os.path.join(frames_dir, "f_%06d.png"),
+            "-vf", f"scale={target_w}:{target_h}:flags=lanczos",
+            "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
+        ]
+    else:
+        cmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error"]
+        if start_s and start_s > 0.0005:
+            cmd += ["-ss", f"{start_s:.6f}"]
+        cmd += ["-i", video_path]
+        if dur_s and dur_s > 0:
+            cmd += ["-t", f"{dur_s:.6f}"]
+        cmd += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+
+    dec = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    frame_bytes = target_w * target_h * 3
+    try:
+        while True:
+            buf = []
+            for _ in range(chunk_size):
+                raw = _read_exact(dec.stdout, frame_bytes)
+                if len(raw) < frame_bytes:
+                    break
+                buf.append(np.frombuffer(raw, dtype=np.uint8).reshape(target_h, target_w, 3))
+            if not buf:
+                break
+            yield np.stack(buf, axis=0)
+    finally:
+        try:
+            dec.stdout.close()
+        except Exception:
+            pass
+        err = dec.stderr.read().decode(errors="ignore")
+        dec.wait()
+        if dec.returncode != 0 and err:
+            raise RuntimeError(err)
+
+
+class PassStreamWriter:
+    def __init__(self, ffmpeg_exe, task, out_path, fps, w, h, bit_depth="16bit", strength="medium"):
+        self.task = task
+        self.is_16 = (task == "depth" and bit_depth == "16bit")
+        self.scale_xy = {"soft": 0.65, "medium": 1.0, "sharp": 1.5}.get(strength, 1.0)
+        self.lo = None
+        self.hi = None
+
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        in_pix = "rgb48le" if self.is_16 else "rgb24"
+        if task == "depth" and not self.is_16:
+            vcodec = ["-c:v", "libx264", "-crf", "14", "-preset", "fast", "-pix_fmt", "yuv420p"]
+        else:
+            vcodec = ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]
+
+        cmd = [
+            ffmpeg_exe, "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "rawvideo", "-pix_fmt", in_pix, "-s", f"{w}x{h}", "-r", f"{fps:.6f}", "-i", "pipe:0",
+        ] + vcodec + ["-movflags", "+faststart", out_path]
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def write_frame(self, arr):
+        if self.task == "depth":
+            cur_lo = float(np.percentile(arr, 0.5))
+            cur_hi = float(np.percentile(arr, 99.5))
+            if self.lo is None:
+                self.lo, self.hi = cur_lo, cur_hi
+            else:
+                self.lo = 0.88 * self.lo + 0.12 * cur_lo
+                self.hi = 0.88 * self.hi + 0.12 * cur_hi
+            denom = max(1e-6, self.hi - self.lo)
+            norm = np.clip((arr - self.lo) / denom, 0.0, 1.0)
+            if self.is_16:
+                g16 = (norm * 65535.0 + 0.5).astype(np.uint16)
+                self.proc.stdin.write(np.stack([g16, g16, g16], axis=-1).tobytes())
+            else:
+                g8 = (norm * 255.0 + 0.5).astype(np.uint8)
+                self.proc.stdin.write(np.stack([g8, g8, g8], axis=-1).tobytes())
+        else:
+            nrm = arr.copy()
+            if abs(self.scale_xy - 1.0) > 1e-3:
+                nrm[..., 0] *= self.scale_xy
+                nrm[..., 1] *= self.scale_xy
+                mag = np.sqrt(np.sum(nrm * nrm, axis=-1, keepdims=True)) + 1e-8
+                nrm = nrm / mag
+            rgb = np.clip((nrm * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+            self.proc.stdin.write(rgb.tobytes())
+
+    def close(self):
+        try:
+            self.proc.stdin.close()
+        except Exception:
+            pass
+        err = self.proc.stderr.read().decode(errors="ignore")
+        self.proc.wait()
+        if self.proc.returncode != 0:
+            raise RuntimeError(err or f"FFmpeg {self.task} encode failed")
+
+
+def resize_map(arr_2d_or_3d, out_w, out_h):
+    if arr_2d_or_3d.ndim == 2:
+        im = Image.fromarray(arr_2d_or_3d.astype(np.float32), mode="F")
+        return np.array(im.resize((out_w, out_h), Image.BILINEAR), dtype=np.float32)
+    chans = []
+    for c in range(arr_2d_or_3d.shape[2]):
+        im = Image.fromarray(arr_2d_or_3d[:, :, c].astype(np.float32), mode="F")
+        chans.append(np.array(im.resize((out_w, out_h), Image.BILINEAR), dtype=np.float32))
+    out = np.stack(chans, axis=-1)
+    mag = np.sqrt(np.sum(out * out, axis=-1, keepdims=True)) + 1e-8
+    return out / mag
+
+
+def _cuda_amp_ctx():
+    import torch
+    if torch.cuda.is_available():
+        return torch.amp.autocast("cuda", dtype=torch.float16)
+    from contextlib import nullcontext
+    return nullcontext()
+
+
+def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram_cfg):
+    backend = spec["backend"]
+    if backend == "onnx_da2":
+        import onnxruntime as ort
+        ort.set_default_logger_severity(3)
+        so = ort.SessionOptions()
+        so.enable_mem_pattern = False
+        avail = set(ort.get_available_providers())
+        providers = [p for p in ("CUDAExecutionProvider", "DmlExecutionProvider", "CPUExecutionProvider") if p in avail]
+        sess = ort.InferenceSession(os.path.join(model_dir, "model.onnx"), sess_options=so, providers=providers)
+        in_name = sess.get_inputs()[0].name
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+
+        def infer(chunk):
+            res = []
+            for i in range(chunk.shape[0]):
+                im = Image.fromarray(chunk[i]).resize((518, 518), Image.BICUBIC)
+                x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
+                x = np.transpose(x, (2, 0, 1))[None, ...].astype(np.float32)
+                pred = sess.run(None, {in_name: x})[0].squeeze()
+                res.append(resize_map(pred, out_w, out_h))
+            return res
+
+        return 1, infer
+
+    import torch
+    apply_torch_vram_settings(vram_cfg)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    dev_str = "cuda" if device.type == "cuda" else "cpu"
+
+    if backend == "vda":
+        sys.path.insert(0, code_dir)
+        from video_depth_anything.video_depth import VideoDepthAnything
+        cfg = {
+            "vits": {"encoder": "vits", "features": 64, "out_channels": [48, 96, 192, 384]},
+            "vitb": {"encoder": "vitb", "features": 128, "out_channels": [96, 192, 384, 768]},
+            "vitl": {"encoder": "vitl", "features": 256, "out_channels": [256, 512, 1024, 1024]},
+        }[spec["encoder"]]
+        model = VideoDepthAnything(**cfg)
+        ckpt = os.path.join(model_dir, spec["ckpt"])
+        if not os.path.exists(ckpt):
+            cands = glob.glob(os.path.join(model_dir, "*.pth")) + glob.glob(os.path.join(model_dir, "*.safetensors"))
+            ckpt = cands[0]
+        model.load_state_dict(torch.load(ckpt, map_location="cpu"), strict=True)
+        model = model.to(device).eval()
+
+        # Scale VDA short-side (multiple of 14) and temporal window to strictly fit VRAM budget
+        lim = vram_cfg.get("limit_gb", 8)
+        if lim == 0:
+            short_target, win_frames = 518, 24
+        elif lim >= 8:
+            short_target, win_frames = 448, 16
+        elif lim >= 6:
+            short_target, win_frames = 364, 12
+        else:
+            short_target, win_frames = 280, 8
+
+        # Compute 14-aligned working dimensions preserving aspect ratio
+        if out_w >= out_h:
+            rh = max(14, (short_target // 14) * 14)
+            rw = max(14, (int(round(out_w * (rh / float(max(1, out_h))))) // 14) * 14)
+        else:
+            rw = max(14, (short_target // 14) * 14)
+            rh = max(14, (int(round(out_h * (rw / float(max(1, out_w))))) // 14) * 14)
+
+        mean = torch.tensor([0.485, 0.456, 0.406], device=device, dtype=torch.float32).view(1, 1, 3, 1, 1)
+        std = torch.tensor([0.229, 0.224, 0.225], device=device, dtype=torch.float32).view(1, 1, 3, 1, 1)
+
+        def infer(chunk):
+            t_len = chunk.shape[0]
+            resized = np.stack([
+                np.asarray(Image.fromarray(chunk[i]).resize((rw, rh), Image.BICUBIC), dtype=np.uint8)
+                for i in range(t_len)
+            ], axis=0)
+            ten = torch.from_numpy(resized).to(device=device, dtype=torch.float32)
+            ten = ten.permute(0, 3, 1, 2).unsqueeze(0).div_(255.0)
+            ten = (ten - mean) / std
+            with torch.inference_mode(), _cuda_amp_ctx():
+                depth = model.forward(ten)[0]  # [T, rh, rw]
+            out_list = []
+            for i in range(t_len):
+                d_np = depth[i].detach().float().cpu().numpy()
+                out_list.append(resize_map(d_np, out_w, out_h))
+            del ten, depth
+            if lim > 0 and lim <= 6 and device.type == "cuda":
+                torch.cuda.empty_cache()
+            return out_list
+
+        return win_frames, infer
+
+    if backend == "da3":
+        import types
+
+        class _Da3Stub(types.ModuleType):
+            __path__ = []
+            def __getattr__(self, k):
+                if k.startswith("__"):
+                    raise AttributeError(k)
+                sub = _Da3Stub(f"{self.__name__}.{k}")
+                setattr(self, k, sub)
+                return sub
+            def __call__(self, *a, **kw):
+                return None
+
+        for _m in ("depth_anything_3.utils.export", "depth_anything_3.utils.pose_align"):
+            sys.modules.setdefault(_m, _Da3Stub(_m))
+        sys.path.insert(0, os.path.join(code_dir, "src"))
+        sys.path.insert(0, code_dir)
+        from depth_anything_3.api import DepthAnything3
+        model = DepthAnything3.from_pretrained(model_dir).to(device=device).eval()
+
+        def infer(chunk):
+            imgs = [Image.fromarray(chunk[i]) for i in range(chunk.shape[0])]
+            with torch.inference_mode(), _cuda_amp_ctx():
+                pred = model.inference(imgs)
+            return [resize_map(pred.depth[i], out_w, out_h) for i in range(chunk.shape[0])]
+
+        return min(8, vram_cfg["window"]), infer
+
+    if backend == "moge":
+        try:
+            try:
+                __import__("utils3d_moge")
+            except ImportError:
+                __import__("utils3d")
+        except ImportError:
+            pip_install(
+                ["https://github.com/EasternJournalist/utils3d-moge/archive/62f09d58509485564e24d5d9f6aac9ee9ebc0c37.zip"],
+                "INSTALLING MOGE 3D UTILITIES...",
+            )
+        sys.path.insert(0, code_dir)
+        if spec.get("version") == "v3":
+            try:
+                __import__("flex_gemm")
+            except ImportError:
+                pip_install(
+                    ["https://github.com/JeffreyXiang/FlexGEMM/archive/b2fadb29d41846c7981ade6801ffc689fae119cf.zip"],
+                    "INSTALLING MOGE-3 SPARSE KERNELS...",
+                )
+            from moge.model.v3 import MoGeModel as cls
+        else:
+            from moge.model.v2 import MoGeModel as cls
+        ckpt = os.path.join(model_dir, "model.pt")
+        if not os.path.exists(ckpt):
+            cands = glob.glob(os.path.join(model_dir, "*.pt")) + glob.glob(os.path.join(model_dir, "*.safetensors"))
+            if not cands:
+                raise FileNotFoundError(f"MoGe checkpoint not found in {model_dir}")
+            ckpt = cands[0]
+        model = cls.from_pretrained(ckpt).to(device).eval()
+
+        def infer(chunk):
+            res_list = []
+            with torch.inference_mode(), _cuda_amp_ctx():
+                for i in range(chunk.shape[0]):
+                    ten = torch.from_numpy(chunk[i]).to(device=device, dtype=torch.float32).div_(255.0).permute(2, 0, 1)
+                    res = model.infer(ten)
+                    if task == "normal":
+                        res_list.append(resize_map(res["normal"].detach().float().cpu().numpy(), out_w, out_h))
+                    else:
+                        d = res["depth"].detach().float().cpu().numpy()
+                        d = np.where(np.isfinite(d) & (d > 0), 1.0 / (d + 1e-4), 0.0)
+                        res_list.append(resize_map(d, out_w, out_h))
+            return res_list
+
+        return 1, infer
+
+    if backend == "depth_pro":
+        sys.path.insert(0, os.path.join(code_dir, "src"))
+        import depth_pro
+        from depth_pro.depth_pro import DEFAULT_MONODEPTH_CONFIG_DICT
+        ckpt = os.path.join(model_dir, "depth_pro.pt")
+        if not os.path.exists(ckpt):
+            ckpt = glob.glob(os.path.join(model_dir, "*.pt"))[0]
+        cfg = DEFAULT_MONODEPTH_CONFIG_DICT
+        cfg.checkpoint_uri = ckpt
+        model, transform = depth_pro.create_model_and_transforms(
+            config=cfg, device=device, precision=torch.float16 if device.type == "cuda" else torch.float32
+        )
+        model.eval()
+
+        def infer(chunk):
+            res_list = []
+            with torch.inference_mode(), _cuda_amp_ctx():
+                for i in range(chunk.shape[0]):
+                    inp = transform(Image.fromarray(chunk[i])).to(device)
+                    pred = model.infer(inp)["depth"].detach().float().cpu().numpy()
+                    inv = np.where(np.isfinite(pred) & (pred > 0), 1.0 / (pred + 1e-4), 0.0)
+                    res_list.append(resize_map(inv, out_w, out_h))
+            return res_list
+
+        return 1, infer
+
+    if backend == "depthcrafter":
+        sys.path.insert(0, code_dir)
+        from depthcrafter.depth_crafter_ppl import DepthCrafterPipeline
+        from depthcrafter.unet import DiffusersUNetSpatioTemporalConditionModelDepthCrafter
+        unet = DiffusersUNetSpatioTemporalConditionModelDepthCrafter.from_pretrained(model_dir, torch_dtype=torch.float16)
+        pipe = DepthCrafterPipeline.from_pretrained(
+            "stabilityai/stable-video-diffusion-img2vid-xt", unet=unet,
+            torch_dtype=torch.float16, variant="fp16",
+            cache_dir=os.path.join(_cache_root, "huggingface", "hub"),
+        )
+        if device.type == "cuda":
+            if vram_cfg["pin_vram"]:
+                pipe.to(device)
+            else:
+                pipe.enable_model_cpu_offload()
+        max_res = min(768, vram_cfg["max_res"])
+        scale = min(1.0, max_res / float(max(out_w, out_h)))
+        rw = max(64, (int(out_w * scale) // 64) * 64)
+        rh = max(64, (int(out_h * scale) // 64) * 64)
+
+        def infer(chunk):
+            vid = np.stack([np.array(Image.fromarray(chunk[i]).resize((rw, rh), Image.BICUBIC), dtype=np.float32) / 255.0 for i in range(chunk.shape[0])], axis=0)
+            with torch.inference_mode():
+                res = pipe(vid, height=rh, width=rw, output_type="np", num_inference_steps=5, guidance_scale=1.0).frames[0]
+            gray = np.mean(res, axis=-1)
+            return [resize_map(gray[i], out_w, out_h) for i in range(chunk.shape[0])]
+
+        return vram_cfg["window"], infer
+
+    if backend == "dsine":
+        sys.path.insert(0, code_dir)
+        from projects.dsine.models.dsine import DSINE
+        ckpt = os.path.join(model_dir, spec["ckpt"])
+        if not os.path.exists(ckpt):
+            ckpt = glob.glob(os.path.join(model_dir, "*.pt"))[0]
+        model = DSINE().to(device).eval()
+        sd = torch.load(ckpt, map_location="cpu")
+        model.load_state_dict(sd.get("model", sd), strict=False)
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        rw = ((min(out_w, vram_cfg["max_res"]) + 31) // 32) * 32
+        rh = ((min(out_h, vram_cfg["max_res"]) + 31) // 32) * 32
+
+        def infer(chunk):
+            res_list = []
+            with torch.inference_mode(), _cuda_amp_ctx():
+                for i in range(chunk.shape[0]):
+                    im = Image.fromarray(chunk[i]).resize((rw, rh), Image.BICUBIC)
+                    x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
+                    t = torch.from_numpy(x).permute(2, 0, 1).unsqueeze(0).to(device)
+                    pred = model(t)[-1][0, :3].permute(1, 2, 0).detach().float().cpu().numpy()
+                    res_list.append(resize_map(pred, out_w, out_h))
+            return res_list
+
+        return 1, infer
+
+    if backend == "stablenormal":
+        sys.path.insert(0, code_dir)
+        from stablenormal.pipeline_yoso_normal import YOSONormalsPipeline
+        dtype = torch.float16 if device.type == "cuda" else torch.float32
+        pipe = YOSONormalsPipeline.from_pretrained(model_dir, torch_dtype=dtype).to(device)
+
+        def infer(chunk):
+            res_list = []
+            with torch.inference_mode():
+                for i in range(chunk.shape[0]):
+                    im = Image.fromarray(chunk[i])
+                    res_im = pipe(im, num_inference_steps=1).prediction[0]
+                    arr = (np.asarray(res_im, dtype=np.float32) * 2.0 - 1.0) if res_im.max() <= 1.0 else (np.asarray(res_im, dtype=np.float32) / 127.5 - 1.0)
+                    res_list.append(resize_map(arr, out_w, out_h))
+            return res_list
+
+        return 1, infer
+
+    if backend == "normalcrafter":
+        sys.path.insert(0, code_dir)
+        from diffusers import AutoencoderKLTemporalDecoder
+        from normalcrafter.normal_crafter_ppl import NormalCrafterPipeline
+        from normalcrafter.unet import DiffusersUNetSpatioTemporalConditionModelNormalCrafter
+        unet = DiffusersUNetSpatioTemporalConditionModelNormalCrafter.from_pretrained(
+            model_dir, subfolder="unet", low_cpu_mem_usage=True
+        ).to(dtype=torch.float16)
+        vae = AutoencoderKLTemporalDecoder.from_pretrained(
+            model_dir, subfolder="vae"
+        ).to(dtype=torch.float16)
+        pipe = NormalCrafterPipeline.from_pretrained(
+            model_dir, unet=unet, vae=vae, torch_dtype=torch.float16, variant="fp16"
+        )
+        if device.type == "cuda":
+            if vram_cfg["pin_vram"] and not spec.get("offload"):
+                pipe.to(device)
+            elif vram_cfg["limit_gb"] == 0:
+                pipe.to(device)
+            else:
+                pipe.enable_model_cpu_offload()
+            if vram_cfg["limit_gb"] > 0 and vram_cfg["limit_gb"] <= 6:
+                try:
+                    pipe.enable_attention_slicing()
+                except Exception:
+                    pass
+                try:
+                    pipe.enable_vae_slicing()
+                except Exception:
+                    pass
+        max_res = min(spec.get("max_res", 768), vram_cfg["max_res"])
+        scale = min(1.0, max_res / float(max(out_w, out_h)))
+        rw = max(64, (int(out_w * scale) // 64) * 64)
+        rh = max(64, (int(out_h * scale) // 64) * 64)
+
+        def infer(chunk):
+            imgs = [Image.fromarray(chunk[i]).resize((rw, rh), Image.BICUBIC) for i in range(chunk.shape[0])]
+            t_n = len(imgs)
+            with torch.inference_mode():
+                res = pipe(
+                    imgs,
+                    decode_chunk_size=min(4, t_n),
+                    time_step_size=min(10, t_n),
+                    window_size=min(14, t_n),
+                ).frames[0]
+            # NormalCrafter outputs [-1, 1] float normals when not post-processed, or [0, 1] if scaled
+            nrms = res if (res.min() < -0.05) else (res * 2.0 - 1.0)
+            return [resize_map(nrms[i], out_w, out_h) for i in range(t_n)]
+
+        return vram_cfg["window"], infer
+
+    if backend == "lotus":
+        sys.path.insert(0, code_dir)
+        from diffusers import DiffusionPipeline
+        pipe = DiffusionPipeline.from_pretrained(
+            model_dir, torch_dtype=torch.float16 if device.type == "cuda" else torch.float32, trust_remote_code=True
+        ).to(device)
+
+        def infer(chunk):
+            res_list = []
+            with torch.inference_mode():
+                for i in range(chunk.shape[0]):
+                    im = Image.fromarray(chunk[i])
+                    res = pipe(im, task_name="normal", num_inference_steps=1, output_type="np").images[0]
+                    res_list.append(resize_map(res * 2.0 - 1.0, out_w, out_h))
+            return res_list
+
+        return 1, infer
+
+    raise ValueError(f"Unsupported backend: {backend}")
+
+
+_IMPORT_TO_PIP = {
+    "cv2": "opencv-python-headless",
+    "PIL": "Pillow",
+    "yaml": "PyYAML",
+    "skimage": "scikit-image",
+    "sklearn": "scikit-learn",
+    "utils3d": "https://github.com/EasternJournalist/utils3d-moge/archive/62f09d58509485564e24d5d9f6aac9ee9ebc0c37.zip",
+    "utils3d_moge": "https://github.com/EasternJournalist/utils3d-moge/archive/62f09d58509485564e24d5d9f6aac9ee9ebc0c37.zip",
+    "flex_gemm": "https://github.com/JeffreyXiang/FlexGEMM/archive/b2fadb29d41846c7981ade6801ffc689fae119cf.zip",
+    "moviepy": "moviepy==1.0.3",
+    "imageio_ffmpeg": "imageio-ffmpeg",
+    "huggingface_hub": "huggingface_hub",
+    "pillow_heif": "pillow-heif",
+}
+
+
+def resolve_missing_package(exc):
+    mod_name = getattr(exc, "name", "") or ""
+    if not mod_name:
+        m = re.search(r"No module named ['\"]([^'\"]+)['\"]", str(exc))
+        if m:
+            mod_name = m.group(1)
+    if not mod_name:
+        return "", ""
+    if mod_name == "moviepy.editor":
+        return mod_name, "moviepy==1.0.3"
+    top = mod_name.split(".")[0]
+    return top, _IMPORT_TO_PIP.get(top, top)
+
+
+def load_backend_with_auto_deps(task, model_dir, code_dir, spec, fps, w, h, vram_cfg):
+    import importlib
+    tried = set()
+    for _ in range(6):
+        try:
+            return load_backend_runner(task, model_dir, code_dir, spec, fps, w, h, vram_cfg)
+        except ModuleNotFoundError as exc:
+            mod_key, pkg = resolve_missing_package(exc)
+            if not pkg or pkg in tried:
+                raise
+            tried.add(pkg)
+            pip_install([pkg], f"AUTO-INSTALLING {mod_key.upper()}...")
+            importlib.invalidate_caches()
+    return load_backend_runner(task, model_dir, code_dir, spec, fps, w, h, vram_cfg)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Aether Streaming AI Depth & Normal Engine")
+    ap.add_argument("--task", required=True, choices=["depth", "normal"])
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--input", default="")
+    ap.add_argument("--frames-dir", default="")
+    ap.add_argument("--output", required=True)
+    ap.add_argument("--start", type=float, default=0.0)
+    ap.add_argument("--dur", type=float, default=0.0)
+    ap.add_argument("--src-fps", type=float, default=24.0)
+    ap.add_argument("--width", type=int, default=0)
+    ap.add_argument("--height", type=int, default=0)
+    ap.add_argument("--bit-depth", default="16bit")
+    ap.add_argument("--strength", default="medium")
+    ap.add_argument("--vram-limit-gb", type=int, default=-1)
+    args = ap.parse_args()
+
+    registry = DEPTH_MODELS if args.task == "depth" else NORMAL_MODELS
+    if args.model not in registry:
+        raise ValueError(f"Unknown {args.task} model: {args.model}")
+    spec = registry[args.model]
+
+    vram_cfg = resolve_vram_budget(args.vram_limit_gb if args.vram_limit_gb >= 0 else None)
+    ffmpeg_exe = get_ffmpeg_exe()
+    model_dir, code_dir = ensure_model_downloaded(args.task, args.model, spec)
+
+    est_total = 0
+    if args.frames_dir and os.path.isdir(args.frames_dir):
+        w = args.width or 1920
+        h = args.height or 1080
+        fps = args.src_fps or 24.0
+        est_total = len(glob.glob(os.path.join(args.frames_dir, "f_*.png")))
+    elif args.input and os.path.exists(args.input):
+        vw, vh, vfps, vdur = probe_video(ffmpeg_exe, args.input)
+        w = args.width or vw
+        h = args.height or vh
+        fps = args.src_fps or vfps
+        use_dur = args.dur if args.dur > 0 else vdur
+        est_total = max(1, int(round(use_dur * fps))) if use_dur > 0 else 0
+    else:
+        raise FileNotFoundError("No valid input video or PNG frames directory supplied.")
+
+    progress(20, f"LOADING {spec['name'].upper()} INTO VRAM...")
+    chunk_size, infer_fn = load_backend_with_auto_deps(args.task, model_dir, code_dir, spec, fps, w, h, vram_cfg)
+
+    writer = PassStreamWriter(ffmpeg_exe, args.task, args.output, fps, w, h, args.bit_depth, args.strength)
+    done_frames = 0
+    try:
+        for chunk in iter_stream_chunks(ffmpeg_exe, args.input, args.frames_dir, args.start, args.dur, w, h, fps, chunk_size):
+            outputs = infer_fn(chunk)
+            for out_arr in outputs:
+                writer.write_frame(out_arr)
+                done_frames += 1
+            if est_total > 0:
+                pct = 24 + int(72 * min(1.0, done_frames / float(est_total)))
+                progress(pct, f"{spec['name'].upper()} · {done_frames}/{est_total}")
+            else:
+                progress(60, f"{spec['name'].upper()} · {done_frames} FRAMES")
+            del chunk, outputs
+    finally:
+        writer.close()
+
+    if done_frames < 1:
+        raise RuntimeError("No frames were processed.")
+
+    progress(100, f"{args.task.upper()} PASS READY")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print(f"ERROR:{exc}", file=sys.stderr, flush=True)
+        sys.exit(1)

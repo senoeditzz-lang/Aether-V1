@@ -461,7 +461,7 @@ try {
     }
 
     Emit-Step 50 "Upgrading pip in Core venv" "python -m pip"
-    $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-m", "pip", "install", "--upgrade", "pip", "--no-warn-script-location")
+    $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-m", "pip", "install", "--no-cache-dir", "--upgrade", "pip", "--no-warn-script-location")
 
     # Step 4: Install Aether AI & Media dependencies
     $reqFile = Join-Path $ExtDir "host\requirements.txt"
@@ -469,7 +469,7 @@ try {
         throw "Missing host\requirements.txt at $reqFile"
     }
     Emit-Step 58 "Installing Core Packages" "onnxruntime-directml, numpy, Pillow, yt-dlp, ffmpeg"
-    $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-m", "pip", "install", "--no-warn-script-location", "-r", $reqFile)
+    $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-m", "pip", "install", "--no-cache-dir", "--no-warn-script-location", "-r", $reqFile)
 
     # Copy bundled ffmpeg into <TargetDir>\bin\ffmpeg.exe
     Emit-Step 74 "Configuring FFmpeg Binary" "bin\ffmpeg.exe"

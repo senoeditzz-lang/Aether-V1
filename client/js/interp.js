@@ -83,11 +83,25 @@
     return null;
   };
 
-  AetherInterp.prototype._resolveOutputPath = function (info) {
+  AetherInterp.prototype._resolveOutputDirs = function (info) {
+    var base = (info && info.projectDir) || (info && info.path ? nodePath.dirname(info.path) : nodeOs.tmpdir());
+    if (window.AetherCore && typeof window.AetherCore.ensureProjectOutputDirs === "function") {
+      var dirs = window.AetherCore.ensureProjectOutputDirs(base, nodeOs.tmpdir());
+      if (dirs) return dirs;
+    }
+    var root = nodePath.join(base, "Aether Outputs");
+    var rifeDir = nodePath.join(root, "RIFE");
+    var preRendersDir = nodePath.join(root, "Pre Renders");
+    try { if (!nodeFs.existsSync(rifeDir)) nodeFs.mkdirSync(rifeDir, { recursive: true }); } catch (e1) {}
+    try { if (!nodeFs.existsSync(preRendersDir)) nodeFs.mkdirSync(preRendersDir, { recursive: true }); } catch (e2) {}
+    return { root: root, rifeDir: rifeDir, preRendersDir: preRendersDir };
+  };
+
+  AetherInterp.prototype._resolveOutputPath = function (info, dirs) {
     var ext = this.format === "prores" ? ".mov" : ".mp4";
     var base = String(info.name || "Clip").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_");
     var fileName = base + "_RIFE" + this.mult + "X_" + Date.now() + ext;
-    var dir = info.path ? nodePath.dirname(info.path) : nodePath.join(nodeOs.tmpdir(), "Aether_RIFE");
+    var dir = (dirs && dirs.rifeDir) || (info.path ? nodePath.dirname(info.path) : nodePath.join(nodeOs.tmpdir(), "Aether_RIFE"));
     try {
       if (!nodeFs.existsSync(dir)) nodeFs.mkdirSync(dir, { recursive: true });
       var candidate = nodePath.join(dir, fileName);
@@ -150,12 +164,18 @@
       if (!info) { failOut("Select a video or precomp layer."); return; }
       if (self.aborted) { failOut("STOPPED"); return; }
 
-      var outPath = self._resolveOutputPath(info);
-      var framesDir = "";
+      var outDirs = self._resolveOutputDirs(info);
+      var outPath = self._resolveOutputPath(info, outDirs);
+      var preRenderPath = "";
 
-      function launchRifeWorker() {
+      function cleanupPreRender() {
+        if (!preRenderPath || !nodeFs) return;
+        try { if (nodeFs.existsSync(preRenderPath)) nodeFs.unlinkSync(preRenderPath); } catch (eP) {}
+      }
+
+      function launchRifeWorker(srcInfo) {
         if (self.aborted) {
-          self._cleanupDir(framesDir);
+          cleanupPreRender();
           failOut("STOPPED");
           return;
         }
@@ -164,20 +184,16 @@
           "--output", outPath,
           "--mult", String(self.mult),
           "--model", self.model,
-          "--src-fps", String(info.useAEFrames ? info.compFps : info.srcFps),
-          "--width", String(info.width),
-          "--height", String(info.height),
+          "--src-fps", String((srcInfo && srcInfo.fps) || info.compFps || info.srcFps),
+          "--width", String((srcInfo && srcInfo.width) || info.width),
+          "--height", String((srcInfo && srcInfo.height) || info.height),
           "--dedup", self.dedup ? "1" : "0",
           "--scene", self.sceneCut ? "0.28" : "0",
-          "--format", self.format
+          "--format", self.format,
+          "--input", preRenderPath,
+          "--start", "0",
+          "--dur", String((srcInfo && srcInfo.dur) || info.srcDur)
         ];
-        if (framesDir) {
-          args.push("--frames-dir", framesDir);
-        } else {
-          args.push("--input", info.path);
-          args.push("--start", String(info.srcStart));
-          args.push("--dur", String(info.srcDur));
-        }
 
         var spawnOpts = { windowsHide: true };
         if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
@@ -196,19 +212,19 @@
             var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
             if (m) {
               var rawPct = parseInt(m[1], 10);
-              var uiPct = framesDir ? Math.round(28 + rawPct * 0.68) : rawPct;
+              var uiPct = Math.round(18 + rawPct * 0.79);
               onProgress(Math.min(97, uiPct), m[2]);
             }
           }
         });
         child.stderr.on("data", function (chunk) { errLog += chunk.toString(); });
         child.on("error", function (err) {
-          self._cleanupDir(framesDir);
+          cleanupPreRender();
           failOut("Spawn failed: " + err.message);
         });
         child.on("close", function (code) {
           self.childProc = null;
-          self._cleanupDir(framesDir);
+          cleanupPreRender();
           if (self.aborted) {
             try { if (nodeFs.existsSync(outPath)) nodeFs.unlinkSync(outPath); } catch (e) {}
             failOut("STOPPED");
@@ -225,7 +241,7 @@
           onProgress(98, "IMPORTING TO TIMELINE...");
           var escPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
           self.runJSX(
-            'Aether.importInterpolatedClip("' + escPath + '", ' + info.layerIndex + ", " + self.mult + ", " + self.autoTR + ", " + Boolean(framesDir) + ")",
+            'Aether.importInterpolatedClip("' + escPath + '", ' + info.layerIndex + ", " + self.mult + ", " + self.autoTR + ", true)",
             function (impData) {
               self.running = false;
               onProgress(100, "DONE · " + self.mult + "X " + (impData && impData.fps ? impData.fps + " FPS" : "READY"));
@@ -236,50 +252,29 @@
         });
       }
 
-      if (!info.useAEFrames) {
-        launchRifeWorker();
-        return;
-      }
-
-      // Layer is a Precomp, Time-Remapped (e.g. post-Dead-Frame), or has Effects -> render PNG frames from AE
-      framesDir = nodePath.join(nodeOs.tmpdir(), "aether_ae_frames_" + Date.now());
-      nodeFs.mkdirSync(framesDir, { recursive: true });
-      var escFramesDir = framesDir.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-      var totalF = Math.max(2, info.totalFrames);
-      var chunk = 6;
-      var curIdx = 0;
-
-      function nextRenderChunk() {
-        if (self.aborted) {
-          self._cleanupDir(framesDir);
-          failOut("STOPPED");
-          return;
-        }
-        if (curIdx >= totalF) {
-          onProgress(28, "AE FRAMES READY · STARTING RIFE GPU...");
-          launchRifeWorker();
-          return;
-        }
-        var endIdx = Math.min(totalF - 1, curIdx + chunk - 1);
-        var pct = 4 + Math.round((curIdx / totalF) * 24);
-        onProgress(pct, "CAPTURING AE FRAMES " + (curIdx + 1) + "/" + totalF + "...");
-        setTimeout(function () {
-          self.runJSX(
-            "Aether.interpRenderFrameChunk(" + info.layerIndex + ", " + curIdx + ", " + endIdx + ', "' + escFramesDir + '")',
-            function () {
-              curIdx = endIdx + 1;
-              nextRenderChunk();
-            },
-            function (rErr) {
-              self._cleanupDir(framesDir);
-              failOut(rErr || "Frame capture failed");
-            },
-            true
-          );
-        }, 20);
-      }
-
-      nextRenderChunk();
+      var preDir = (outDirs && outDirs.preRendersDir) || nodeOs.tmpdir();
+      try { if (!nodeFs.existsSync(preDir)) nodeFs.mkdirSync(preDir, { recursive: true }); } catch (eMk) {}
+      var escPreDir = preDir.replace(/\\/g, "/").replace(/"/g, '\\"');
+      var safeHint = String(info.name || "RIFE").replace(/[^a-zA-Z0-9._-]+/g, "_");
+      onProgress(6, "PRE-RENDERING LAYER IN AE...");
+      self.runJSX(
+        'Aether.preRenderLayer("' + escPreDir + '", ' + info.layerIndex + ', "RIFE_' + safeHint + '")',
+        function (preRes) {
+          if (!preRes || !preRes.path || self.aborted) {
+            if (preRes && preRes.path) { preRenderPath = preRes.path; cleanupPreRender(); }
+            failOut(self.aborted ? "STOPPED" : "AE pre-render failed.");
+            return;
+          }
+          preRenderPath = preRes.path;
+          onProgress(18, "PRE-RENDER READY · STARTING RIFE GPU...");
+          launchRifeWorker(preRes);
+        },
+        function (preErr) {
+          cleanupPreRender();
+          failOut(preErr || "Pre-render failed");
+        },
+        true
+      );
     }, failOut, true);
   };
 

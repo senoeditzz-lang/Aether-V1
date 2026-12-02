@@ -545,28 +545,13 @@
         <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">03</span> DEPTH MAP</span>
-            <div class="head-chips">
-              <span class="badge-tag badge-accent">DEPTH V2</span>
-              <button type="button" class="chip-toggle" id="btn-depth-invert" title="Invert depth values (near black / far white)">INVERT</button>
-            </div>
-          </div>
-
-          <div class="ai-seg-row">
-            <div class="band-seg" id="depth-model-seg" title="Depth estimation quality tier">
-              <button type="button" class="band-btn" data-dmodel="small">FAST</button>
-              <button type="button" class="band-btn active" data-dmodel="base">BALANCED</button>
-              <button type="button" class="band-btn" data-dmodel="large">ULTRA</button>
-            </div>
-          </div>
-
-          <div class="interp-opts">
-            <button type="button" class="chip-toggle is-on" id="btn-depth-autocomp" title="Add generated depth pass above selected clip">AUTO COMP</button>
-            <button type="button" class="chip-toggle is-on" id="btn-depth-smooth" title="Reduce frame-to-frame depth flicker">TEMPORAL</button>
             <div class="band-seg" id="depth-fmt-seg" title="Output color depth / format">
               <button type="button" class="band-btn active" data-dfmt="16bit">16-BIT</button>
               <button type="button" class="band-btn" data-dfmt="8bit">8-BIT</button>
             </div>
           </div>
+
+          <div class="ai-dd" id="depth-model-dd"></div>
 
           <button type="button" class="btn-accent ai-cta-btn" id="btn-depth-run">
             <span class="dot-icon" data-icon="depth"></span>
@@ -586,27 +571,14 @@
         <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">04</span> NORMAL MAP</span>
-            <div class="head-chips">
-              <span class="badge-tag badge-accent">TANGENT</span>
-              <button type="button" class="chip-toggle" id="btn-normal-flipy" title="Flip green channel (+Y OpenGL / -Y DirectX)">FLIP Y</button>
-            </div>
-          </div>
-
-          <div class="ai-seg-row">
-            <div class="band-seg" id="normal-src-seg" title="Normal map generation source">
-              <button type="button" class="band-btn active" data-nsrc="clip">FROM CLIP</button>
-              <button type="button" class="band-btn" data-nsrc="depth">FROM DEPTH</button>
-            </div>
-          </div>
-
-          <div class="interp-opts">
-            <button type="button" class="chip-toggle is-on" id="btn-normal-autocomp" title="Add generated normal map layer to comp">AUTO COMP</button>
             <div class="band-seg" id="normal-str-seg" title="Surface normal bevel intensity">
               <button type="button" class="band-btn" data-nstr="soft">SOFT</button>
               <button type="button" class="band-btn active" data-nstr="medium">MED</button>
               <button type="button" class="band-btn" data-nstr="sharp">SHARP</button>
             </div>
           </div>
+
+          <div class="ai-dd" id="normal-model-dd"></div>
 
           <button type="button" class="btn-accent ai-cta-btn" id="btn-normal-run">
             <span class="dot-icon" data-icon="normal"></span>
@@ -1463,6 +1435,16 @@
               <span class="mono-val" id="core-py-val">Isolated (Pending)</span>
             </div>
 
+            <div class="pref-row">
+              <span>VRAM Limit</span>
+              <div class="mode-seg" id="core-vram-seg" title="GPU VRAM budget for AI models">
+                <button type="button" class="mode-opt" data-vram="4">4 GB</button>
+                <button type="button" class="mode-opt" data-vram="6">6 GB</button>
+                <button type="button" class="mode-opt active" data-vram="8">8 GB</button>
+                <button type="button" class="mode-opt" data-vram="0">No Limit</button>
+              </div>
+            </div>
+
             <div class="core-comp-grid" id="core-comp-grid">
               <span class="core-comp-pill" id="core-pill-venv">venv</span>
               <span class="core-comp-pill" id="core-pill-ffmpeg">FFmpeg</span>
@@ -1551,6 +1533,76 @@
         </div>
         <div class="lib-modal-body" id="lib-modal-body"></div>
         <div class="modal-actions" id="lib-modal-actions"></div>
+      </div>
+    </div>
+
+    <!-- FIRST-RUN CORE INSTALL MODAL -->
+    <div class="modal-backdrop" id="core-setup-modal" aria-hidden="true">
+      <div class="modal-box core-setup-box">
+        <div class="mod-head">
+          <span class="mod-title">Install Aether Core</span>
+          <button type="button" class="icon-sq" id="btn-core-setup-close" title="Close"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+        </div>
+
+        <div class="core-setup-alert">
+          <span class="core-setup-alert-ico">!</span>
+          <span>Aether Core dependencies were not found</span>
+        </div>
+
+        <div class="core-setup-stats">
+          <div class="core-setup-stat">
+            <span class="core-setup-stat-k">CURRENT</span>
+            <span class="core-setup-stat-v" id="cs-cur-ver">Not Available</span>
+          </div>
+          <div class="core-setup-stat">
+            <span class="core-setup-stat-k">LATEST</span>
+            <span class="core-setup-stat-v is-accent">2.0.0</span>
+          </div>
+          <div class="core-setup-stat">
+            <span class="core-setup-stat-k">DOWNLOAD</span>
+            <span class="core-setup-stat-v">~220 MB</span>
+          </div>
+          <div class="core-setup-stat">
+            <span class="core-setup-stat-k">FULL INSTALL</span>
+            <span class="core-setup-stat-v is-ok">~650 MB</span>
+          </div>
+        </div>
+
+        <div class="core-setup-card">
+          <div class="core-setup-card-head">
+            <span class="core-setup-card-lbl">INSTALL LOCATION</span>
+            <button type="button" class="core-setup-change-btn" id="btn-cs-change" title="Choose any drive or folder">
+              <span class="dot-icon dot-icon-sm" data-icon="folder"></span>
+              <span>Change</span>
+            </button>
+          </div>
+          <input type="text" id="cs-path-input" class="field-input mono core-setup-path" spellcheck="false" />
+        </div>
+
+        <div class="core-setup-card">
+          <div class="core-setup-card-head">
+            <span class="core-setup-card-lbl" id="cs-drive-lbl">DRIVE C: SPACE</span>
+            <span class="mono-val core-setup-drive-val" id="cs-drive-val">Checking...</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill core-setup-drive-fill" id="cs-drive-fill"></div>
+          </div>
+        </div>
+
+        <div class="core-setup-prog" id="cs-prog-wrap" style="display:none;">
+          <div class="prog-meta">
+            <span id="cs-prog-status">PREPARING CORE INSTALL...</span>
+            <span class="mono-accent" id="cs-prog-pct">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="cs-prog-fill"></div>
+          </div>
+        </div>
+
+        <div class="modal-actions core-setup-actions">
+          <button type="button" class="btn-dark flex-1" id="btn-cs-later">Not Now</button>
+          <button type="button" class="btn-accent flex-1" id="btn-cs-install">Install</button>
+        </div>
       </div>
     </div>
 

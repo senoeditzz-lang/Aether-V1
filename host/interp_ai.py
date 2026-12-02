@@ -27,8 +27,22 @@ from PIL import Image
 
 ort.set_default_logger_severity(3)
 
-# GTX 1650 4GB VRAM sweet spot (keeps peak DML + AE VRAM safely below 4GB spill cliff)
-DML_MAX_FLOW_PIXELS = 465000  # ~896x512 (~111ms/frame GPU vs 1786ms/frame native!)
+# Default 4GB VRAM safe flow budget; dynamically scales with AETHER_VRAM_LIMIT_GB (4 / 6 / 8 / 0=No Limit)
+def _resolve_dml_max_pixels():
+    try:
+        v = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "8") or "8")
+    except ValueError:
+        v = 8
+    if v == 0:
+        return 2073600  # 1920x1080 native flow when No Limit
+    if v >= 8:
+        return 921600   # 1280x720 flow
+    if v >= 6:
+        return 640000
+    return 465000       # 4GB safe
+
+
+DML_MAX_FLOW_PIXELS = _resolve_dml_max_pixels()
 
 
 def progress(pct, msg):
@@ -151,7 +165,8 @@ def compute_flow_dims(w, h):
     pw = ((fw - 1) // 64 + 1) * 64
     ph = ((fh - 1) // 64 + 1) * 64
     # Keep within pixel budget after 64px pad
-    while pw * ph > 522240 and (fw > 192 and fh > 192):
+    pad_cap = max(522240, int(DML_MAX_FLOW_PIXELS * 1.15))
+    while pw * ph > pad_cap and (fw > 192 and fh > 192):
         fw -= 16
         fh = max(128, int(round(fw * (h / max(1, w)) / 16.0)) * 16)
         pw = ((fw - 1) // 64 + 1) * 64
