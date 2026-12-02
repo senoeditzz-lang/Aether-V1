@@ -3673,8 +3673,8 @@ var Aether = (function () {
     return ok("Unsaved project.", { dir: "" });
   }
 
-  function pickFolder() {
-    var folder = Folder.selectDialog("Select Asset Library Folder");
+  function pickFolder(promptTitle) {
+    var folder = Folder.selectDialog(promptTitle || "Select Asset Library Folder");
     if (!folder) return fail("Folder selection cancelled.");
     return ok("Pinned " + folder.displayName, { name: folder.displayName, path: folder.fsName });
   }

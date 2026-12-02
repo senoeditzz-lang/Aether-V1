@@ -472,15 +472,43 @@ input[type="text"] {
   will-change: transform, opacity;
 }
 
+.panel-body.is-scrubbing {
+  overflow-y: hidden !important;
+}
+
 .aether-shell.is-compact .tab-panel.is-drag-preview {
   top: 7px;
   left: 7px;
   right: 7px;
 }
 
-#tab-library.tab-panel.active {
+#tab-library.tab-panel.active,
+#tab-library.tab-panel.is-drag-preview {
   flex: 1 1 0%;
   min-height: 0;
+}
+
+#tab-ai {
+  position: relative;
+}
+
+.ai-cat-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--aether-gap, 10px);
+  min-width: 0;
+  transition: opacity 180ms ease, transform 220ms var(--ease-flow);
+  will-change: transform, opacity;
+}
+
+.ai-cat-pane.is-drag-preview {
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 2;
 }
 
 /* FRAMED HARDWARE MODULE CARD */
@@ -2359,8 +2387,26 @@ body.ce-dragging * {
   text-align: center;
 }
 
-#btn-interp-run {
+#btn-interp-run,
+.ai-cta-btn {
   width: 100%;
+}
+
+.ai-seg-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.ai-seg-row .band-seg {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.ai-seg-row .band-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
 }
 
 #btn-interp-run.is-stop {
@@ -5328,13 +5374,239 @@ body.ce-dragging * {
   animation: cosOverlayIn 240ms var(--ease-flow) backwards;
 }
 
-.overlay.open .overlay-body > .module {
+.overlay.open .settings-pane.active > .module {
   animation: cosFlowEnter 320ms var(--ease-flow) backwards;
 }
 
-.overlay.open .overlay-body > .module:nth-child(2) { animation-delay: 40ms; }
-.overlay.open .overlay-body > .module:nth-child(3) { animation-delay: 80ms; }
-.overlay.open .overlay-body > .module:nth-child(4) { animation-delay: 120ms; }
+.overlay.open .settings-pane.active > .module:nth-child(2) { animation-delay: 40ms; }
+.overlay.open .settings-pane.active > .module:nth-child(3) { animation-delay: 80ms; }
+.overlay.open .settings-pane.active > .module:nth-child(4) { animation-delay: 120ms; }
+
+/* Settings Tabs & Core Maintenance */
+.settings-tabs-bar {
+  padding: 8px 12px 4px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.aether-shell.has-custom-bg .settings-tabs-bar {
+  background: rgba(14, 15, 20, 0.72);
+}
+
+.settings-sub-pills {
+  width: 100%;
+}
+
+.settings-pane {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-pane.active {
+  display: flex;
+}
+
+.core-path-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.core-path-input {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(10.5px * var(--ui-scale));
+  padding: 6px 8px;
+}
+
+.core-browse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+}
+
+.core-comp-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.core-comp-pill {
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--ui-scale));
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--well);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  letter-spacing: 0.3px;
+}
+
+.core-comp-pill.is-ok {
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+  background: rgba(74, 222, 128, 0.08);
+}
+
+.core-comp-pill.is-miss {
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+  background: rgba(248, 113, 113, 0.06);
+}
+
+.core-action-row {
+  display: flex;
+  gap: 6px;
+}
+
+.core-prog-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.core-log-box {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  max-height: 88px;
+  overflow-y: auto;
+  border-radius: var(--r-btn);
+  background: var(--well);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.core-maint-card {
+  gap: 10px;
+}
+
+.core-maint-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.core-maint-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.core-maint-ico {
+  color: var(--ivory);
+  opacity: 0.9;
+}
+
+.core-maint-title {
+  font-size: calc(12.5px * var(--ui-scale));
+  font-weight: 700;
+  color: var(--ivory);
+  letter-spacing: 0.1px;
+}
+
+.core-info-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border-hi);
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: all 140ms ease;
+}
+
+.core-info-btn:hover {
+  border-color: var(--accent);
+  color: var(--ivory);
+}
+
+.core-info-note {
+  padding: 6px 9px;
+  border-radius: var(--r-btn);
+  background: var(--well);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: calc(10.5px * var(--ui-scale));
+  line-height: 1.45;
+}
+
+.core-maint-divider {
+  height: 1px;
+  background: var(--border);
+  width: 100%;
+}
+
+.core-maint-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.core-maint-btn {
+  padding: 8px 5px;
+  border-radius: var(--r-btn);
+  background: var(--well);
+  border: 1px solid var(--border-hi);
+  color: var(--ivory);
+  font-size: calc(10.5px * var(--ui-scale));
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 140ms ease;
+}
+
+.core-maint-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.core-maint-btn-danger:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.core-maint-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.core-confirm-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 9px;
+  border-radius: var(--r-btn);
+  background: var(--well);
+  border: 1px solid var(--accent);
+}
+
+.core-confirm-msg {
+  font-size: calc(10.5px * var(--ui-scale));
+  color: var(--ivory);
+  line-height: 1.35;
+}
+
+.core-confirm-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
 
 .modal-backdrop.open .modal-box {
   animation: cosModalPop 300ms var(--ease-spring) both;
@@ -5878,7 +6150,8 @@ body.ce-dragging * {
   padding: var(--aether-pad);
 }
 
-.tab-panel.active {
+.tab-panel.active,
+.tab-panel.is-drag-preview {
   gap: var(--aether-gap);
 }
 
@@ -5914,7 +6187,8 @@ body.ce-dragging * {
 }
 
 /* ASSETS / DOWNLOADER: original compact controls, spacing fills panel */
-#tab-assets.tab-panel.active {
+#tab-assets.tab-panel.active,
+#tab-assets.tab-panel.is-drag-preview {
   flex: 1 0 auto;
   min-height: auto;
 }
@@ -6023,6 +6297,7 @@ body.ce-dragging * {
 
 /* ASSETS / PREVIEW: stage and timeline breathe, then shrink safely */
 #tab-preview.tab-panel.active,
+#tab-preview.tab-panel.is-drag-preview,
 #tab-preview .pv-module {
   flex: 1 1 0%;
   min-height: 0;
@@ -6094,11 +6369,11 @@ body.ce-dragging * {
 }
 
 .aether-shell.is-wide #tab-preview .pv-module .dl-video-stage {
-  min-height: clamp(280px, 44vh, 560px);
+  min-height: clamp(140px, 28vh, 480px);
 }
 
 .aether-shell.is-xl #tab-preview .pv-module .dl-video-stage {
-  min-height: clamp(340px, 48vh, 640px);
+  min-height: clamp(200px, 34vh, 580px);
 }
 
 .aether-shell.is-narrow #tab-preview .pv-module .dl-tl-bar {
@@ -6128,6 +6403,7 @@ body.ce-dragging * {
 
 /* ASSETS / LIBRARY: full-height explorer with adaptive tiles */
 #tab-library.tab-panel.active,
+#tab-library.tab-panel.is-drag-preview,
 #assets-view-library.proj-view.active,
 #assets-view-library > .lib-module {
   flex: 1 1 0%;
@@ -6394,6 +6670,16 @@ body.ce-dragging * {
   padding: 6px 8px;
 }
 
+.aether-shell.is-short #tab-assets .dl-time-in {
+  min-height: 28px;
+  padding: 4px 8px;
+}
+
+.aether-shell.is-short #tab-assets > .dl-module > .btn-accent {
+  min-height: 34px;
+  padding: 7px 14px;
+}
+
 .aether-shell.is-wide #tab-assets .dl-settings {
   flex-direction: row;
   align-items: flex-start;
@@ -6416,7 +6702,8 @@ body.ce-dragging * {
    TEXT TAB — CHARACTER & PARAGRAPH PANELS
    ========================================================================== */
 
-#tab-text.tab-panel.active {
+#tab-text.tab-panel.active,
+#tab-text.tab-panel.is-drag-preview {
   display: flex;
   gap: clamp(6px, 1.6vw, 10px);
 }
@@ -6462,9 +6749,14 @@ body.ce-dragging * {
 }
 
 .tx-module {
-  flex: 1 1 260px;
+  flex: 1 1 200px;
   min-width: 0;
-  gap: clamp(5px, 1.2vw, 8px);
+  gap: clamp(5px, 1.1vw, 7px);
+}
+
+.aether-shell.is-wide .tx-module {
+  padding: clamp(8px, 1.8vw, 13px);
+  gap: clamp(5px, 1.1vw, 7px);
 }
 
 .tx-mod-hint {
@@ -6478,12 +6770,15 @@ body.ce-dragging * {
 .tx-lbl {
   display: block;
   font-family: var(--font-mono);
-  font-size: calc(8.5px * var(--fit));
+  font-size: calc(8px * var(--fit));
   font-weight: 700;
-  letter-spacing: 0.7px;
+  letter-spacing: 0.45px;
   color: var(--text-dim);
   line-height: 1.2;
   margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tx-field {
@@ -6514,7 +6809,17 @@ body.ce-dragging * {
 }
 
 .tx-field-row .tx-field {
-  flex: 1 1 60px;
+  flex: 1 1 42px;
+  min-width: 0;
+}
+
+.aether-shell.is-wide .tx-field-row {
+  flex-wrap: nowrap;
+}
+
+.aether-shell.is-wide .tx-field-row .tx-field {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .tx-color-row {
@@ -6528,7 +6833,7 @@ body.ce-dragging * {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 1 1 130px;
+  flex: 1 1 112px;
   min-width: 0;
 }
 
@@ -6735,4 +7040,33 @@ body.ce-dragging * {
 .aether-shell.is-tight #tab-text .field-input,
 .aether-shell.is-tight #tab-text .tx-hex-in {
   font-size: 9px;
+}
+
+/* Preserve compact/short breathing room over final-pass padding across all tabs */
+.aether-shell.is-short .panel-body {
+  padding: 8px 10px;
+}
+
+.aether-shell.is-short .tab-panel.active,
+.aether-shell.is-short .tab-panel.is-drag-preview {
+  gap: 7px;
+}
+
+.aether-shell.is-short .module {
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+.aether-shell.is-compact .panel-body {
+  padding: 7px;
+}
+
+.aether-shell.is-compact .tab-panel.active,
+.aether-shell.is-compact .tab-panel.is-drag-preview {
+  gap: 7px;
+}
+
+.aether-shell.is-compact .module {
+  padding: 8px;
+  gap: 7px;
 }

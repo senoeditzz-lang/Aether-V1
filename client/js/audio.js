@@ -427,9 +427,11 @@
       finalOut = nodePath.join(nodeOs.tmpdir(), baseName + "_" + Date.now() + ".wav");
     }
 
-    var child = nodeCp.spawn(pyExe, [scriptPath, tmpIn, finalOut, "--mode", this.vocalMode], {
-      windowsHide: true
-    });
+    var spawnOpts = { windowsHide: true };
+    if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+      spawnOpts.env = window.AetherCore.getSpawnEnv();
+    }
+    var child = nodeCp.spawn(pyExe, [scriptPath, tmpIn, finalOut, "--mode", this.vocalMode], spawnOpts);
 
     var bufOut = "";
     var errOut = "";

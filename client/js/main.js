@@ -47,7 +47,9 @@
     lock:     '<rect x="5" y="11" width="14" height="9" rx="2" fill="currentColor" fill-opacity="0.16"/><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
     shield:   '<path d="M12 3l7 3v5.5c0 4.5-3 8.2-7 9.5-4-1.3-7-5-7-9.5V6Z" fill="currentColor" fill-opacity="0.16"/><path d="M12 3l7 3v5.5c0 4.5-3 8.2-7 9.5-4-1.3-7-5-7-9.5V6Z"/><path d="M12 8.5v4.5M12 15.8h.01"/>',
     copy:     '<rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fill-opacity="0.14"/><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5h9.5A1.5 1.5 0 0 1 15 4v1"/>',
-    package:  '<path d="M12 2.5L20 7v10l-8 4.5L4 17V7Z" fill="currentColor" fill-opacity="0.14"/><path d="M12 2.5L20 7v10l-8 4.5L4 17V7Z"/><path d="M12 12v9.5M12 12L20 7M12 12L4 7"/>'
+    package:  '<path d="M12 2.5L20 7v10l-8 4.5L4 17V7Z" fill="currentColor" fill-opacity="0.14"/><path d="M12 2.5L20 7v10l-8 4.5L4 17V7Z"/><path d="M12 12v9.5M12 12L20 7M12 12L4 7"/>',
+    depth:    '<polygon points="12 3 21 7.5 12 12 3 7.5" fill="currentColor" fill-opacity="0.22"/><polygon points="12 3 21 7.5 12 12 3 7.5"/><path d="M3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"/>',
+    normal:   '<circle cx="12" cy="12" r="8" fill="currentColor" fill-opacity="0.14"/><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="8" ry="3.2"/><path d="M12 12V3.5M9.5 6L12 3.5 14.5 6"/>'
   };
 
   // Optional classic 7x7 Dot-Matrix Icon Bitmaps
@@ -89,7 +91,9 @@
     lock:     ["0011100","0100010","0100010","1111111","1110111","1111111","1111111"],
     shield:   ["1111111","1001001","1001001","1001001","0100010","0011100","0001000"],
     copy:     ["1111100","1000100","1011111","1010001","1110001","0010001","0011111"],
-    package:  ["0011100","0100010","1111111","1001001","1001001","0100010","0011100"]
+    package:  ["0011100","0100010","1111111","1001001","1001001","0100010","0011100"],
+    depth:    ["0001000","0111110","1100011","0111110","1100011","0111110","0001000"],
+    normal:   ["0011100","0101010","1001001","1111111","1001001","0100010","0011100"]
   };
 
   function makeIconSVG(name) {
@@ -918,6 +922,7 @@
 
   var _dragPreviews = [];
   var _tabHandoffTimer = 0;
+  var _lastScrubInfo = null;
 
   function clearDragPreviews() {
     for (var i = 0; i < _dragPreviews.length; i++) {
@@ -929,20 +934,32 @@
       el.style.top = "";
       el.style.left = "";
       el.style.right = "";
+      el.style.height = "";
       el.style.minHeight = "";
     }
     _dragPreviews = [];
+    document.querySelectorAll("#tab-ai .ai-cat-pane").forEach(function (pane) {
+      pane.classList.remove("is-drag-preview");
+      pane.style.transition = "";
+      pane.style.opacity = "";
+      pane.style.transform = "";
+    });
+    var aiTabEl = document.getElementById("tab-ai");
+    if (aiTabEl) aiTabEl._aiScrubSynced = false;
+    var pb = document.querySelector(".panel-body");
+    if (pb) pb.classList.remove("is-scrubbing");
+  }
+
+  function syncAiCategoryView(subId) {
+    var aiCat = subId === "audio_ai" ? "audio" : "video";
+    document.querySelectorAll("#tab-ai [data-aicat]").forEach(function (mod) {
+      mod.style.display = mod.getAttribute("data-aicat") === aiCat ? "" : "none";
+    });
   }
 
   function resolvePanelForSubId(subId) {
     if (!subId) return null;
-    if (isAiSubTab(subId)) {
-      var aiCat = subId === "audio_ai" ? "audio" : "video";
-      document.querySelectorAll("#tab-ai [data-aicat]").forEach(function (mod) {
-        mod.style.display = mod.getAttribute("data-aicat") === aiCat ? "" : "none";
-      });
-      return document.getElementById("tab-ai");
-    }
+    if (isAiSubTab(subId)) return document.getElementById("tab-ai");
     return document.getElementById("tab-" + subId);
   }
 
@@ -968,9 +985,15 @@
       activePanel.style.transition = "";
       activePanel.style.opacity = "";
       activePanel.style.transform = "";
+      _lastScrubInfo = null;
       clearDragPreviews();
       return;
     }
+
+    _lastScrubInfo = info;
+    activePanel.classList.remove("is-popping");
+    var panelBody = activePanel.parentElement;
+    if (panelBody) panelBody.classList.add("is-scrubbing");
 
     var btns = info.btns;
     var segIdx = info.segIdx;
@@ -979,31 +1002,52 @@
     var rightBtn = btns[Math.min(btns.length - 1, segIdx + 1)];
     var rightSubId = getSubIdFromBtn(rightBtn);
 
-    if (info.clampedLeft < info.minLeft) {
-      clearDragPreviews();
-      var edgeL = -(info.clampedLeft - info.minLeft) * 0.25;
-      activePanel.style.transition = "none";
-      activePanel.style.opacity = "";
-      activePanel.style.transform = "translate3d(" + edgeL.toFixed(1) + "px, 0, 0)";
-      return;
-    }
-    if (info.clampedLeft > info.maxLeft) {
-      clearDragPreviews();
-      var edgeR = -(info.clampedLeft - info.maxLeft) * 0.25;
-      activePanel.style.transition = "none";
-      activePanel.style.opacity = "";
-      activePanel.style.transform = "translate3d(" + edgeR.toFixed(1) + "px, 0, 0)";
-      return;
-    }
+    var edgePx = 0;
+    if (info.clampedLeft < info.minLeft) edgePx = (info.minLeft - info.clampedLeft) * 0.25;
+    else if (info.clampedLeft > info.maxLeft) edgePx = (info.maxLeft - info.clampedLeft) * 0.25;
+    var leftX = (edgePx > 0) ? (edgePx.toFixed(1) + "px") : ((-t * 102).toFixed(2) + "%");
+    var rightX = (edgePx < 0) ? (edgePx.toFixed(1) + "px") : (((1 - t) * 102).toFixed(2) + "%");
 
     var leftPanel = resolvePanelForSubId(leftSubId);
     var rightPanel = (rightSubId !== leftSubId) ? resolvePanelForSubId(rightSubId) : null;
-    if (!leftPanel || !rightPanel || leftPanel === rightPanel) {
+    if (!leftPanel || !rightPanel) {
       clearDragPreviews();
       return;
     }
 
-    var panelBody = activePanel.parentElement;
+    // Intra-tab scrubbing inside #tab-ai (Video A.I <-> Audio A.I panes)
+    if (leftPanel === rightPanel && leftPanel.id === "tab-ai") {
+      if (_dragPreviews.length) clearDragPreviews();
+      if (panelBody) panelBody.classList.add("is-scrubbing");
+      var lPane = leftPanel.querySelector('.ai-cat-pane[data-aicat="' + (leftSubId === "audio_ai" ? "audio" : "video") + '"]');
+      var rPane = leftPanel.querySelector('.ai-cat-pane[data-aicat="' + (rightSubId === "audio_ai" ? "audio" : "video") + '"]');
+      if (!lPane || !rPane || lPane === rPane) return;
+      var activeCat = state.activeTab === "audio_ai" ? "audio" : "video";
+      lPane.style.display = "";
+      rPane.style.display = "";
+      if (lPane.getAttribute("data-aicat") !== activeCat) lPane.classList.add("is-drag-preview");
+      else lPane.classList.remove("is-drag-preview");
+      if (rPane.getAttribute("data-aicat") !== activeCat) rPane.classList.add("is-drag-preview");
+      else rPane.classList.remove("is-drag-preview");
+      if (!leftPanel._aiScrubSynced) {
+        leftPanel._aiScrubSynced = true;
+        syncTabVisuals(leftSubId);
+        syncTabVisuals(rightSubId);
+      }
+      lPane.style.transition = "none";
+      lPane.style.opacity = (1 - t * 0.25).toFixed(3);
+      lPane.style.transform = "translate3d(" + leftX + ", 0, 0)";
+      rPane.style.transition = "none";
+      rPane.style.opacity = (0.75 + t * 0.25).toFixed(3);
+      rPane.style.transform = "translate3d(" + rightX + ", 0, 0)";
+      return;
+    }
+
+    if (leftPanel === rightPanel) {
+      clearDragPreviews();
+      return;
+    }
+
     var pbStyle = panelBody ? getComputedStyle(panelBody) : null;
     var pLeft = pbStyle ? pbStyle.paddingLeft : "10px";
     var pRight = pbStyle ? pbStyle.paddingRight : "10px";
@@ -1021,16 +1065,41 @@
     });
     if (!sameSet) {
       clearDragPreviews();
+      if (panelBody) panelBody.classList.add("is-scrubbing");
       _dragPreviews = wanted;
       for (var w = 0; w < _dragPreviews.length; w++) {
-        _dragPreviews[w].classList.add("is-drag-preview");
-        _dragPreviews[w].style.top = previewTop;
-        _dragPreviews[w].style.left = pLeft;
-        _dragPreviews[w].style.right = pRight;
-        _dragPreviews[w].style.minHeight = previewMinH;
+        var pe = _dragPreviews[w];
+        pe.classList.add("is-drag-preview");
+        pe.style.top = previewTop;
+        pe.style.left = pLeft;
+        pe.style.right = pRight;
+        if (pe.id === "tab-library" || pe.id === "tab-preview") {
+          pe.style.height = previewMinH;
+          pe.style.minHeight = previewMinH;
+        } else if (pe.id === "tab-assets") {
+          pe.style.height = "auto";
+          pe.style.minHeight = "";
+          var minHNum = parseFloat(previewMinH) || 0;
+          if (pe.offsetHeight <= minHNum) {
+            pe.style.height = previewMinH;
+            pe.style.minHeight = previewMinH;
+          } else {
+            pe.style.height = "";
+            pe.style.minHeight = previewMinH;
+          }
+        } else {
+          pe.style.height = "";
+          pe.style.minHeight = previewMinH;
+        }
       }
-      if (leftPanel !== activePanel) syncTabVisuals(leftSubId);
-      if (rightPanel !== activePanel) syncTabVisuals(rightSubId);
+      if (leftPanel !== activePanel) {
+        if (isAiSubTab(leftSubId)) syncAiCategoryView(leftSubId);
+        syncTabVisuals(leftSubId);
+      }
+      if (rightPanel !== activePanel) {
+        if (isAiSubTab(rightSubId)) syncAiCategoryView(rightSubId);
+        syncTabVisuals(rightSubId);
+      }
     }
 
     if (activePanel !== leftPanel && activePanel !== rightPanel) {
@@ -1041,22 +1110,44 @@
 
     leftPanel.style.transition = "none";
     leftPanel.style.opacity = (1 - t * 0.25).toFixed(3);
-    leftPanel.style.transform = "translate3d(" + (-t * 102).toFixed(2) + "%, 0, 0)";
+    leftPanel.style.transform = "translate3d(" + leftX + ", 0, 0)";
 
     rightPanel.style.transition = "none";
     rightPanel.style.opacity = (0.75 + t * 0.25).toFixed(3);
-    rightPanel.style.transform = "translate3d(" + ((1 - t) * 102).toFixed(2) + "%, 0, 0)";
+    rightPanel.style.transform = "translate3d(" + rightX + ", 0, 0)";
   }
 
   function commitScrubbedTabSwitch(subId) {
     var targetPanel = resolvePanelForSubId(subId);
     var startTransform = targetPanel ? (targetPanel.style.transform || "") : "";
     var startOpacity = targetPanel ? (targetPanel.style.opacity || "") : "";
+
+    var aiPaneTransform = "";
+    var aiPaneOpacity = "";
+    if (isAiSubTab(subId) && targetPanel && targetPanel.id === "tab-ai") {
+      targetPanel._aiScrubSynced = false;
+      var pane = targetPanel.querySelector('.ai-cat-pane[data-aicat="' + (subId === "audio_ai" ? "audio" : "video") + '"]');
+      if (pane) {
+        aiPaneTransform = pane.style.transform || "";
+        aiPaneOpacity = pane.style.opacity || "";
+      }
+    }
+
+    // If user flung quickly back to a tab that was scrolled off-screen (opacity 0, empty transform), supply smooth return glide
+    if (targetPanel && !startTransform && startOpacity === "0") {
+      var seg = _lastScrubInfo ? _lastScrubInfo.segIdx : 0;
+      var act = _lastScrubInfo ? _lastScrubInfo.activeIdx : 0;
+      startTransform = (seg >= act) ? "translate3d(-22%, 0, 0)" : "translate3d(22%, 0, 0)";
+      startOpacity = "0.55";
+    }
+
     scrubPagerPanels(null);
     switchTab(subId, {
       fromDrag: true,
       dragTransform: startTransform,
-      dragOpacity: startOpacity
+      dragOpacity: startOpacity,
+      aiPaneTransform: aiPaneTransform,
+      aiPaneOpacity: aiPaneOpacity
     });
   }
 
@@ -1228,10 +1319,7 @@
     }
 
     if (aiActive) {
-      var aiCat = id === "audio_ai" ? "audio" : "video";
-      document.querySelectorAll("#tab-ai [data-aicat]").forEach(function (mod) {
-        mod.style.display = mod.getAttribute("data-aicat") === aiCat ? "" : "none";
-      });
+      syncAiCategoryView(id);
     }
 
     // Measure & draw active canvases immediately on frame 0 (no 20ms delayed snap)
@@ -1241,7 +1329,24 @@
     }
 
     if (targetPanel && opts && opts.fromDrag) {
-      if (opts.dragTransform) {
+      if (opts.aiPaneTransform && aiActive) {
+        var pane = targetPanel.querySelector('.ai-cat-pane[data-aicat="' + (id === "audio_ai" ? "audio" : "video") + '"]');
+        if (pane) {
+          pane.style.transition = "none";
+          pane.style.transform = opts.aiPaneTransform;
+          pane.style.opacity = opts.aiPaneOpacity || "1";
+          void pane.offsetWidth;
+          pane.style.transition = "transform 200ms var(--ease-flow), opacity 160ms ease";
+          pane.style.transform = "translate3d(0, 0, 0)";
+          pane.style.opacity = "1";
+          _tabHandoffTimer = setTimeout(function () {
+            _tabHandoffTimer = 0;
+            pane.style.transition = "";
+            pane.style.transform = "";
+            pane.style.opacity = "";
+          }, 220);
+        }
+      } else if (opts.dragTransform) {
         targetPanel.style.transition = "none";
         targetPanel.style.transform = opts.dragTransform;
         targetPanel.style.opacity = opts.dragOpacity || "1";
@@ -1986,7 +2091,11 @@
     if (dfDaemon.proc) { if (cbReady) dfDaemon.waitReady.push(cbReady); return; }
 
     if (cbReady) dfDaemon.waitReady.push(cbReady);
-    var child = pyTool.spawn(pyTool.pyExe, [pyTool.scriptPath, "--daemon"], { windowsHide: true });
+    var spawnOpts = { windowsHide: true };
+    if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+      spawnOpts.env = window.AetherCore.getSpawnEnv();
+    }
+    var child = pyTool.spawn(pyTool.pyExe, [pyTool.scriptPath, "--daemon"], spawnOpts);
     dfDaemon.proc = child;
     dfDaemon.ready = false;
     dfDaemon.buf = "";
@@ -4339,6 +4448,55 @@
   bindSeg("[data-imult]", function (b) { interp.mult = parseInt(b.getAttribute("data-imult"), 10) || 4; });
   bindSeg("[data-ifmt]", function (b) { interp.format = b.getAttribute("data-ifmt") || "prores"; });
 
+  // Video AI: Depth Map & Normal Map UI State (controls ready for processing backend)
+  var depthUiState = { model: "base", format: "16bit", invert: false, autoComp: true, smooth: true };
+  var normalUiState = { source: "clip", strength: "medium", flipY: false, autoComp: true };
+
+  function bindStaticSeg(selector, onPick) {
+    var els = document.querySelectorAll(selector);
+    els.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        els.forEach(function (b) { b.classList.toggle("active", b === btn); });
+        if (onPick) onPick(btn);
+      });
+    });
+  }
+
+  function bindChipToggle(id, initial, onChange) {
+    var btn = document.getElementById(id);
+    if (!btn) return;
+    btn.classList.toggle("is-on", Boolean(initial));
+    btn.addEventListener("click", function () {
+      var next = !btn.classList.contains("is-on");
+      btn.classList.toggle("is-on", next);
+      if (onChange) onChange(next);
+    });
+  }
+
+  bindStaticSeg("[data-dmodel]", function (b) { depthUiState.model = b.getAttribute("data-dmodel") || "base"; });
+  bindStaticSeg("[data-dfmt]", function (b) { depthUiState.format = b.getAttribute("data-dfmt") || "16bit"; });
+  bindChipToggle("btn-depth-invert", depthUiState.invert, function (v) { depthUiState.invert = v; });
+  bindChipToggle("btn-depth-autocomp", depthUiState.autoComp, function (v) { depthUiState.autoComp = v; });
+  bindChipToggle("btn-depth-smooth", depthUiState.smooth, function (v) { depthUiState.smooth = v; });
+
+  bindStaticSeg("[data-nsrc]", function (b) { normalUiState.source = b.getAttribute("data-nsrc") || "clip"; });
+  bindStaticSeg("[data-nstr]", function (b) { normalUiState.strength = b.getAttribute("data-nstr") || "medium"; });
+  bindChipToggle("btn-normal-flipy", normalUiState.flipY, function (v) { normalUiState.flipY = v; });
+  bindChipToggle("btn-normal-autocomp", normalUiState.autoComp, function (v) { normalUiState.autoComp = v; });
+
+  var depthRunBtn = document.getElementById("btn-depth-run");
+  if (depthRunBtn) {
+    depthRunBtn.addEventListener("click", function () {
+      setStatus("Depth Map UI ready (" + depthUiState.model.toUpperCase() + ", " + depthUiState.format.toUpperCase() + ") — function coming next.", "ok");
+    });
+  }
+  var normalRunBtn = document.getElementById("btn-normal-run");
+  if (normalRunBtn) {
+    normalRunBtn.addEventListener("click", function () {
+      setStatus("Normal Map UI ready (" + normalUiState.source.toUpperCase() + ", " + normalUiState.strength.toUpperCase() + ") — function coming next.", "ok");
+    });
+  }
+
   interpDedupBtn.addEventListener("click", function () {
     if (interp.running) return;
     interp.dedup = !interp.dedup;
@@ -5260,7 +5418,11 @@
       if (opts && opts.url) args.push("--url", opts.url);
       if (opts && opts.file) args.push("--file", opts.file);
 
-      var child = pt.spawn(pt.pyExe, args, { windowsHide: true });
+      var spawnOpts = { windowsHide: true };
+      if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+        spawnOpts.env = window.AetherCore.getSpawnEnv();
+      }
+      var child = pt.spawn(pt.pyExe, args, spawnOpts);
       var outBuf = "";
       child.stdout.on("data", function (d) { outBuf += d.toString(); });
       child.on("close", function () {
@@ -6229,7 +6391,9 @@
       || path.join(process.env.LOCALAPPDATA || os.homedir(), "Aether", "bin", "ffmpeg.exe");
     if (!fs.existsSync(ffExe)) ffExe = "ffmpeg";
 
-    var cacheDir = path.join(process.env.LOCALAPPDATA || os.homedir(), "Aether", "PreviewCache");
+    var cacheDir = (window.AetherCore && typeof window.AetherCore.getWritableSubdir === "function"
+      && window.AetherCore.getWritableSubdir("PreviewCache"))
+      || path.join(process.env.LOCALAPPDATA || os.homedir(), "Aether", "PreviewCache");
     try { fs.mkdirSync(cacheDir, { recursive: true }); } catch (eMk) {}
 
     var hash = "local";
@@ -6706,7 +6870,11 @@
 
     var savedTitle = explicitSourceObj ? (dlInfoTitle.textContent || "") : "";
     var savedThumb = (explicitSourceObj && dlPrevVid.getAttribute("poster")) || "";
-    var child = pt.spawn(pt.pyExe, probeArgs, { windowsHide: true });
+    var spawnOptsP = { windowsHide: true };
+    if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+      spawnOptsP.env = window.AetherCore.getSpawnEnv();
+    }
+    var child = pt.spawn(pt.pyExe, probeArgs, spawnOptsP);
     dlState.probeProc = child;
     var outBuf = "";
     child.stdout.on("data", function (d) { outBuf += d.toString(); });
@@ -6947,7 +7115,11 @@
         }
       }
 
-      var child = pt.spawn(pt.pyExe, args, { windowsHide: true });
+      var spawnOpts = { windowsHide: true };
+      if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+        spawnOpts.env = window.AetherCore.getSpawnEnv();
+      }
+      var child = pt.spawn(pt.pyExe, args, spawnOpts);
       dlState.proc = child;
       var lineBuf = "";
       var finalRes = null;
@@ -7232,9 +7404,33 @@
   var bgDropZone = document.getElementById("bg-drop-zone");
   var accentPicker = document.getElementById("accent-color-picker");
   var accentHexLbl = document.getElementById("accent-hex-lbl");
+  var activeSettingsTab = "ui";
+  var refreshCoreSettingsUI = function () {};
+
+  function switchSettingsTab(tabName) {
+    activeSettingsTab = tabName === "core" ? "core" : "ui";
+    document.querySelectorAll("#settings-tab-seg .sub-pill").forEach(function (btn) {
+      var on = btn.getAttribute("data-settab") === activeSettingsTab;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    document.querySelectorAll(".settings-pane").forEach(function (pane) {
+      pane.classList.toggle("active", pane.getAttribute("data-setpane") === activeSettingsTab);
+    });
+    var ob = settingsOverlay ? settingsOverlay.querySelector(".overlay-body") : null;
+    if (ob) ob.scrollTop = 0;
+    if (activeSettingsTab === "core") refreshCoreSettingsUI(true);
+  }
+
+  document.querySelectorAll("#settings-tab-seg .sub-pill").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      switchSettingsTab(btn.getAttribute("data-settab"));
+    });
+  });
 
   function openSettings() {
     renderSettingsUI();
+    refreshCoreSettingsUI(true);
     settingsOverlay.classList.add("open");
     if (shell) shell.classList.add("settings-open");
   }
@@ -7593,6 +7789,490 @@
     renderSettingsUI();
     setStatus("Restored default Aether settings.", "ok");
   });
+
+  // ==================== CORE SETTINGS & MAINTENANCE ====================
+  (function initCoreSettings() {
+    var pathInput = document.getElementById("core-path-input");
+    var installRow = document.getElementById("core-action-row");
+    var installBtn = document.getElementById("btn-core-install");
+    var installLbl = document.getElementById("core-install-lbl");
+    var badgeEl = document.getElementById("core-status-badge");
+    var pyValEl = document.getElementById("core-py-val");
+    var progStatusEl = document.getElementById("core-prog-status");
+    var progPctEl = document.getElementById("core-prog-pct");
+    var progFillEl = document.getElementById("core-prog-fill");
+    var logBoxEl = document.getElementById("core-log-box");
+    var openBtn = document.getElementById("btn-core-open");
+    var relocateBtn = document.getElementById("btn-core-relocate");
+    var reinstallBtn = document.getElementById("btn-core-reinstall");
+    var confirmBar = document.getElementById("core-reinstall-confirm");
+    var confirmMsg = document.getElementById("core-confirm-msg");
+    var confirmCancel = document.getElementById("btn-core-reinstall-cancel");
+    var confirmGo = document.getElementById("btn-core-reinstall-go");
+    var infoBtn = document.getElementById("btn-core-info");
+    var infoNote = document.getElementById("core-info-note");
+
+    if (!pathInput || !openBtn || !reinstallBtn) return;
+
+    var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+    var fs = req ? req("fs") : null;
+    var path = req ? req("path") : null;
+    var cp = req ? req("child_process") : null;
+
+    var coreState = {
+      selectedDir: "",
+      running: false,
+      proc: null,
+      logs: [],
+      pendingAction: "install", // "install" | "switch"
+      pendingConfirm: null      // { mode, target, prevDir, deletePrev }
+    };
+
+    function normalizePickedDir(raw) {
+      var val = String(raw || "").trim().replace(/^"+|"+$/g, "");
+      if (!val) return "";
+      if (path) {
+        val = path.normalize(val);
+        if (val.length > 3) val = val.replace(/[\\\/]+$/, "");
+      }
+      // Prevent accidental selection of bare drive root as Core container
+      if (/^[A-Za-z]:\\?$/.test(val)) {
+        val = (path ? path.join(val.slice(0, 2) + "\\", "AetherCore") : (val.slice(0, 2) + "\\AetherCore"));
+      }
+      return val;
+    }
+
+    function appendLog(line) {
+      if (!logBoxEl || !line) return;
+      coreState.logs.push(String(line));
+      if (coreState.logs.length > 90) coreState.logs = coreState.logs.slice(-90);
+      logBoxEl.style.display = "block";
+      logBoxEl.textContent = coreState.logs.join("\n");
+      logBoxEl.scrollTop = logBoxEl.scrollHeight;
+    }
+
+    function setPill(id, ok, text) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle("is-ok", Boolean(ok));
+      el.classList.toggle("is-miss", !ok);
+      if (text) el.textContent = text;
+    }
+
+    function setCoreProg(pct, msg) {
+      var p = Math.max(0, Math.min(100, Math.round(pct)));
+      if (progFillEl) progFillEl.style.width = p + "%";
+      if (progPctEl) progPctEl.textContent = p + "%";
+      if (progStatusEl && msg) progStatusEl.textContent = msg;
+    }
+
+    function getInstalledSourceDir() {
+      if (!window.AetherCore) return "";
+      var active = window.AetherCore.getConfiguredCoreDir();
+      if (active && window.AetherCore.inspectCoreState(active).isInstalled) return active;
+      var cands = window.AetherCore.getCoreCandidates();
+      for (var i = 0; i < cands.length; i++) {
+        if (window.AetherCore.inspectCoreState(cands[i]).isInstalled) return cands[i];
+      }
+      return "";
+    }
+
+    function pickCoreFolderDialog(promptText, onPicked) {
+      var initialDir = getTargetOrActiveOpenDir() || (pathInput.value || "").trim();
+
+      // 1. Try native modern Windows Explorer COM dialog (IFileOpenDialog FOS_PICKFOLDERS)
+      var pickScript = window.AetherCore ? window.AetherCore.findHostScript("pick_folder.ps1") : "";
+      if (cp && pickScript) {
+        var psArgs = [
+          "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass",
+          "-File", pickScript,
+          "-Title", promptText || "Select Aether Core Folder"
+        ];
+        if (initialDir && fs && fs.existsSync(initialDir)) {
+          psArgs.push("-InitialDir", initialDir);
+        }
+        var child = cp.spawn("powershell.exe", psArgs, { windowsHide: true });
+        var out = "";
+        child.stdout.on("data", function (d) { out += d.toString("utf8"); });
+        child.on("close", function (code) {
+          var m = out.match(/^PICKED:([^\r\n]+)/m);
+          if (m && m[1]) {
+            onPicked(normalizePickedDir(m[1]));
+            return;
+          }
+          if (code === 0) return; // User cancelled modern dialog
+          // Fallback to CEP native dialog if PowerShell picker failed
+          if (window.cep && window.cep.fs && typeof window.cep.fs.showOpenDialog === "function") {
+            try {
+              var res = window.cep.fs.showOpenDialog(false, true, promptText || "Select Aether Core Folder", initialDir);
+              if (res && res.err === 0 && res.data && res.data.length) {
+                onPicked(normalizePickedDir(res.data[0]));
+              }
+            } catch (eCep) {}
+          }
+        });
+        return;
+      }
+
+      // 2. Fallback to CEP native dialog (modern Explorer file/folder dialog)
+      if (window.cep && window.cep.fs && typeof window.cep.fs.showOpenDialog === "function") {
+        try {
+          var res2 = window.cep.fs.showOpenDialog(false, true, promptText || "Select Aether Core Folder", initialDir);
+          if (res2 && res2.err === 0 && res2.data && res2.data.length) {
+            onPicked(normalizePickedDir(res2.data[0]));
+          }
+        } catch (eCep2) {}
+      }
+    }
+
+    function syncBusyState() {
+      var busy = coreState.running;
+      pathInput.disabled = busy;
+      if (installBtn) installBtn.disabled = busy;
+      openBtn.disabled = busy;
+      if (relocateBtn) relocateBtn.disabled = busy || !getInstalledSourceDir();
+      reinstallBtn.disabled = busy;
+      if (busy && confirmBar) confirmBar.style.display = "none";
+    }
+
+    function getTargetOrActiveOpenDir() {
+      var target = normalizePickedDir(coreState.selectedDir || pathInput.value);
+      if (target && fs && fs.existsSync(target)) return target;
+      var active = window.AetherCore ? window.AetherCore.getConfiguredCoreDir() : "";
+      if (active && fs && fs.existsSync(active)) return active;
+      return "";
+    }
+
+    function refresh(resetInputFromActive) {
+      if (!window.AetherCore) return;
+      var activeDir = window.AetherCore.getConfiguredCoreDir();
+      if (resetInputFromActive || !coreState.selectedDir) {
+        coreState.selectedDir = activeDir;
+        pathInput.value = activeDir;
+      }
+      var targetDir = normalizePickedDir(coreState.selectedDir || pathInput.value || activeDir);
+      coreState.selectedDir = targetDir;
+
+      var info = window.AetherCore.inspectCoreState(targetDir);
+      var isSameAsActive = activeDir && targetDir && (activeDir.toLowerCase() === targetDir.toLowerCase());
+      var complete = Boolean(info.isInstalled && info.hasVenv && info.hasFfmpeg && info.models.rifePro && info.models.rifeLite);
+
+      if (coreState.running) {
+        badgeEl.textContent = "INSTALLING";
+        badgeEl.className = "badge-tag badge-accent";
+      } else if (info.isInstalled) {
+        badgeEl.textContent = isSameAsActive ? "ACTIVE · READY" : "FOUND · READY";
+        badgeEl.className = "badge-tag badge-accent";
+      } else {
+        badgeEl.textContent = "NOT INSTALLED";
+        badgeEl.className = "badge-tag";
+      }
+
+      if (info.isInstalled) {
+        var ver = info.pythonVersion ? ("Python " + info.pythonVersion) : "Standalone Python";
+        pyValEl.textContent = ver + " (Isolated venv)";
+      } else if (info.hasPython) {
+        pyValEl.textContent = "Python Found · Needs venv Setup";
+      } else {
+        pyValEl.textContent = "Self-Contained Python (Not Installed)";
+      }
+
+      setPill("core-pill-venv", info.hasVenv, info.hasVenv ? "venv ✓" : "venv ✕");
+      setPill("core-pill-ffmpeg", info.hasFfmpeg, info.hasFfmpeg ? "FFmpeg ✓" : "FFmpeg ✕");
+      setPill("core-pill-rife", info.models.rifePro && info.models.rifeLite, (info.models.rifePro && info.models.rifeLite) ? "RIFE AI ✓" : "RIFE AI ✕");
+      setPill("core-pill-vocal", info.models.kimVocal && info.models.nsnet2, (info.models.kimVocal && info.models.nsnet2) ? "Audio AI ✓" : "Audio AI ✕");
+      setPill("core-pill-tunnel", info.hasCloudflared, info.hasCloudflared ? "Tunnel ✓" : "Tunnel ✕");
+
+      if (!coreState.running) {
+        if (!isSameAsActive && info.isInstalled) {
+          coreState.pendingAction = "switch";
+          if (installRow) installRow.style.display = "flex";
+          if (installLbl) installLbl.textContent = "Use Existing Core Here";
+          setCoreProg(100, "CORE DETECTED AT SELECTED FOLDER");
+        } else if (!complete) {
+          coreState.pendingAction = "install";
+          if (installRow) installRow.style.display = "flex";
+          if (installLbl) installLbl.textContent = isSameAsActive ? "Install Missing Core Components" : "Install Core Here";
+          setCoreProg(info.isInstalled ? 55 : 0, info.isInstalled ? "MISSING CORE COMPONENTS DETECTED" : "READY TO INSTALL STANDALONE CORE");
+        } else {
+          coreState.pendingAction = "install";
+          if (installRow) installRow.style.display = "none";
+          setCoreProg(100, "READY · ISOLATED PYTHON RUNTIME");
+        }
+      }
+
+      syncBusyState();
+    }
+
+    refreshCoreSettingsUI = refresh;
+
+    function runInstaller(mode, targetDir, opts) {
+      if (coreState.running) return;
+      if (!cp || !window.AetherCore) {
+        setStatus("Node child_process is required to manage Core.", "error");
+        return;
+      }
+
+      var cleanTarget = normalizePickedDir(targetDir);
+      if (!cleanTarget) {
+        setStatus("Select a valid Core folder path.", "warn");
+        return;
+      }
+      coreState.selectedDir = cleanTarget;
+      pathInput.value = cleanTarget;
+
+      var scriptPath = window.AetherCore.findHostScript("install_core.ps1");
+      var extRoot = window.AetherCore.getExtensionRoot();
+      if (!scriptPath || !extRoot) {
+        setStatus("Missing host/install_core.ps1 inside extension.", "error");
+        return;
+      }
+
+      // Stop background Dead Frame daemon if running so Core files aren't locked
+      if (typeof killDFDaemon === "function") killDFDaemon();
+
+      var prevDir = (opts && opts.prevDir) || window.AetherCore.getConfiguredCoreDir();
+      coreState.running = true;
+      coreState.logs = [];
+      if (logBoxEl) {
+        logBoxEl.style.display = "block";
+        logBoxEl.textContent = "";
+      }
+      if (confirmBar) confirmBar.style.display = "none";
+      if (installRow) installRow.style.display = "none";
+      setCoreProg(2, mode === "Relocate" ? "RELOCATING CORE..." : (mode === "Reinstall" ? "REINSTALLING CORE..." : "STARTING CORE INSTALL..."));
+      refresh(false);
+
+      var args = [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", scriptPath,
+        "-TargetDir", cleanTarget,
+        "-ExtDir", extRoot,
+        "-Mode", mode
+      ];
+      if (prevDir && prevDir.toLowerCase() !== cleanTarget.toLowerCase()) {
+        args.push("-PreviousCoreDir", prevDir);
+        if (opts && opts.deletePrev) {
+          args.push("-DeletePrevious");
+        }
+      }
+
+      appendLog("> " + mode + " Aether Core -> " + cleanTarget);
+      var child = cp.spawn("powershell.exe", args, { windowsHide: true });
+      coreState.proc = child;
+      var buf = "";
+      var doneObj = null;
+
+      function handleLine(line) {
+        if (!line) return;
+        if (line.indexOf("STEP:") === 0) {
+          var rest = line.slice(5);
+          var i1 = rest.indexOf(":");
+          if (i1 !== -1) {
+            var pct = parseFloat(rest.slice(0, i1));
+            var tail = rest.slice(i1 + 1);
+            var i2 = tail.indexOf(":");
+            var label = i2 !== -1 ? tail.slice(0, i2) : tail;
+            var detail = i2 !== -1 ? tail.slice(i2 + 1) : "";
+            var txt = detail ? (label.toUpperCase() + " · " + detail) : label.toUpperCase();
+            setCoreProg(isNaN(pct) ? 0 : pct, txt);
+            return;
+          }
+        }
+        if (line.indexOf("LOG:") === 0) {
+          appendLog(line.slice(4));
+          return;
+        }
+        if (line.indexOf("DONE_CORE:") === 0) {
+          try { doneObj = JSON.parse(line.slice(10)); } catch (eD) {}
+          return;
+        }
+        appendLog(line);
+      }
+
+      child.stdout.on("data", function (chunk) {
+        buf += chunk.toString("utf8");
+        var nl;
+        while ((nl = buf.indexOf("\n")) !== -1) {
+          var line = buf.slice(0, nl).replace(/\r$/, "");
+          buf = buf.slice(nl + 1);
+          handleLine(line);
+        }
+      });
+
+      child.stderr.on("data", function (chunk) {
+        var s = chunk.toString("utf8").trim();
+        if (s) appendLog("[ERR] " + s);
+      });
+
+      child.on("close", function (code) {
+        if (buf.trim()) handleLine(buf.trim());
+        coreState.running = false;
+        coreState.proc = null;
+
+        if (code === 0 && (!doneObj || doneObj.ok !== false)) {
+          window.AetherCore.writeCoreLocation(cleanTarget);
+          setCoreProg(100, "CORE READY · STANDALONE PYTHON " + ((doneObj && doneObj.python) || ""));
+          refresh(true);
+          setStatus("Aether Core ready at " + cleanTarget, "ok");
+        } else {
+          setCoreProg(0, "CORE INSTALL FAILED (EXIT " + code + ")");
+          refresh(false);
+          setStatus("Core setup failed. Check log details in Settings -> Core.", "error");
+        }
+      });
+    }
+
+    pathInput.addEventListener("change", function () {
+      if (coreState.running) return;
+      coreState.selectedDir = normalizePickedDir(pathInput.value);
+      pathInput.value = coreState.selectedDir;
+      refresh(false);
+    });
+
+    pathInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        pathInput.blur();
+      }
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener("click", function () {
+        if (coreState.running) return;
+        var target = normalizePickedDir(pathInput.value || coreState.selectedDir);
+        if (!target) {
+          setStatus("Select a Core folder first.", "warn");
+          return;
+        }
+        coreState.selectedDir = target;
+        pathInput.value = target;
+        if (coreState.pendingAction === "switch") {
+          if (typeof killDFDaemon === "function") killDFDaemon();
+          window.AetherCore.writeCoreLocation(target);
+          refresh(true);
+          setStatus("Switched active Aether Core to " + target, "ok");
+          return;
+        }
+        runInstaller("Install", target);
+      });
+    }
+
+    openBtn.addEventListener("click", function () {
+      var dirToOpen = getTargetOrActiveOpenDir();
+      if (!dirToOpen || !cp) {
+        setStatus("Core folder does not exist yet — click Reinstall Core to install.", "warn");
+        return;
+      }
+      try {
+        var safeDir = dirToOpen.replace(/"/g, "");
+        cp.exec('start "" "' + safeDir + '"', { windowsHide: true }, function (err) {
+          if (err) {
+            try {
+              cp.spawn("explorer.exe", [dirToOpen], { detached: true }).unref();
+            } catch (eFallback) {
+              setStatus("Failed to open Core folder: " + (eFallback && eFallback.message ? eFallback.message : err.message), "error");
+            }
+          }
+        });
+      } catch (eOp) {
+        setStatus("Failed to open Core folder: " + (eOp && eOp.message ? eOp.message : eOp), "error");
+      }
+    });
+
+    if (relocateBtn) {
+      relocateBtn.addEventListener("click", function () {
+        if (coreState.running) return;
+        var srcDir = getInstalledSourceDir();
+        if (!srcDir) {
+          setStatus("No installed Core found to relocate. Use Reinstall Core first.", "warn");
+          return;
+        }
+        pickCoreFolderDialog("Select Destination Folder to Relocate Aether Core", function (chosenDir) {
+          if (!chosenDir) return;
+          var srcLow = srcDir.toLowerCase();
+          var dstLow = chosenDir.toLowerCase();
+          if (srcLow === dstLow) {
+            setStatus("Chosen destination is already the active Core folder.", "warn");
+            return;
+          }
+          if (dstLow.indexOf(srcLow + "\\") === 0 || srcLow.indexOf(dstLow + "\\") === 0) {
+            setStatus("Cannot relocate Core inside itself. Choose a separate folder.", "warn");
+            return;
+          }
+          coreState.selectedDir = chosenDir;
+          pathInput.value = chosenDir;
+          coreState.pendingConfirm = {
+            mode: "Relocate",
+            target: chosenDir,
+            prevDir: srcDir,
+            deletePrev: true
+          };
+          if (confirmMsg) {
+            confirmMsg.textContent = 'Relocate Core from "' + srcDir + '" to "' + chosenDir + '"?';
+          }
+          if (confirmBar) confirmBar.style.display = "flex";
+          refresh(false);
+        });
+      });
+    }
+
+    reinstallBtn.addEventListener("click", function () {
+      if (coreState.running) return;
+      pickCoreFolderDialog("Select Folder to Install / Reinstall Aether Core", function (chosenDir) {
+        if (!chosenDir) return;
+        var prevDir = getInstalledSourceDir() || (window.AetherCore && window.AetherCore.getConfiguredCoreDir()) || "";
+        coreState.selectedDir = chosenDir;
+        pathInput.value = chosenDir;
+        var isNewLoc = prevDir && (prevDir.toLowerCase() !== chosenDir.toLowerCase());
+        coreState.pendingConfirm = {
+          mode: "Reinstall",
+          target: chosenDir,
+          prevDir: prevDir,
+          deletePrev: Boolean(isNewLoc)
+        };
+        if (confirmMsg) {
+          confirmMsg.textContent = isNewLoc
+            ? 'Delete existing Core at "' + prevDir + '" and install fresh in "' + chosenDir + '"?'
+            : 'Delete existing Core and reinstall fresh in "' + chosenDir + '"?';
+        }
+        if (confirmBar) confirmBar.style.display = "flex";
+        refresh(false);
+      });
+    });
+
+    if (confirmCancel) {
+      confirmCancel.addEventListener("click", function () {
+        coreState.pendingConfirm = null;
+        if (confirmBar) confirmBar.style.display = "none";
+      });
+    }
+
+    if (confirmGo) {
+      confirmGo.addEventListener("click", function () {
+        var pending = coreState.pendingConfirm;
+        coreState.pendingConfirm = null;
+        if (pending && pending.target) {
+          runInstaller(pending.mode, pending.target, {
+            prevDir: pending.prevDir,
+            deletePrev: pending.deletePrev
+          });
+          return;
+        }
+        var target = normalizePickedDir(pathInput.value || coreState.selectedDir || (window.AetherCore && window.AetherCore.getConfiguredCoreDir()));
+        runInstaller("Reinstall", target);
+      });
+    }
+
+    if (infoBtn && infoNote) {
+      infoBtn.addEventListener("click", function () {
+        infoNote.style.display = infoNote.style.display === "none" ? "block" : "none";
+      });
+    }
+
+    refresh(true);
+  })();
 
   // ---------------------------------------------------------
   // TAB 5: SHARE (ENCRYPTED 1-TO-1 TOKEN P2P ENGINE)

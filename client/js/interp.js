@@ -179,7 +179,11 @@
           args.push("--dur", String(info.srcDur));
         }
 
-        var child = nodeCp.spawn(pyExe, args, { windowsHide: true });
+        var spawnOpts = { windowsHide: true };
+        if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+          spawnOpts.env = window.AetherCore.getSpawnEnv();
+        }
+        var child = nodeCp.spawn(pyExe, args, spawnOpts);
         self.childProc = child;
 
         var buf = "";

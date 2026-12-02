@@ -470,7 +470,11 @@
 
   AetherShare.prototype._spawnLineTool = function (exe, args, onProgress) {
     return new Promise(function (resolve, reject) {
-      var child = cp.spawn(exe, args, { windowsHide: true });
+      var spawnOpts = { windowsHide: true };
+      if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+        spawnOpts.env = window.AetherCore.getSpawnEnv();
+      }
+      var child = cp.spawn(exe, args, spawnOpts);
       var buf = "";
       var doneData = null;
       var errLog = "";

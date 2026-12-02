@@ -392,8 +392,9 @@
       <!-- ==================== A.I TOOLS (VIDEO AI & AUDIO AI) ==================== -->
       <section id="tab-ai" class="tab-panel">
 
+        <div class="ai-cat-pane" data-aicat="audio">
         <!-- 01 BEAT MARKERS (AUDIO AI) -->
-        <div class="module" data-aicat="audio">
+        <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">01</span> BEAT MARKERS</span>
             <div class="head-chips">
@@ -429,7 +430,7 @@
         </div>
 
         <!-- 02 VOICE ISOLATION -->
-        <div class="module" data-aicat="audio">
+        <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">02</span> VOICE ISOLATION</span>
             <div class="band-seg">
@@ -458,9 +459,11 @@
             <div class="prog-fill" id="vocal-prog-fill"></div>
           </div>
         </div>
+        </div>
 
+        <div class="ai-cat-pane" data-aicat="video">
         <!-- 01 AI INTERPOLATION (VIDEO AI) -->
-        <div class="module" data-aicat="video">
+        <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">01</span> AI INTERPOLATION</span>
             <div class="head-chips">
@@ -502,7 +505,7 @@
         </div>
 
         <!-- 02 DEAD FRAME REMOVER (VIDEO AI) -->
-        <div class="module" data-aicat="video">
+        <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">02</span> DEAD FRAME REMOVER</span>
             <div class="head-chips">
@@ -536,6 +539,88 @@
           <div class="prog-track">
             <div class="prog-fill" id="df-prog-fill"></div>
           </div>
+        </div>
+
+        <!-- 03 DEPTH MAP (VIDEO AI) -->
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">03</span> DEPTH MAP</span>
+            <div class="head-chips">
+              <span class="badge-tag badge-accent">DEPTH V2</span>
+              <button type="button" class="chip-toggle" id="btn-depth-invert" title="Invert depth values (near black / far white)">INVERT</button>
+            </div>
+          </div>
+
+          <div class="ai-seg-row">
+            <div class="band-seg" id="depth-model-seg" title="Depth estimation quality tier">
+              <button type="button" class="band-btn" data-dmodel="small">FAST</button>
+              <button type="button" class="band-btn active" data-dmodel="base">BALANCED</button>
+              <button type="button" class="band-btn" data-dmodel="large">ULTRA</button>
+            </div>
+          </div>
+
+          <div class="interp-opts">
+            <button type="button" class="chip-toggle is-on" id="btn-depth-autocomp" title="Add generated depth pass above selected clip">AUTO COMP</button>
+            <button type="button" class="chip-toggle is-on" id="btn-depth-smooth" title="Reduce frame-to-frame depth flicker">TEMPORAL</button>
+            <div class="band-seg" id="depth-fmt-seg" title="Output color depth / format">
+              <button type="button" class="band-btn active" data-dfmt="16bit">16-BIT</button>
+              <button type="button" class="band-btn" data-dfmt="8bit">8-BIT</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent ai-cta-btn" id="btn-depth-run">
+            <span class="dot-icon" data-icon="depth"></span>
+            <span id="depth-run-lbl">GENERATE DEPTH MAP</span>
+          </button>
+
+          <div class="prog-meta">
+            <span id="depth-status-txt">READY · DEPTH ANYTHING V2</span>
+            <span class="mono-accent" id="depth-pct-txt">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="depth-prog-fill"></div>
+          </div>
+        </div>
+
+        <!-- 04 NORMAL MAP (VIDEO AI) -->
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">04</span> NORMAL MAP</span>
+            <div class="head-chips">
+              <span class="badge-tag badge-accent">TANGENT</span>
+              <button type="button" class="chip-toggle" id="btn-normal-flipy" title="Flip green channel (+Y OpenGL / -Y DirectX)">FLIP Y</button>
+            </div>
+          </div>
+
+          <div class="ai-seg-row">
+            <div class="band-seg" id="normal-src-seg" title="Normal map generation source">
+              <button type="button" class="band-btn active" data-nsrc="clip">FROM CLIP</button>
+              <button type="button" class="band-btn" data-nsrc="depth">FROM DEPTH</button>
+            </div>
+          </div>
+
+          <div class="interp-opts">
+            <button type="button" class="chip-toggle is-on" id="btn-normal-autocomp" title="Add generated normal map layer to comp">AUTO COMP</button>
+            <div class="band-seg" id="normal-str-seg" title="Surface normal bevel intensity">
+              <button type="button" class="band-btn" data-nstr="soft">SOFT</button>
+              <button type="button" class="band-btn active" data-nstr="medium">MED</button>
+              <button type="button" class="band-btn" data-nstr="sharp">SHARP</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent ai-cta-btn" id="btn-normal-run">
+            <span class="dot-icon" data-icon="normal"></span>
+            <span id="normal-run-lbl">GENERATE NORMAL MAP</span>
+          </button>
+
+          <div class="prog-meta">
+            <span id="normal-status-txt">READY · SELECT VIDEO CLIPS</span>
+            <span class="mono-accent" id="normal-pct-txt">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="normal-prog-fill"></div>
+          </div>
+        </div>
         </div>
 
       </section>
@@ -1201,124 +1286,209 @@
         <span class="mod-title"><span class="dot-icon dot-icon-sm mod-num" data-icon="gear"></span> AETHER SETTINGS</span>
         <button type="button" class="icon-sq" id="btn-close-settings" title="Close Settings"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
       </div>
+      <div class="settings-tabs-bar" role="tablist" aria-label="Settings Sections">
+        <div class="sub-pills settings-sub-pills" id="settings-tab-seg">
+          <button type="button" class="sub-pill active" data-settab="ui" role="tab" aria-selected="true">Theme &amp; UI</button>
+          <button type="button" class="sub-pill" data-settab="core" role="tab" aria-selected="false">Core</button>
+        </div>
+      </div>
       <div class="overlay-body">
-        <div class="module">
-          <div class="mod-head"><span class="mod-title"><span class="mod-num">01</span> THEME &amp; ACCENT</span></div>
-          <div class="pref-block-lbl">Base Surface</div>
-          <div class="surface-grid" id="surface-list"></div>
-          <div class="pref-block-lbl">Accent Color</div>
-          <div class="swatch-grid" id="theme-list"></div>
-          <div class="pref-row">
-            <span>Custom Accent</span>
-            <label class="color-pick-wrap" title="Pick any custom accent color">
-              <input type="color" id="accent-color-picker" value="#FF4D2A" />
-              <span class="mono-val" id="accent-hex-lbl">#FF4D2A</span>
-            </label>
+        <div class="settings-pane active" id="settings-pane-ui" data-setpane="ui">
+          <div class="module">
+            <div class="mod-head"><span class="mod-title"><span class="mod-num">01</span> THEME &amp; ACCENT</span></div>
+            <div class="pref-block-lbl">Base Surface</div>
+            <div class="surface-grid" id="surface-list"></div>
+            <div class="pref-block-lbl">Accent Color</div>
+            <div class="swatch-grid" id="theme-list"></div>
+            <div class="pref-row">
+              <span>Custom Accent</span>
+              <label class="color-pick-wrap" title="Pick any custom accent color">
+                <input type="color" id="accent-color-picker" value="#FF4D2A" />
+                <span class="mono-val" id="accent-hex-lbl">#FF4D2A</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">02</span> CUSTOM BACKGROUND</span>
+              <span class="badge-tag" id="bg-type-badge">SOLID</span>
+            </div>
+            <div class="bg-file-pill" id="bg-drop-zone" title="Drop an image or video here, or click Choose">
+              <span class="dot-icon dot-icon-sm" data-icon="image"></span>
+              <span class="bg-file-name" id="bg-file-name">None — Solid Surface</span>
+            </div>
+            <input type="file" id="bg-file-input" style="display:none;" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.mp4,.webm,.mov,.m4v" />
+            <div class="bg-btn-row">
+              <button type="button" class="btn-accent flex-1" id="btn-pick-bg">Choose Image / Video</button>
+              <button type="button" class="btn-dark" id="btn-toggle-bg-vid" style="display:none;" title="Play/Pause Background Video">Pause</button>
+              <button type="button" class="btn-dark" id="btn-clear-bg" title="Reset to solid theme background">Clear</button>
+            </div>
+            <div class="pref-slider-row">
+              <span>BG Opacity</span>
+              <input type="range" id="bg-opacity-range" class="aether-range" min="10" max="100" value="85" />
+              <span class="mono-val pref-num" id="bg-opacity-val">85%</span>
+            </div>
+            <div class="pref-slider-row">
+              <span>BG Blur</span>
+              <input type="range" id="bg-blur-range" class="aether-range" min="0" max="32" value="6" />
+              <span class="mono-val pref-num" id="bg-blur-val">6px</span>
+            </div>
+            <div class="pref-slider-row">
+              <span>UI Glass</span>
+              <input type="range" id="bg-glass-range" class="aether-range" min="20" max="96" value="72" />
+              <span class="mono-val pref-num" id="bg-glass-val">72%</span>
+            </div>
+            <div class="pref-slider-row">
+              <span>BG Dim</span>
+              <input type="range" id="bg-dim-range" class="aether-range" min="0" max="80" value="30" />
+              <span class="mono-val pref-num" id="bg-dim-val">30%</span>
+            </div>
+            <div class="pref-row">
+              <span>Media Fit</span>
+              <div class="mode-seg" id="bg-fit-seg">
+                <button type="button" class="mode-opt active" data-bgfit="cover">Cover</button>
+                <button type="button" class="mode-opt" data-bgfit="contain">Contain</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="module">
+            <div class="mod-head"><span class="mod-title"><span class="mod-num">03</span> DISPLAY &amp; STYLE</span></div>
+            <div class="pref-row">
+              <span>UI Blur Glass</span>
+              <button type="button" class="chip-toggle is-on" id="btn-toggle-glass" title="Toggle ColorOS 17 frosted UI blur glass (animations stay active)">ON · FROSTED</button>
+            </div>
+            <div class="pref-row">
+              <span>Icon Style</span>
+              <div class="mode-seg" id="iconstyle-seg">
+                <button type="button" class="mode-opt active" data-iconstyle="vector">Crisp SVG</button>
+                <button type="button" class="mode-opt" data-iconstyle="dot">Dot Matrix</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <span>UI Scale</span>
+              <div class="mode-seg" id="scale-seg">
+                <button type="button" class="mode-opt" data-scale="0.92">90%</button>
+                <button type="button" class="mode-opt active" data-scale="1">100%</button>
+                <button type="button" class="mode-opt" data-scale="1.08">110%</button>
+                <button type="button" class="mode-opt" data-scale="1.15">115%</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <span>Corners</span>
+              <div class="mode-seg" id="corners-seg">
+                <button type="button" class="mode-opt" data-corners="sharp">Sharp</button>
+                <button type="button" class="mode-opt active" data-corners="standard">Std</button>
+                <button type="button" class="mode-opt" data-corners="round">Soft</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <span>Density</span>
+              <div class="mode-seg" id="compact-seg">
+                <button type="button" class="mode-opt active" data-compact="0">Normal</button>
+                <button type="button" class="mode-opt" data-compact="1">Compact</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <span>FX Name Max</span>
+              <div class="mode-seg" id="fxcap-seg">
+                <button type="button" class="mode-opt active" data-fxcap="16">16ch</button>
+                <button type="button" class="mode-opt" data-fxcap="22">22ch</button>
+                <button type="button" class="mode-opt" data-fxcap="30">30ch</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="module">
+            <div class="mod-head"><span class="mod-title"><span class="mod-num">04</span> TABS &amp; RESET</span></div>
+            <div class="pref-row">
+              <span>Startup Tab</span>
+              <div class="mode-seg" id="starttab-seg">
+                <button type="button" class="mode-opt active" data-starttab="first">First Tab</button>
+                <button type="button" class="mode-opt" data-starttab="last">Last Used</button>
+              </div>
+            </div>
+            <div class="tab-order-list" id="tab-order-list"></div>
+            <button type="button" class="btn-dark" id="btn-reset-prefs" title="Restore default visual &amp; background settings">Reset Settings to Default</button>
           </div>
         </div>
 
-        <div class="module">
-          <div class="mod-head">
-            <span class="mod-title"><span class="mod-num">02</span> CUSTOM BACKGROUND</span>
-            <span class="badge-tag" id="bg-type-badge">SOLID</span>
-          </div>
-          <div class="bg-file-pill" id="bg-drop-zone" title="Drop an image or video here, or click Choose">
-            <span class="dot-icon dot-icon-sm" data-icon="image"></span>
-            <span class="bg-file-name" id="bg-file-name">None — Solid Surface</span>
-          </div>
-          <input type="file" id="bg-file-input" style="display:none;" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.mp4,.webm,.mov,.m4v" />
-          <div class="bg-btn-row">
-            <button type="button" class="btn-accent flex-1" id="btn-pick-bg">Choose Image / Video</button>
-            <button type="button" class="btn-dark" id="btn-toggle-bg-vid" style="display:none;" title="Play/Pause Background Video">Pause</button>
-            <button type="button" class="btn-dark" id="btn-clear-bg" title="Reset to solid theme background">Clear</button>
-          </div>
-          <div class="pref-slider-row">
-            <span>BG Opacity</span>
-            <input type="range" id="bg-opacity-range" class="aether-range" min="10" max="100" value="85" />
-            <span class="mono-val pref-num" id="bg-opacity-val">85%</span>
-          </div>
-          <div class="pref-slider-row">
-            <span>BG Blur</span>
-            <input type="range" id="bg-blur-range" class="aether-range" min="0" max="32" value="6" />
-            <span class="mono-val pref-num" id="bg-blur-val">6px</span>
-          </div>
-          <div class="pref-slider-row">
-            <span>UI Glass</span>
-            <input type="range" id="bg-glass-range" class="aether-range" min="20" max="96" value="72" />
-            <span class="mono-val pref-num" id="bg-glass-val">72%</span>
-          </div>
-          <div class="pref-slider-row">
-            <span>BG Dim</span>
-            <input type="range" id="bg-dim-range" class="aether-range" min="0" max="80" value="30" />
-            <span class="mono-val pref-num" id="bg-dim-val">30%</span>
-          </div>
-          <div class="pref-row">
-            <span>Media Fit</span>
-            <div class="mode-seg" id="bg-fit-seg">
-              <button type="button" class="mode-opt active" data-bgfit="cover">Cover</button>
-              <button type="button" class="mode-opt" data-bgfit="contain">Contain</button>
+        <div class="settings-pane" id="settings-pane-core" data-setpane="core">
+          <div class="module core-maint-card">
+            <div class="core-maint-head">
+              <span class="core-maint-title-wrap">
+                <span class="dot-icon dot-icon-sm core-maint-ico" data-icon="download"></span>
+                <span class="core-maint-title">Install and Maintenance</span>
+                <button type="button" class="core-info-btn" id="btn-core-info" title="Open Core opens the Core folder. Reinstall deletes existing Core files and installs a fresh standalone Python runtime into the selected folder.">
+                  <span>i</span>
+                </button>
+              </span>
             </div>
-          </div>
-        </div>
 
-        <div class="module">
-          <div class="mod-head"><span class="mod-title"><span class="mod-num">03</span> DISPLAY &amp; STYLE</span></div>
-          <div class="pref-row">
-            <span>UI Blur Glass</span>
-            <button type="button" class="chip-toggle is-on" id="btn-toggle-glass" title="Toggle ColorOS 17 frosted UI blur glass (animations stay active)">ON · FROSTED</button>
-          </div>
-          <div class="pref-row">
-            <span>Icon Style</span>
-            <div class="mode-seg" id="iconstyle-seg">
-              <button type="button" class="mode-opt active" data-iconstyle="vector">Crisp SVG</button>
-              <button type="button" class="mode-opt" data-iconstyle="dot">Dot Matrix</button>
+            <div class="core-info-note" id="core-info-note" style="display:none;">
+              Core bundles its own isolated Python environment, packages, FFmpeg, and AI models inside the chosen folder — completely independent of system Python.
             </div>
-          </div>
-          <div class="pref-row">
-            <span>UI Scale</span>
-            <div class="mode-seg" id="scale-seg">
-              <button type="button" class="mode-opt" data-scale="0.92">90%</button>
-              <button type="button" class="mode-opt active" data-scale="1">100%</button>
-              <button type="button" class="mode-opt" data-scale="1.08">110%</button>
-              <button type="button" class="mode-opt" data-scale="1.15">115%</button>
-            </div>
-          </div>
-          <div class="pref-row">
-            <span>Corners</span>
-            <div class="mode-seg" id="corners-seg">
-              <button type="button" class="mode-opt" data-corners="sharp">Sharp</button>
-              <button type="button" class="mode-opt active" data-corners="standard">Std</button>
-              <button type="button" class="mode-opt" data-corners="round">Soft</button>
-            </div>
-          </div>
-          <div class="pref-row">
-            <span>Density</span>
-            <div class="mode-seg" id="compact-seg">
-              <button type="button" class="mode-opt active" data-compact="0">Normal</button>
-              <button type="button" class="mode-opt" data-compact="1">Compact</button>
-            </div>
-          </div>
-          <div class="pref-row">
-            <span>FX Name Max</span>
-            <div class="mode-seg" id="fxcap-seg">
-              <button type="button" class="mode-opt active" data-fxcap="16">16ch</button>
-              <button type="button" class="mode-opt" data-fxcap="22">22ch</button>
-              <button type="button" class="mode-opt" data-fxcap="30">30ch</button>
-            </div>
-          </div>
-        </div>
 
-        <div class="module">
-          <div class="mod-head"><span class="mod-title"><span class="mod-num">04</span> TABS &amp; RESET</span></div>
-          <div class="pref-row">
-            <span>Startup Tab</span>
-            <div class="mode-seg" id="starttab-seg">
-              <button type="button" class="mode-opt active" data-starttab="first">First Tab</button>
-              <button type="button" class="mode-opt" data-starttab="last">Last Used</button>
+            <div class="core-maint-divider"></div>
+
+            <div class="core-maint-actions">
+              <button type="button" class="core-maint-btn" id="btn-core-open" title="Open the active Aether Core folder in Explorer">Open Core</button>
+              <button type="button" class="core-maint-btn" id="btn-core-relocate" title="Move Aether Core to another folder or drive without breaking paths">Relocate Core</button>
+              <button type="button" class="core-maint-btn core-maint-btn-danger" id="btn-core-reinstall" title="Choose a folder, delete existing Core, and reinstall cleanly">Reinstall Core</button>
+            </div>
+
+            <div class="core-confirm-bar" id="core-reinstall-confirm" style="display:none;">
+              <span class="core-confirm-msg" id="core-confirm-msg">Delete existing Core and reinstall fresh?</span>
+              <div class="core-confirm-btns">
+                <button type="button" class="btn-dark" id="btn-core-reinstall-cancel">Cancel</button>
+                <button type="button" class="btn-accent" id="btn-core-reinstall-go">Confirm</button>
+              </div>
             </div>
           </div>
-          <div class="tab-order-list" id="tab-order-list"></div>
-          <button type="button" class="btn-dark" id="btn-reset-prefs" title="Restore default visual &amp; background settings">Reset Settings to Default</button>
+
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">01</span> CORE ENVIRONMENT</span>
+              <span class="badge-tag" id="core-status-badge">CHECKING</span>
+            </div>
+
+            <div class="pref-block-lbl">Install Folder (Any Drive or Directory)</div>
+            <div class="core-path-row">
+              <input type="text" id="core-path-input" class="field-input mono core-path-input" spellcheck="false" placeholder="C:\Users\...\AppData\Local\Aether" title="Selected Aether Core folder path" />
+            </div>
+
+            <div class="pref-row">
+              <span>Python Runtime</span>
+              <span class="mono-val" id="core-py-val">Isolated (Pending)</span>
+            </div>
+
+            <div class="core-comp-grid" id="core-comp-grid">
+              <span class="core-comp-pill" id="core-pill-venv">venv</span>
+              <span class="core-comp-pill" id="core-pill-ffmpeg">FFmpeg</span>
+              <span class="core-comp-pill" id="core-pill-rife">RIFE AI</span>
+              <span class="core-comp-pill" id="core-pill-vocal">Audio AI</span>
+              <span class="core-comp-pill" id="core-pill-tunnel">Tunnel</span>
+            </div>
+
+            <div class="core-action-row" id="core-action-row" style="display:none;">
+              <button type="button" class="btn-accent flex-1" id="btn-core-install">
+                <span class="dot-icon dot-icon-sm" data-icon="download"></span>
+                <span id="core-install-lbl">Install Core Here</span>
+              </button>
+            </div>
+
+            <div class="core-prog-section" id="core-prog-section">
+              <div class="prog-meta">
+                <span id="core-prog-status">READY · ISOLATED PYTHON RUNTIME</span>
+                <span class="mono-accent" id="core-prog-pct">100%</span>
+              </div>
+              <div class="prog-track">
+                <div class="prog-fill" id="core-prog-fill"></div>
+              </div>
+              <pre class="core-log-box mono" id="core-log-box" style="display:none;"></pre>
+            </div>
+          </div>
         </div>
       </div>
     </div>
