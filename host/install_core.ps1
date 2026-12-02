@@ -15,7 +15,9 @@ param(
 
     [string]$PythonVersion = "3.14.10",
 
-    [string]$Repository = "senoeditzz-lang/Aether-V1"
+    [string]$Repository = "senoeditzz-lang/Aether-V1",
+
+    [switch]$SkipReleaseBundle
 )
 
 Set-StrictMode -Version Latest
@@ -488,7 +490,7 @@ try {
     }
 
     $bundleVersion = $null
-    if ($Mode -in @("Install", "Reinstall", "Update")) {
+    if (-not $SkipReleaseBundle -and ($Mode -in @("Install", "Reinstall", "Update"))) {
         $bundleVersion = Try-InstallFromReleaseManifest -CoreRoot $TargetDir -TempDir $tempRoot -RepoSlug $Repository
     }
 
