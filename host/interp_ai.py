@@ -20,11 +20,13 @@ import shutil
 import subprocess
 import sys
 import threading
-import imageio_ffmpeg
 import numpy as np
-import onnxruntime as ort
 from PIL import Image
 
+from aether_paths import find_core_file, get_writable_core_dir
+from core_deps import ensure_model_file, ensure_onnxruntime, get_ffmpeg_exe
+
+ort = ensure_onnxruntime("RIFE AI")
 ort.set_default_logger_severity(3)
 
 # Default 4GB VRAM safe flow budget; dynamically scales with AETHER_VRAM_LIMIT_GB (4 / 6 / 8 / 0=No Limit)
@@ -49,7 +51,10 @@ def progress(pct, msg):
     print(f"PROGRESS:{int(max(0, min(100, pct)))}:{msg}", flush=True)
 
 
-from aether_paths import find_core_file
+RIFE_MODEL_URLS = {
+    "rife49_ens.onnx": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
+    "rife_v425lite.onnx": "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx",
+}
 
 
 def get_model_path(model_mode="pro"):
@@ -59,7 +64,14 @@ def get_model_path(model_mode="pro"):
         found = find_core_file("models", cand_name, min_size=100000)
         if found:
             return found
-    raise FileNotFoundError(f"RIFE model not found ({fname}) in Aether core directories.")
+    progress(2, f"DOWNLOADING {fname} ON-DEMAND...")
+    return ensure_model_file(
+        get_writable_core_dir("models"),
+        fname,
+        RIFE_MODEL_URLS[fname],
+        min_bytes=100000,
+        label="RIFE AI",
+    )
 
 
 def load_rife_session(model_path):
@@ -399,7 +411,7 @@ def main():
     ap.add_argument("--audio-src", default="", help="Optional video/audio path to mux audio from")
     args = ap.parse_args()
 
-    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    ffmpeg = get_ffmpeg_exe()
     progress(4, "LOADING RIFE PRO GPU ENGINE...")
 
     if args.frames_dir:

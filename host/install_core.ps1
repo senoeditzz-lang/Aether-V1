@@ -294,10 +294,20 @@ function Write-CoreCliLaunchers {
             }
         }
     }
-    $cmdContent = "@echo off`r`n`"%~dp0venv\Scripts\python.exe`" `"%~dp0host\aether_cli.py`" %*`r`n"
-    Set-Content -LiteralPath (Join-Path $CoreRoot "aether.cmd") -Value $cmdContent -Encoding Ascii
-    $ps1Content = "& `"`$PSScriptRoot\venv\Scripts\python.exe`" `"`$PSScriptRoot\host\aether_cli.py`" @args`r`nexit `$LASTEXITCODE`r`n"
-    Set-Content -LiteralPath (Join-Path $CoreRoot "aether.ps1") -Value $ps1Content -Encoding UTF8
+    $coreBin = Join-Path $CoreRoot "bin"
+    if (-not (Test-Path -LiteralPath $coreBin)) {
+        New-Item -ItemType Directory -Path $coreBin -Force | Out-Null
+    }
+    foreach ($legacyLauncher in @("aether.cmd", "aether.ps1")) {
+        $legacyPath = Join-Path $CoreRoot $legacyLauncher
+        if (Test-Path -LiteralPath $legacyPath) {
+            Remove-Item -LiteralPath $legacyPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $cmdContent = "@echo off`r`n`"%~dp0..\venv\Scripts\python.exe`" `"%~dp0..\host\aether_cli.py`" %*`r`n"
+    Set-Content -LiteralPath (Join-Path $coreBin "aether.cmd") -Value $cmdContent -Encoding Ascii
+    $ps1Content = "& `"`$PSScriptRoot\..\venv\Scripts\python.exe`" `"`$PSScriptRoot\..\host\aether_cli.py`" @args`r`nexit `$LASTEXITCODE`r`n"
+    Set-Content -LiteralPath (Join-Path $coreBin "aether.ps1") -Value $ps1Content -Encoding UTF8
 }
 
 function Update-VenvPaths {
@@ -347,10 +357,22 @@ function Try-InstallFromReleaseManifest {
 
     Emit-Step 74 "Extracting Core Bundle" $CoreRoot
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $unpack = Join-Path $TempDir "bundle_unpack"
-    [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $unpack)
-    Get-ChildItem -LiteralPath $unpack -Force | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination $CoreRoot -Recurse -Force
+    $coreNorm = [System.IO.Path]::GetFullPath($CoreRoot).TrimEnd('\') + '\'
+    $zipArchive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        foreach ($entry in $zipArchive.Entries) {
+            $relEntry = $entry.FullName -replace '/', '\'
+            if ([string]::IsNullOrWhiteSpace($relEntry) -or $relEntry.EndsWith('\')) { continue }
+            $dstPath = [System.IO.Path]::GetFullPath((Join-Path $CoreRoot $relEntry))
+            if (-not $dstPath.StartsWith($coreNorm, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+            $dstParent = Split-Path -Parent $dstPath
+            if (-not (Test-Path -LiteralPath $dstParent)) {
+                New-Item -ItemType Directory -Path $dstParent -Force | Out-Null
+            }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dstPath, $true)
+        }
+    } finally {
+        $zipArchive.Dispose()
     }
     Update-VenvPaths $CoreRoot
     return $relVer
@@ -366,7 +388,7 @@ if (Test-DangerousRoot $TargetDir) {
     throw "Refusing to use protected system/root directory '$TargetDir' as Aether Core."
 }
 
-$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("aether-core-" + [System.Guid]::NewGuid().ToString("N"))
+$tempRoot = Join-Path $TargetDir ".tmp_install"
 
 try {
     Emit-Step 4 "Preparing Core Folder" $TargetDir
@@ -570,10 +592,10 @@ try {
     if (-not (Test-Path -LiteralPath $reqFile)) {
         throw "Missing host\requirements.txt at $reqFile"
     }
-    Emit-Step 58 "Installing Core Packages" "onnxruntime-directml, numpy, Pillow, yt-dlp, ffmpeg"
+    Emit-Step 58 "Installing Base Core Packages" "numpy, Pillow, yt-dlp, ffmpeg"
     $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-m", "pip", "install", "--no-cache-dir", "--no-warn-script-location", "-r", $reqFile)
 
-    # Copy bundled ffmpeg into <TargetDir>\bin\ffmpeg.exe
+    # Move bundled ffmpeg into <TargetDir>\bin\ffmpeg.exe and remove duplicate in site-packages
     Emit-Step 74 "Configuring FFmpeg Binary" "bin\ffmpeg.exe"
     $binDir = Join-Path $TargetDir "bin"
     $targetFf = Join-Path $binDir "ffmpeg.exe"
@@ -582,7 +604,8 @@ try {
         $ffSrc = Get-ChildItem -LiteralPath $imgBinDir -Filter "ffmpeg*.exe" | Select-Object -First 1
         if ($ffSrc) {
             Copy-Item -LiteralPath $ffSrc.FullName -Destination $targetFf -Force
-            Emit-Log "Installed FFmpeg from imageio_ffmpeg -> $targetFf"
+            Get-ChildItem -LiteralPath $imgBinDir -Filter "ffmpeg*.exe" | Remove-Item -Force -ErrorAction SilentlyContinue
+            Emit-Log "Installed FFmpeg -> $targetFf (removed duplicate from site-packages)"
         }
     }
 
@@ -611,28 +634,7 @@ try {
         }
     }
 
-    $assets = @(
-        @{ Rel = "bin\cloudflared.exe"; Url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"; Min = 1000000; Label = "Cloudflared Tunnel"; P0 = 78; Span = 4 },
-        @{ Rel = "models\rife49_ens.onnx"; Url = "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx"; Min = 100000; Label = "RIFE 4.9 Ensemble"; P0 = 82; Span = 4 },
-        @{ Rel = "models\rife_v425lite.onnx"; Url = "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx"; Min = 100000; Label = "RIFE 4.25 Lite"; P0 = 86; Span = 4 },
-        @{ Rel = "models\Kim_Vocal_2.onnx"; Url = "https://huggingface.co/Politrees/UVR_resources/resolve/495f5b4625eb092fe1fbe336f0b67c847566e52e/MDXNet_models/Kim_Vocal_2.onnx"; Min = 100000; Label = "Kim Vocal 2"; P0 = 90; Span = 4 },
-        @{ Rel = "models\nsnet2-20ms-48k-baseline.onnx"; Url = "https://raw.githubusercontent.com/NeonGeckoCom/nsnet2-denoiser/main/nsnet2_denoiser/nsnet2-20ms-48k-baseline.onnx"; Min = 100000; Label = "NSNet2 Denoiser"; P0 = 94; Span = 3 }
-    )
-
-    foreach ($asset in $assets) {
-        $dest = Join-Path $TargetDir $asset.Rel
-        $okExisting = $false
-        if (Test-Path -LiteralPath $dest) {
-            $fi = Get-Item -LiteralPath $dest -ErrorAction SilentlyContinue
-            if ($fi -and $fi.Length -ge $asset.Min) { $okExisting = $true }
-        }
-        if (-not $okExisting) {
-            Emit-Step $asset.P0 ("Downloading " + $asset.Label) $asset.Rel
-            Invoke-FileDownload -Url $asset.Url -DestPath $dest -Label $asset.Label -MinBytes $asset.Min -BasePct $asset.P0 -SpanPct $asset.Span
-        } else {
-            Emit-Log ("Verified existing {0}" -f $asset.Rel)
-        }
-    }
+    Emit-Log "Heavy AI models and Cloudflared download on-demand on first use."
 
     # Step 6: Verify imports & write markers
     } else {
@@ -643,7 +645,7 @@ try {
     }
 
     Emit-Step 98 "Verifying Core Environment" "Testing isolated Python imports"
-    $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-c", "import onnxruntime, numpy, PIL, imageio_ffmpeg, yt_dlp; print('CORE_IMPORTS_OK')")
+    $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-c", "import numpy, PIL, imageio_ffmpeg, yt_dlp; print('CORE_IMPORTS_OK')")
 
     $nowIso = [DateTime]::UtcNow.ToString("o")
     $markerObj = @{

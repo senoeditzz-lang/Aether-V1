@@ -8448,7 +8448,7 @@
 
       var info = window.AetherCore.inspectCoreState(targetDir);
       var isSameAsActive = activeDir && targetDir && (activeDir.toLowerCase() === targetDir.toLowerCase());
-      var complete = Boolean(info.isInstalled && info.hasVenv && info.hasFfmpeg && info.models.rifePro && info.models.rifeLite);
+      var complete = Boolean(info.isInstalled && info.hasVenv && info.hasFfmpeg);
 
       if (coreState.running) {
         badgeEl.textContent = "INSTALLING";
@@ -8470,11 +8470,13 @@
         pyValEl.textContent = "Self-Contained Python (Not Installed)";
       }
 
+      var hasRife = Boolean(info.models.rifePro || info.models.rifeLite);
+      var hasVocal = Boolean(info.models.kimVocal || info.models.nsnet2);
       setPill("core-pill-venv", info.hasVenv, info.hasVenv ? "venv ✓" : "venv ✕");
       setPill("core-pill-ffmpeg", info.hasFfmpeg, info.hasFfmpeg ? "FFmpeg ✓" : "FFmpeg ✕");
-      setPill("core-pill-rife", info.models.rifePro && info.models.rifeLite, (info.models.rifePro && info.models.rifeLite) ? "RIFE AI ✓" : "RIFE AI ✕");
-      setPill("core-pill-vocal", info.models.kimVocal && info.models.nsnet2, (info.models.kimVocal && info.models.nsnet2) ? "Audio AI ✓" : "Audio AI ✕");
-      setPill("core-pill-tunnel", info.hasCloudflared, info.hasCloudflared ? "Tunnel ✓" : "Tunnel ✕");
+      setPill("core-pill-rife", hasRife || info.isInstalled, hasRife ? "RIFE AI ✓" : "RIFE · Auto");
+      setPill("core-pill-vocal", hasVocal || info.isInstalled, hasVocal ? "Audio AI ✓" : "Audio · Auto");
+      setPill("core-pill-tunnel", info.hasCloudflared || info.isInstalled, info.hasCloudflared ? "Tunnel ✓" : "Tunnel · Auto");
 
       if (!coreState.running) {
         if (!isSameAsActive && info.isInstalled) {

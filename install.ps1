@@ -54,28 +54,28 @@ try {
     }
 
     if ($AddToPath) {
-        $normTarget = [System.IO.Path]::GetFullPath($TargetDir).TrimEnd('\')
+        $normBin = [System.IO.Path]::GetFullPath((Join-Path $TargetDir "bin")).TrimEnd('\')
         $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
         $entries = @()
         if ($userPath) {
             $entries = $userPath -split ';' | Where-Object { $_.Trim() -ne '' }
         }
-        $already = $entries | Where-Object { $_.TrimEnd('\').ToLowerInvariant() -eq $normTarget.ToLowerInvariant() }
+        $already = $entries | Where-Object { $_.TrimEnd('\').ToLowerInvariant() -eq $normBin.ToLowerInvariant() }
         if (-not $already) {
-            $newUserPath = (($entries + $normTarget) -join ';')
+            $newUserPath = (($entries + $normBin) -join ';')
             [Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
-            if ($env:Path -notlike "*$normTarget*") {
-                $env:Path = "$env:Path;$normTarget"
+            if ($env:Path -notlike "*$normBin*") {
+                $env:Path = "$env:Path;$normBin"
             }
-            Write-Host "Added '$normTarget' to User PATH." -ForegroundColor Green
+            Write-Host "Added '$normBin' to User PATH." -ForegroundColor Green
         } else {
-            Write-Host "'$normTarget' is already in User PATH." -ForegroundColor DarkGray
+            Write-Host "'$normBin' is already in User PATH." -ForegroundColor DarkGray
         }
     }
 
     Write-Host ""
     Write-Host "Done! Run CLI via:" -ForegroundColor Green
-    Write-Host "  `"$TargetDir\aether.cmd`" core status"
+    Write-Host "  `"$TargetDir\bin\aether.cmd`" core status"
 } finally {
     if ($tempStage -and (Test-Path -LiteralPath $tempStage)) {
         Remove-Item -LiteralPath $tempStage -Recurse -Force -ErrorAction SilentlyContinue

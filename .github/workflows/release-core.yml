@@ -50,9 +50,11 @@ jobs:
           $distDir = Join-Path $PWD "dist"
           New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 
-          # Remove build-host specific pointer file
+          # Remove build-host specific pointer file and strip __pycache__ to minimize zip size
           $locFile = Join-Path $buildDir "core_location.json"
           if (Test-Path -LiteralPath $locFile) { Remove-Item -LiteralPath $locFile -Force }
+          Get-ChildItem -LiteralPath $buildDir -Directory -Recurse -Filter "__pycache__" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem -LiteralPath (Join-Path $buildDir "python\Doc") -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
           # Update .aether_core.json version to release version
           $markerPath = Join-Path $buildDir ".aether_core.json"

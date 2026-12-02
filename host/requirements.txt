@@ -1,8 +1,7 @@
-# Third-party packages imported by host/*.py.
-# No version pins: CPython 3.14-compatible minimums are not verified here.
+# Base Core packages imported by host/*.py.
+# Heavy AI runtime (onnxruntime-directml) is installed on-demand on first AI use.
 imageio-ffmpeg
 numpy
-onnxruntime-directml  # provides the `onnxruntime` import with DirectML
 Pillow
 yt-dlp
 

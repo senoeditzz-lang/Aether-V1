@@ -597,7 +597,8 @@ def _cuda_amp_ctx():
 def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram_cfg):
     backend = spec["backend"]
     if backend == "onnx_da2":
-        import onnxruntime as ort
+        from core_deps import ensure_onnxruntime
+        ort = ensure_onnxruntime("DEPTH AI")
         ort.set_default_logger_severity(3)
         so = ort.SessionOptions()
         so.enable_mem_pattern = False

@@ -4,9 +4,11 @@ import wave
 import argparse
 import urllib.request
 import numpy as np
-import onnxruntime as ort
 
 from aether_paths import find_core_file, get_writable_core_dir
+from core_deps import ensure_onnxruntime
+
+ort = ensure_onnxruntime("VOCAL AI")
 
 KIM_URL = "https://huggingface.co/Politrees/UVR_resources/resolve/495f5b4625eb092fe1fbe336f0b67c847566e52e/MDXNet_models/Kim_Vocal_2.onnx"
 NSNET2_URL = "https://raw.githubusercontent.com/NeonGeckoCom/nsnet2-denoiser/main/nsnet2_denoiser/nsnet2-20ms-48k-baseline.onnx"

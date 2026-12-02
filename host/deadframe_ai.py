@@ -401,7 +401,8 @@ def main():
     ap.add_argument("--src-h", type=int, default=0)
     args = ap.parse_args()
 
-    ff = imageio_ffmpeg.get_ffmpeg_exe()
+    from core_deps import get_ffmpeg_exe
+    ff = get_ffmpeg_exe()
 
     if args.daemon:
         print(json.dumps({"ready": True}), flush=True)
