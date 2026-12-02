@@ -6,14 +6,16 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ExtDir,
 
-    [ValidateSet("Install", "Reinstall", "Relocate")]
+    [ValidateSet("Install", "Reinstall", "Relocate", "Update")]
     [string]$Mode = "Install",
 
     [string]$PreviousCoreDir = "",
 
     [switch]$DeletePrevious,
 
-    [string]$PythonVersion = "3.14.10"
+    [string]$PythonVersion = "3.14.10",
+
+    [string]$Repository = "senoeditzz-lang/Aether-V1"
 )
 
 Set-StrictMode -Version Latest
@@ -270,6 +272,88 @@ function Copy-DirContents {
     }
 }
 
+function Write-CoreCliLaunchers {
+    param(
+        [string]$CoreRoot,
+        [string]$ExtRoot
+    )
+    $coreHost = Join-Path $CoreRoot "host"
+    if (-not (Test-Path -LiteralPath $coreHost)) {
+        New-Item -ItemType Directory -Path $coreHost -Force | Out-Null
+    }
+    $extHost = Join-Path $ExtRoot "host"
+    if (Test-Path -LiteralPath $extHost) {
+        Get-ChildItem -LiteralPath $extHost -File | Where-Object {
+            $_.Extension -in @(".py", ".txt", ".ps1")
+        } | ForEach-Object {
+            $dst = Join-Path $coreHost $_.Name
+            if ($_.FullName.ToLowerInvariant() -ne $dst.ToLowerInvariant()) {
+                Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
+            }
+        }
+    }
+    $cmdContent = "@echo off`r`n`"%~dp0venv\Scripts\python.exe`" `"%~dp0host\aether_cli.py`" %*`r`n"
+    Set-Content -LiteralPath (Join-Path $CoreRoot "aether.cmd") -Value $cmdContent -Encoding Ascii
+    $ps1Content = "& `"`$PSScriptRoot\venv\Scripts\python.exe`" `"`$PSScriptRoot\host\aether_cli.py`" @args`r`nexit `$LASTEXITCODE`r`n"
+    Set-Content -LiteralPath (Join-Path $CoreRoot "aether.ps1") -Value $ps1Content -Encoding UTF8
+}
+
+function Update-VenvPaths {
+    param([string]$CoreRoot)
+    $pyvenv = Join-Path $CoreRoot "venv\pyvenv.cfg"
+    if (-not (Test-Path -LiteralPath $pyvenv)) { return }
+    $pyHome = Join-Path $CoreRoot "python"
+    $pyExe = Join-Path $pyHome "python.exe"
+    $lines = Get-Content -LiteralPath $pyvenv
+    $out = @()
+    foreach ($ln in $lines) {
+        if ($ln -match '^\s*home\s*=') { $out += "home = $pyHome" }
+        elseif ($ln -match '^\s*executable\s*=') { $out += "executable = $pyExe" }
+        else { $out += $ln }
+    }
+    [System.IO.File]::WriteAllText($pyvenv, ($out -join "`r`n") + "`r`n", [System.Text.Encoding]::UTF8)
+}
+
+function Try-InstallFromReleaseManifest {
+    param(
+        [string]$CoreRoot,
+        [string]$TempDir,
+        [string]$RepoSlug
+    )
+    if ([string]::IsNullOrWhiteSpace($RepoSlug)) { return $null }
+    $manifestUrl = "https://github.com/$RepoSlug/releases/latest/download/core-manifest.json"
+    try {
+        $manifest = Invoke-RestMethod -Uri $manifestUrl -TimeoutSec 6 -Headers @{ "User-Agent" = "Aether-Core-Installer/2.0" }
+    } catch {
+        return $null
+    }
+    if (-not $manifest -or -not $manifest.url) { return $null }
+
+    $zipUrl = [string]$manifest.url
+    $relVer = if ($manifest.version) { [string]$manifest.version } else { "2.0.0" }
+    $zipPath = Join-Path $TempDir "Aether-Core-Windows.zip"
+    Emit-Step 20 "Downloading Pre-Built Core ($relVer)" $RepoSlug
+    Invoke-FileDownload -Url $zipUrl -DestPath $zipPath -Label "Core Bundle $relVer" -MinBytes 10000000 -BasePct 20 -SpanPct 50
+
+    if ($manifest.sha256) {
+        $actualHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $expectedHash = ([string]$manifest.sha256).Trim().ToLowerInvariant()
+        if ($actualHash -ne $expectedHash) {
+            throw "Core bundle checksum mismatch (expected $expectedHash, got $actualHash)."
+        }
+    }
+
+    Emit-Step 74 "Extracting Core Bundle" $CoreRoot
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $unpack = Join-Path $TempDir "bundle_unpack"
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $unpack)
+    Get-ChildItem -LiteralPath $unpack -Force | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination $CoreRoot -Recurse -Force
+    }
+    Update-VenvPaths $CoreRoot
+    return $relVer
+}
+
 $TargetDir = Get-NormPath $TargetDir
 $ExtDir = Get-NormPath $ExtDir
 if (-not [string]::IsNullOrWhiteSpace($PreviousCoreDir)) {
@@ -374,6 +458,8 @@ try {
         Emit-Step 95 "Cleaning Up Previous Core Folder" $PreviousCoreDir
         Remove-SafeCoreFolder $PreviousCoreDir
 
+        Write-CoreCliLaunchers -CoreRoot $TargetDir -ExtRoot $ExtDir
+
         Emit-Step 100 "Core Relocated & Ready" $TargetDir
         $resultJson = (@{
             ok = $true
@@ -396,6 +482,20 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $TargetDir "bin") -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $TargetDir "models") -Force | Out-Null
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+
+    if ($Mode -eq "Update") {
+        Stop-CoreProcesses $TargetDir
+    }
+
+    $bundleVersion = $null
+    if ($Mode -in @("Install", "Reinstall", "Update")) {
+        $bundleVersion = Try-InstallFromReleaseManifest -CoreRoot $TargetDir -TempDir $tempRoot -RepoSlug $Repository
+    }
+
+    $venvDir = Join-Path $TargetDir "venv"
+    $venvPy = Join-Path $venvDir "Scripts\python.exe"
+
+    if (-not $bundleVersion) {
 
     # Step 2: Standalone Python (NuGet package -> completely isolated from host PC Python)
     $pyDir = Join-Path $TargetDir "python"
@@ -533,17 +633,26 @@ try {
     }
 
     # Step 6: Verify imports & write markers
+    } else {
+        $pyVerOut = (& $venvPy --version 2>&1) -join " "
+        if ($pyVerOut -match '(\d+\.\d+\.\d+)') {
+            $PythonVersion = $Matches[1]
+        }
+    }
+
     Emit-Step 98 "Verifying Core Environment" "Testing isolated Python imports"
     $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-c", "import onnxruntime, numpy, PIL, imageio_ffmpeg, yt_dlp; print('CORE_IMPORTS_OK')")
 
     $nowIso = [DateTime]::UtcNow.ToString("o")
     $markerObj = @{
-        version = "2.0.0"
+        version = if ($bundleVersion) { $bundleVersion } else { "2.0.0" }
         python = $PythonVersion
         standalone = $true
         coreDir = $TargetDir
         installedAt = $nowIso
     }
+    Write-CoreCliLaunchers -CoreRoot $TargetDir -ExtRoot $ExtDir
+
     $markerPath = Join-Path $TargetDir ".aether_core.json"
     [System.IO.File]::WriteAllText($markerPath, ($markerObj | ConvertTo-Json -Depth 4) + "`n", [System.Text.Encoding]::UTF8)
 

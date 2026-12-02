@@ -1392,10 +1392,11 @@
               <span class="core-maint-title-wrap">
                 <span class="dot-icon dot-icon-sm core-maint-ico" data-icon="download"></span>
                 <span class="core-maint-title">Install and Maintenance</span>
-                <button type="button" class="core-info-btn" id="btn-core-info" title="Open Core opens the Core folder. Reinstall deletes existing Core files and installs a fresh standalone Python runtime into the selected folder.">
+                <button type="button" class="core-info-btn" id="btn-core-info" title="Open Core opens the Core folder. Update Core updates Python/packages from latest release. Relocate moves Core. Reinstall deletes and installs fresh.">
                   <span>i</span>
                 </button>
               </span>
+              <span class="badge-tag" id="core-update-badge" style="display:none;"></span>
             </div>
 
             <div class="core-info-note" id="core-info-note" style="display:none;">
@@ -1406,6 +1407,7 @@
 
             <div class="core-maint-actions">
               <button type="button" class="core-maint-btn" id="btn-core-open" title="Open the active Aether Core folder in Explorer">Open Core</button>
+              <button type="button" class="core-maint-btn" id="btn-core-update" title="Update Aether Core from latest GitHub release or requirements while preserving cached models">Update Core</button>
               <button type="button" class="core-maint-btn" id="btn-core-relocate" title="Move Aether Core to another folder or drive without breaking paths">Relocate Core</button>
               <button type="button" class="core-maint-btn core-maint-btn-danger" id="btn-core-reinstall" title="Choose a folder, delete existing Core, and reinstall cleanly">Reinstall Core</button>
             </div>

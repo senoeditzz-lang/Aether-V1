@@ -8292,6 +8292,8 @@
     var progFillEl = document.getElementById("core-prog-fill");
     var logBoxEl = document.getElementById("core-log-box");
     var openBtn = document.getElementById("btn-core-open");
+    var updateBtn = document.getElementById("btn-core-update");
+    var updateBadge = document.getElementById("core-update-badge");
     var relocateBtn = document.getElementById("btn-core-relocate");
     var reinstallBtn = document.getElementById("btn-core-reinstall");
     var confirmBar = document.getElementById("core-reinstall-confirm");
@@ -8416,10 +8418,12 @@
 
     function syncBusyState() {
       var busy = coreState.running;
+      var hasInstalled = Boolean(getInstalledSourceDir());
       pathInput.disabled = busy;
       if (installBtn) installBtn.disabled = busy;
       openBtn.disabled = busy;
-      if (relocateBtn) relocateBtn.disabled = busy || !getInstalledSourceDir();
+      if (updateBtn) updateBtn.disabled = busy || !hasInstalled;
+      if (relocateBtn) relocateBtn.disabled = busy || !hasInstalled;
       reinstallBtn.disabled = busy;
       if (busy && confirmBar) confirmBar.style.display = "none";
     }
@@ -8529,7 +8533,7 @@
       }
       if (confirmBar) confirmBar.style.display = "none";
       if (installRow) installRow.style.display = "none";
-      setCoreProg(2, mode === "Relocate" ? "RELOCATING CORE..." : (mode === "Reinstall" ? "REINSTALLING CORE..." : "STARTING CORE INSTALL..."));
+      setCoreProg(2, mode === "Relocate" ? "RELOCATING CORE..." : (mode === "Reinstall" ? "REINSTALLING CORE..." : (mode === "Update" ? "UPDATING CORE..." : "STARTING CORE INSTALL...")));
       refresh(false);
 
       var args = [
@@ -8673,6 +8677,66 @@
         setStatus("Failed to open Core folder: " + (eOp && eOp.message ? eOp.message : eOp), "error");
       }
     });
+
+    if (updateBtn) {
+      updateBtn.addEventListener("click", function () {
+        if (coreState.running) return;
+        var srcDir = getInstalledSourceDir();
+        if (!srcDir) {
+          setStatus("No installed Core found to update. Install Core first.", "warn");
+          return;
+        }
+        runInstaller("Update", srcDir);
+      });
+    }
+
+    function checkCoreReleaseManifest() {
+      if (!updateBadge || typeof fetch !== "function") return;
+      var localVer = "";
+      try {
+        var srcDir = getInstalledSourceDir();
+        if (srcDir && fs && path) {
+          var markerFile = path.join(srcDir, ".aether_core.json");
+          if (fs.existsSync(markerFile)) {
+            var marker = JSON.parse(fs.readFileSync(markerFile, "utf8"));
+            if (marker && marker.version) localVer = String(marker.version).trim();
+          }
+        }
+      } catch (eVer) {}
+
+      fetch("https://github.com/senoeditzz-lang/Aether-V1/releases/latest/download/core-manifest.json", { cache: "no-store" })
+        .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+        .then(function (manifest) {
+          if (!manifest || !manifest.version) {
+            if (localVer) {
+              updateBadge.textContent = "v" + localVer.replace(/^v/i, "");
+              updateBadge.className = "badge-tag";
+              updateBadge.style.display = "inline-flex";
+            }
+            return;
+          }
+          var remoteVer = String(manifest.version).trim().replace(/^v/i, "");
+          var curVer = localVer.replace(/^v/i, "");
+          if (curVer && remoteVer && curVer !== remoteVer) {
+            updateBadge.textContent = "UPDATE v" + remoteVer;
+            updateBadge.className = "badge-tag badge-accent";
+            updateBadge.style.display = "inline-flex";
+          } else {
+            updateBadge.textContent = "v" + (remoteVer || curVer);
+            updateBadge.className = "badge-tag";
+            updateBadge.style.display = "inline-flex";
+          }
+        })
+        .catch(function () {
+          if (localVer) {
+            updateBadge.textContent = "v" + localVer.replace(/^v/i, "");
+            updateBadge.className = "badge-tag";
+            updateBadge.style.display = "inline-flex";
+          }
+        });
+    }
+
+    checkCoreReleaseManifest();
 
     if (relocateBtn) {
       relocateBtn.addEventListener("click", function () {

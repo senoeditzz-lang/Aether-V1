@@ -1,0 +1,90 @@
+name: Build and Release Aether Core
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag / version (e.g. v2.0.1)"
+        required: false
+        default: "v2.0.1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-core-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag and version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.version }}" } else { "${{ github.ref_name }}" }
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "v2.0.0" }
+          if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
+          $ver = $tag.TrimStart("v")
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build standalone Aether Core
+        shell: powershell
+        run: |
+          $buildDir = Join-Path $PWD "build_core"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$PWD\host\install_core.ps1" `
+            -Mode Install `
+            -TargetDir $buildDir `
+            -ExtDir $PWD `
+            -Repository ""
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Aether-Core-Windows.zip and core-manifest.json
+        shell: pwsh
+        run: |
+          $buildDir = Join-Path $PWD "build_core"
+          $distDir = Join-Path $PWD "dist"
+          New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+
+          # Remove build-host specific pointer file
+          $locFile = Join-Path $buildDir "core_location.json"
+          if (Test-Path -LiteralPath $locFile) { Remove-Item -LiteralPath $locFile -Force }
+
+          # Update .aether_core.json version to release version
+          $markerPath = Join-Path $buildDir ".aether_core.json"
+          $pyVer = "3.14"
+          if (Test-Path -LiteralPath $markerPath) {
+            $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json
+            $marker.version = "${{ steps.meta.outputs.version }}"
+            if ($marker.python) { $pyVer = [string]$marker.python }
+            $marker | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $markerPath -Encoding UTF8
+          }
+
+          $zipPath = Join-Path $distDir "Aether-Core-Windows.zip"
+          Compress-Archive -Path "$buildDir\*" -DestinationPath $zipPath -CompressionLevel Optimal
+
+          $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = [ordered]@{
+            version = "${{ steps.meta.outputs.version }}"
+            tag = "${{ steps.meta.outputs.tag }}"
+            python = $pyVer
+            url = "https://github.com/${{ github.repository }}/releases/download/${{ steps.meta.outputs.tag }}/Aether-Core-Windows.zip"
+            sha256 = $hash
+            builtAt = [DateTime]::UtcNow.ToString("o")
+          }
+          $manifestPath = Join-Path $distDir "core-manifest.json"
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+          Get-Content -LiteralPath $manifestPath
+
+      - name: Upload Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Aether Core ${{ steps.meta.outputs.tag }}"
+          files: |
+            dist/Aether-Core-Windows.zip
+            dist/core-manifest.json
