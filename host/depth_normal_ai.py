@@ -592,7 +592,7 @@ def iter_stream_chunks(ffmpeg_exe, video_path, frames_dir, start_s, dur_s, targe
 
 
 class PassStreamWriter:
-    def __init__(self, ffmpeg_exe, task, out_path, fps, w, h, bit_depth="16bit", strength="medium"):
+    def __init__(self, ffmpeg_exe, task, out_path, fps, w, h, bit_depth="16bit", strength="medium", out_w=None, out_h=None):
         self.task = task
         self.is_16 = (task == "depth" and bit_depth == "16bit")
         self.scale_xy = {"soft": 0.65, "medium": 1.0, "sharp": 1.5}.get(strength, 1.0)
@@ -601,15 +601,34 @@ class PassStreamWriter:
 
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         in_pix = "rgb48le" if self.is_16 else "rgb24"
-        if task == "depth" and not self.is_16:
-            vcodec = ["-c:v", "libx264", "-crf", "14", "-preset", "fast", "-pix_fmt", "yuv420p"]
-        else:
+        enc_codec = (os.environ.get("AETHER_ENCODE_CODEC", "x264") or "x264").lower()
+        use_prores = out_path.lower().endswith(".mov") or enc_codec == "prores"
+        if use_prores:
             vcodec = ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]
+        elif enc_codec == "x265":
+            vcodec = ["-c:v", "libx265", "-crf", "13", "-preset", "fast", "-pix_fmt", "yuv420p10le" if self.is_16 else "yuv420p"]
+        elif enc_codec == "nvenc_hevc":
+            vcodec = ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "p010le" if self.is_16 else "yuv420p"]
+        elif enc_codec == "nvenc_h264":
+            vcodec = ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p"]
+        elif enc_codec == "amf":
+            vcodec = ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "14", "-qp_p", "14", "-pix_fmt", "yuv420p"]
+        elif enc_codec == "qsv":
+            vcodec = ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "16", "-pix_fmt", "nv12"]
+        else:
+            vcodec = ["-c:v", "libx264", "-crf", "13", "-preset", "fast", "-pix_fmt", "yuv420p"]
 
+        vf_args = []
+        if out_w and out_h and (out_w != w or out_h != h):
+            vf_args = ["-vf", f"scale={out_w}:{out_h}:flags=lanczos:out_color_matrix=bt709:out_range=tv"]
+        else:
+            vf_args = ["-vf", "scale=out_color_matrix=bt709:out_range=tv"]
+
+        color_tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
         cmd = [
             ffmpeg_exe, "-y", "-hide_banner", "-loglevel", "error",
             "-f", "rawvideo", "-pix_fmt", in_pix, "-s", f"{w}x{h}", "-r", f"{fps:.6f}", "-i", "pipe:0",
-        ] + vcodec + ["-movflags", "+faststart", out_path]
+        ] + vf_args + vcodec + color_tags + ["-movflags", "+faststart", out_path]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def write_frame(self, arr):
@@ -1463,6 +1482,7 @@ def main():
     ap.add_argument("--height", type=int, default=0)
     ap.add_argument("--bit-depth", default="16bit")
     ap.add_argument("--strength", default="medium")
+    ap.add_argument("--res-div", type=int, default=1, choices=[1, 2, 3, 4])
     ap.add_argument("--vram-limit-gb", type=int, default=-1)
     args = ap.parse_args()
 
@@ -1491,13 +1511,21 @@ def main():
     else:
         raise FileNotFoundError("No valid input video or PNG frames directory supplied.")
 
-    progress(20, f"LOADING {spec['name'].upper()} INTO VRAM...")
-    chunk_size, infer_fn = load_backend_with_auto_deps(args.task, model_dir, code_dir, spec, fps, w, h, vram_cfg)
+    w -= (w % 2)
+    h -= (h % 2)
+    if args.res_div > 1:
+        infer_w = max(64, int(round((w / float(args.res_div)) / 2.0)) * 2)
+        infer_h = max(64, int(round((h / float(args.res_div)) / 2.0)) * 2)
+    else:
+        infer_w, infer_h = w, h
 
-    writer = PassStreamWriter(ffmpeg_exe, args.task, args.output, fps, w, h, args.bit_depth, args.strength)
+    progress(20, f"LOADING {spec['name'].upper()} INTO VRAM...")
+    chunk_size, infer_fn = load_backend_with_auto_deps(args.task, model_dir, code_dir, spec, fps, infer_w, infer_h, vram_cfg)
+
+    writer = PassStreamWriter(ffmpeg_exe, args.task, args.output, fps, infer_w, infer_h, args.bit_depth, args.strength, out_w=w, out_h=h)
     done_frames = 0
     try:
-        for chunk in iter_stream_chunks(ffmpeg_exe, args.input, args.frames_dir, args.start, args.dur, w, h, fps, chunk_size):
+        for chunk in iter_stream_chunks(ffmpeg_exe, args.input, args.frames_dir, args.start, args.dur, infer_w, infer_h, fps, chunk_size):
             outputs = infer_fn(chunk)
             for out_arr in outputs:
                 writer.write_frame(out_arr)

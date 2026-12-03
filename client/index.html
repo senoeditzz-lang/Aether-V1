@@ -5,6 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aether</title>
   <link rel="stylesheet" href="./css/styles.css" />
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem("aether_prefs_v2");
+        if (!raw) return;
+        var p = JSON.parse(raw);
+        if (!p || typeof p !== "object") return;
+        var map = {
+          orange: ["#FF4D2A", "#0D0D0E"],
+          red: ["#E6192E", "#F5F3EE"],
+          lime: ["#A3E635", "#0D0D0E"],
+          cobalt: ["#3B82F6", "#F5F3EE"],
+          cyan: ["#06B6D4", "#0D0D0E"],
+          violet: ["#8B5CF6", "#F5F3EE"],
+          sakura: ["#EC4899", "#F5F3EE"],
+          mono: ["#F5F3EE", "#0D0D0E"]
+        };
+        var accent = "#FF4D2A", fg = "#0D0D0E";
+        if (p.theme === "custom" && p.customAccent) {
+          accent = p.customAccent;
+          var mc = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(accent);
+          if (mc) {
+            var lum = (0.299 * parseInt(mc[1], 16) + 0.587 * parseInt(mc[2], 16) + 0.114 * parseInt(mc[3], 16)) / 255;
+            fg = lum > 0.62 ? "#0D0D0E" : "#F5F3EE";
+          }
+        } else if (p.theme && map[p.theme]) {
+          accent = map[p.theme][0];
+          fg = map[p.theme][1];
+        }
+        var root = document.documentElement.style;
+        root.setProperty("--accent", accent);
+        root.setProperty("--accent-fg", fg);
+        var m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(accent);
+        if (m) {
+          var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+          root.setProperty("--accent-soft", "rgba(" + r + "," + g + "," + b + ",0.2)");
+          root.setProperty("--accent-glow", "rgba(" + r + "," + g + "," + b + ",0.38)");
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <div class="aether-shell" id="aether-shell">
@@ -503,9 +544,8 @@
         <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">02</span> AI INTERPOLATION</span>
-            <div class="band-seg" id="interp-fmt-seg" title="Output format (ProRes 422 HQ scrubs fast in AE)">
-              <button type="button" class="band-btn active" data-ifmt="prores">PRORES</button>
-              <button type="button" class="band-btn" data-ifmt="mp4">MP4</button>
+            <div class="band-seg" id="interp-slowmo-seg" title="Keep comp FPS and extend clip duration for smooth slow motion">
+              <button type="button" class="band-btn" id="btn-interp-slowmo" aria-pressed="false">SLOWMO</button>
             </div>
           </div>
 
@@ -538,9 +578,11 @@
         <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">03</span> DEPTH MAP</span>
-            <div class="band-seg" id="depth-fmt-seg" title="Output color depth / format">
-              <button type="button" class="band-btn active" data-dfmt="16bit">16-BIT</button>
-              <button type="button" class="band-btn" data-dfmt="8bit">8-BIT</button>
+            <div class="band-seg" id="depth-res-seg" title="AI inference resolution (upscaled smoothly to comp size)">
+              <button type="button" class="band-btn active" data-dres="1">FULL</button>
+              <button type="button" class="band-btn" data-dres="2">1/2</button>
+              <button type="button" class="band-btn" data-dres="3">1/3</button>
+              <button type="button" class="band-btn" data-dres="4">1/4</button>
             </div>
           </div>
 
@@ -564,10 +606,11 @@
         <div class="module">
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">04</span> NORMAL MAP</span>
-            <div class="band-seg" id="normal-str-seg" title="Surface normal bevel intensity">
-              <button type="button" class="band-btn" data-nstr="soft">SOFT</button>
-              <button type="button" class="band-btn active" data-nstr="medium">MED</button>
-              <button type="button" class="band-btn" data-nstr="sharp">SHARP</button>
+            <div class="band-seg" id="normal-res-seg" title="AI inference resolution (upscaled smoothly to comp size)">
+              <button type="button" class="band-btn active" data-nres="1">FULL</button>
+              <button type="button" class="band-btn" data-nres="2">1/2</button>
+              <button type="button" class="band-btn" data-nres="3">1/3</button>
+              <button type="button" class="band-btn" data-nres="4">1/4</button>
             </div>
           </div>
 
@@ -601,6 +644,10 @@
             <div class="band-seg roto-mode-seg" id="roto-mode-seg" title="Select Roto Engine Mode">
               <button type="button" class="band-btn active" data-rmode="fast">FAST / AUTO</button>
               <button type="button" class="band-btn" data-rmode="brush">SMART BRUSH</button>
+            </div>
+            <div class="band-seg roto-dev-seg" id="roto-prec-seg" title="FAST = quick RVM/EdgeTAM mask; ANIME HQ = 1024p ISNet-Anime spiky hair &amp; lineart precision">
+              <button type="button" class="band-btn active" data-rprec="fast">FAST</button>
+              <button type="button" class="band-btn" data-rprec="anime">ANIME HQ</button>
             </div>
             <div class="band-seg roto-dev-seg" id="roto-dev-seg" title="Select AI Processor (GPU DirectML recommended for GTX 1650+)">
               <button type="button" class="band-btn active" data-rdev="gpu">GPU</button>
@@ -1762,71 +1809,84 @@
               <input type="text" id="core-path-input" class="field-input mono core-path-input" spellcheck="false" placeholder="C:\Users\...\AppData\Local\Aether" title="Selected Aether Core folder path" />
             </div>
 
-            <div class="pref-row">
-              <span>Python Runtime</span>
-              <span class="mono-val" id="core-py-val">Isolated (Pending)</span>
-            </div>
-
-            <div class="pref-row">
-              <span>VRAM Limit</span>
-              <div class="mode-seg" id="core-vram-seg" title="GPU VRAM budget for AI models">
-                <button type="button" class="mode-opt" data-vram="4">4 GB</button>
-                <button type="button" class="mode-opt" data-vram="6">6 GB</button>
-                <button type="button" class="mode-opt active" data-vram="8">8 GB</button>
-                <button type="button" class="mode-opt" data-vram="0">No Limit</button>
+            <div class="core-sec">
+              <div class="core-sec-title">Runtime</div>
+              <div class="pref-row">
+                <span>Python Runtime</span>
+                <span class="mono-val" id="core-py-val">Isolated (Pending)</span>
               </div>
             </div>
 
-            <div class="pref-row">
-              <span>AI Precision</span>
-              <div class="mode-seg" id="core-prec-seg" title="FP16 cuts VRAM in half and runs faster on modern GPUs; FP32 gives max numerical precision">
-                <button type="button" class="mode-opt active" data-prec="fp16">FP16</button>
-                <button type="button" class="mode-opt" data-prec="fp32">FP32</button>
+            <div class="core-sec">
+              <div class="core-sec-title">Performance &amp; GPU</div>
+              <div class="pref-row">
+                <span>VRAM Limit</span>
+                <div class="mode-seg" id="core-vram-seg" title="GPU VRAM budget for AI models">
+                  <button type="button" class="mode-opt" data-vram="4">4 GB</button>
+                  <button type="button" class="mode-opt" data-vram="6">6 GB</button>
+                  <button type="button" class="mode-opt active" data-vram="8">8 GB</button>
+                  <button type="button" class="mode-opt" data-vram="0">No Limit</button>
+                </div>
+              </div>
+
+              <div class="pref-row">
+                <span>AI Precision</span>
+                <div class="mode-seg" id="core-prec-seg" title="FP16 cuts VRAM in half and runs faster on modern GPUs; FP32 gives max numerical precision">
+                  <button type="button" class="mode-opt active" data-prec="fp16">FP16</button>
+                  <button type="button" class="mode-opt" data-prec="fp32">FP32</button>
+                </div>
+              </div>
+
+              <div class="pref-row">
+                <span>Decode Method</span>
+                <div class="mode-seg" id="core-decode-seg" title="Hardware or CPU video decoding">
+                  <button type="button" class="mode-opt active" data-decode="cpu">CPU</button>
+                  <button type="button" class="mode-opt" data-decode="nvdec">NVDEC</button>
+                </div>
               </div>
             </div>
 
-            <div class="pref-row">
-              <span>Bit Depth</span>
-              <div class="mode-seg" id="core-bitdepth-seg" title="Output color bit depth (10-bit/16-bit eliminates banding in Depth, Normal & RIFE)">
-                <button type="button" class="mode-opt" data-bpc="8">8-BIT</button>
-                <button type="button" class="mode-opt active" data-bpc="10">10-BIT</button>
-                <button type="button" class="mode-opt" data-bpc="16">16-BIT</button>
+            <div class="core-sec">
+              <div class="core-sec-title">Output &amp; Encoding</div>
+              <div class="pref-row">
+                <span>Encoding Codec</span>
+                <select id="core-codec-select" class="ce-select core-codec-select" title="Select output codec (ProRes outputs .mov; others output .mp4)">
+                  <option value="x264">x264 (.mp4)</option>
+                  <option value="x265">x265 (.mp4)</option>
+                  <option value="prores">ProRes (.mov)</option>
+                  <option value="nvenc_h264">NVENC H264 (.mp4)</option>
+                  <option value="nvenc_hevc">NVENC HEVC (.mp4)</option>
+                  <option value="amf">AMD AMF (.mp4)</option>
+                  <option value="qsv">Intel QSV (.mp4)</option>
+                </select>
+              </div>
+
+              <div class="pref-row">
+                <span>Bit Depth</span>
+                <div class="mode-seg" id="core-bitdepth-seg" title="Output color bit depth (10-bit/16-bit eliminates banding in Depth, Normal & RIFE)">
+                  <button type="button" class="mode-opt" data-bpc="8">8-BIT</button>
+                  <button type="button" class="mode-opt active" data-bpc="10">10-BIT</button>
+                  <button type="button" class="mode-opt" data-bpc="16">16-BIT</button>
+                </div>
               </div>
             </div>
 
-            <div class="pref-row">
-              <span>Decode Method</span>
-              <div class="mode-seg" id="core-decode-seg" title="Hardware or CPU video decoding">
-                <button type="button" class="mode-opt active" data-decode="cpu">CPU</button>
-                <button type="button" class="mode-opt" data-decode="nvdec">NVDEC</button>
+            <div class="core-sec">
+              <div class="core-sec-title">Components &amp; Cache</div>
+              <div class="core-comp-grid" id="core-comp-grid">
+                <span class="core-comp-pill" id="core-pill-venv">venv</span>
+                <span class="core-comp-pill" id="core-pill-ffmpeg">FFmpeg</span>
+                <span class="core-comp-pill" id="core-pill-rife">RIFE AI</span>
+                <span class="core-comp-pill" id="core-pill-vocal">Audio AI</span>
+                <span class="core-comp-pill" id="core-pill-tunnel">Tunnel</span>
               </div>
-            </div>
-
-            <div class="pref-block-lbl">Encoding Codec</div>
-            <div class="core-codec-grid" id="core-codec-seg" title="Select output encoding codec (unsupported GPU codecs are disabled)">
-              <button type="button" class="core-codec-btn active" data-codec="x264">x264</button>
-              <button type="button" class="core-codec-btn" data-codec="x265">x265</button>
-              <button type="button" class="core-codec-btn" data-codec="prores">ProRes</button>
-              <button type="button" class="core-codec-btn" data-codec="nvenc_h264">NVENC H264</button>
-              <button type="button" class="core-codec-btn" data-codec="nvenc_hevc">NVENC HEVC</button>
-              <button type="button" class="core-codec-btn" data-codec="amf">AMD AMF</button>
-              <button type="button" class="core-codec-btn" data-codec="qsv">Intel QSV</button>
-            </div>
-
-            <div class="core-comp-grid" id="core-comp-grid">
-              <span class="core-comp-pill" id="core-pill-venv">venv</span>
-              <span class="core-comp-pill" id="core-pill-ffmpeg">FFmpeg</span>
-              <span class="core-comp-pill" id="core-pill-rife">RIFE AI</span>
-              <span class="core-comp-pill" id="core-pill-vocal">Audio AI</span>
-              <span class="core-comp-pill" id="core-pill-tunnel">Tunnel</span>
-            </div>
-
-            <div class="pref-row">
-              <span>Cached Models</span>
-              <span style="display:inline-flex;align-items:center;gap:6px;">
-                <span class="mono-val" id="core-cache-val">0 MB</span>
-                <button type="button" class="btn-dark" id="btn-core-clear-cache" style="padding:3px 8px;font-size:10px;" title="Delete downloaded AI models to free disk space">Clear</button>
-              </span>
+              <div class="pref-row">
+                <span>Cached Models</span>
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                  <span class="mono-val" id="core-cache-val">0 MB</span>
+                  <button type="button" class="btn-dark" id="btn-core-clear-cache" style="padding:3px 8px;font-size:10px;" title="Delete downloaded AI models to free disk space">Clear</button>
+                </span>
+              </div>
             </div>
 
             <div class="core-action-row" id="core-action-row" style="display:none;">

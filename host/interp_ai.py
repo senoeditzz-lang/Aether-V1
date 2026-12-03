@@ -387,6 +387,7 @@ def main():
     ap.add_argument("--dedup", type=int, default=1)
     ap.add_argument("--scene", type=float, default=0.25)
     ap.add_argument("--format", default="prores", choices=["prores", "mp4"])
+    ap.add_argument("--slowmo", type=int, default=0)
     ap.add_argument("--audio-src", default="", help="Optional video/audio path to mux audio from")
     args = ap.parse_args()
 
@@ -423,7 +424,7 @@ def main():
     encs = probe_encoders(ffmpeg)
     schedule = build_key_schedule(frames, args.mult, bool(args.dedup), args.scene)
     total_out = len(schedule)
-    out_fps = src_fps * args.mult
+    out_fps = src_fps if args.slowmo else (src_fps * args.mult)
     timescale = max(90000, int(round(out_fps * 1000)))
 
     out_dir = os.path.dirname(os.path.abspath(args.output))
@@ -437,7 +438,9 @@ def main():
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
         "-r", f"{out_fps:.6f}", "-i", "pipe:0",
+        "-vf", "scale=out_color_matrix=bt709:out_range=tv",
     ]
+    color_tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
     if args.format == "prores":
         if encs["prores_aw"]:
             # 35x faster than software prores_ks while producing genuine AE-native ProRes 422 HQ
@@ -445,29 +448,31 @@ def main():
                 "-c:v", "prores_aw", "-profile:v", "3",
                 "-pix_fmt", "yuv422p10le",
                 "-video_track_timescale", str(timescale),
-                tmp_vid,
-            ]
+            ] + color_tags + [tmp_vid]
         else:
             enc_cmd += [
                 "-c:v", "prores_ks", "-profile:v", "2", "-threads", "0",
                 "-pix_fmt", "yuv422p10le",
                 "-video_track_timescale", str(timescale),
-                tmp_vid,
-            ]
+            ] + color_tags + [tmp_vid]
     else:
         pref_codec = (os.environ.get("AETHER_ENCODE_CODEC", "x264") or "x264").lower()
         bit_depth = int(os.environ.get("AETHER_BIT_DEPTH", "10") or "10")
         pix10 = "p010le" if bit_depth >= 10 else "yuv420p"
         if pref_codec == "nvenc_hevc" and encs.get("hevc_nvenc"):
-            enc_cmd += ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", pix10, tmp_vid]
+            enc_cmd += ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", pix10] + color_tags + [tmp_vid]
         elif pref_codec == "nvenc_h264" and encs["h264_nvenc"]:
-            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p", tmp_vid]
+            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
         elif pref_codec == "x265":
-            enc_cmd += ["-c:v", "libx265", "-preset", "fast", "-crf", "13", "-pix_fmt", "yuv420p10le" if bit_depth >= 10 else "yuv420p", tmp_vid]
+            enc_cmd += ["-c:v", "libx265", "-preset", "fast", "-crf", "13", "-pix_fmt", "yuv420p10le" if bit_depth >= 10 else "yuv420p"] + color_tags + [tmp_vid]
+        elif pref_codec == "amf" and encs.get("h264_amf"):
+            enc_cmd += ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "14", "-qp_p", "14", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
+        elif pref_codec == "qsv" and encs.get("h264_qsv"):
+            enc_cmd += ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "16", "-pix_fmt", "nv12"] + color_tags + [tmp_vid]
         elif encs["h264_nvenc"] and pref_codec not in ("x264",):
-            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p", tmp_vid]
+            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
         else:
-            enc_cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "13", "-pix_fmt", "yuv420p", tmp_vid]
+            enc_cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "13", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
 
     enc_proc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 

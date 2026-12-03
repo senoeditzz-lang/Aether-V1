@@ -25,6 +25,7 @@
     this.dedup = false;
     this.sceneCut = true;
     this.autoTR = false;
+    this.slowmo = false;
     this.format = "prores"; // prores | mp4
     this.running = false;
     this.aborted = false;
@@ -97,8 +98,15 @@
     return { root: root, rifeDir: rifeDir, preRendersDir: preRendersDir };
   };
 
+  AetherInterp.prototype._getFormat = function () {
+    var codec = (window.AetherCore && typeof window.AetherCore.getEncodeCodec === "function")
+      ? String(window.AetherCore.getEncodeCodec() || "x264").toLowerCase()
+      : this.format;
+    return codec === "prores" ? "prores" : "mp4";
+  };
+
   AetherInterp.prototype._resolveOutputPath = function (info, dirs) {
-    var ext = this.format === "prores" ? ".mov" : ".mp4";
+    var ext = this._getFormat() === "prores" ? ".mov" : ".mp4";
     var base = String(info.name || "Clip").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_");
     var fileName = base + "_RIFE" + this.mult + "X_" + Date.now() + ext;
     var dir = (dirs && dirs.rifeDir) || (info.path ? nodePath.dirname(info.path) : nodePath.join(nodeOs.tmpdir(), "Aether_RIFE"));
@@ -189,7 +197,8 @@
           "--height", String((srcInfo && srcInfo.height) || info.height),
           "--dedup", self.dedup ? "1" : "0",
           "--scene", self.sceneCut ? "0.28" : "0",
-          "--format", self.format,
+          "--format", self._getFormat(),
+          "--slowmo", self.slowmo ? "1" : "0",
           "--input", preRenderPath,
           "--start", "0",
           "--dur", String((srcInfo && srcInfo.dur) || info.srcDur)
@@ -241,7 +250,7 @@
           onProgress(98, "IMPORTING TO TIMELINE...");
           var escPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
           self.runJSX(
-            'Aether.importInterpolatedClip("' + escPath + '", ' + info.layerIndex + ", " + self.mult + ", " + self.autoTR + ", true)",
+            'Aether.importInterpolatedClip("' + escPath + '", ' + info.layerIndex + ", " + self.mult + ", " + self.autoTR + ", true, " + Boolean(self.slowmo) + ")",
             function (impData) {
               self.running = false;
               onProgress(100, "DONE · " + self.mult + "X " + (impData && impData.fps ? impData.fps + " FPS" : "READY"));

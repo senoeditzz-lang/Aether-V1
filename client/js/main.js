@@ -4499,12 +4499,35 @@
     });
   }
 
-  bindSeg("[data-imult]", function (b) { interp.mult = parseInt(b.getAttribute("data-imult"), 10) || 4; });
-  bindSeg("[data-ifmt]", function (b) { interp.format = b.getAttribute("data-ifmt") || "prores"; });
+  bindSeg("[data-imult]", function (b) {
+    var mVal = parseInt(b.getAttribute("data-imult"), 10) || 4;
+    interp.mult = mVal;
+    writeStore("aether_rife_mult_v1", String(mVal));
+  });
+  var savedMult = parseInt(readStore("aether_rife_mult_v1"), 10);
+  if ([2, 4, 8, 16].indexOf(savedMult) !== -1) {
+    interp.mult = savedMult;
+    document.querySelectorAll("[data-imult]").forEach(function (b) {
+      b.classList.toggle("active", parseInt(b.getAttribute("data-imult"), 10) === savedMult);
+    });
+  }
+  var slowmoBtn = document.getElementById("btn-interp-slowmo");
+  if (slowmoBtn) {
+    var savedSlowmo = readStore("aether_rife_slowmo_v1") === "1";
+    interp.slowmo = savedSlowmo;
+    slowmoBtn.classList.toggle("active", savedSlowmo);
+    slowmoBtn.setAttribute("aria-pressed", savedSlowmo ? "true" : "false");
+    slowmoBtn.addEventListener("click", function () {
+      interp.slowmo = !interp.slowmo;
+      slowmoBtn.classList.toggle("active", interp.slowmo);
+      slowmoBtn.setAttribute("aria-pressed", interp.slowmo ? "true" : "false");
+      writeStore("aether_rife_slowmo_v1", interp.slowmo ? "1" : "0");
+    });
+  }
 
   // Video AI: Depth Map & Normal Map UI State (controls ready for processing backend)
-  var depthUiState = { model: "vda_base", format: "16bit", invert: false, autoComp: true, smooth: true };
-  var normalUiState = { model: "normalcrafter_768", strength: "medium", flipY: false, autoComp: true };
+  var depthUiState = { model: "vda_base", format: "16bit", resDiv: 1, invert: false, autoComp: true, smooth: true };
+  var normalUiState = { model: "normalcrafter_768", strength: "medium", resDiv: 1, flipY: false, autoComp: true };
 
   function bindStaticSeg(selector, onPick) {
     var els = document.querySelectorAll(selector);
@@ -4625,6 +4648,30 @@
     } catch (e) { return false; }
   }
 
+  function getCachedAiModelMb(task, modelId) {
+    if (!window.AetherCore) return null;
+    try {
+      var readyFile = window.AetherCore.resolveCoreFile(["models", task, modelId, ".ready.json"]);
+      if (!readyFile) return null;
+      var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (!req) return null;
+      var fs = req("fs");
+      var path = req("path");
+      var dir = path.dirname(readyFile);
+      var total = 0;
+      var walk = function (d) {
+        var entries = fs.readdirSync(d, { withFileTypes: true });
+        for (var i = 0; i < entries.length; i++) {
+          var p = path.join(d, entries[i].name);
+          if (entries[i].isDirectory()) walk(p);
+          else if (entries[i].isFile()) total += fs.statSync(p).size;
+        }
+      };
+      walk(dir);
+      return total > 0 ? Math.round((total / (1024 * 1024)) * 10) / 10 : 0;
+    } catch (e) { return null; }
+  }
+
   function closeAllAiDropdowns() {
     var modal = document.getElementById("ai-model-modal");
     if (modal) modal.classList.remove("open");
@@ -4644,30 +4691,41 @@
     });
   })();
 
-  function deleteCachedAiModel(taskName, modelId, onDone) {
-    if (!window.AetherCore) return;
+  function deleteCachedAiModel(taskName, modelId, onDone, onError) {
+    if (!window.AetherCore) {
+      if (typeof setStatus === "function") setStatus("Cannot delete model: Aether Core unavailable.", "error");
+      if (onError) onError();
+      return;
+    }
     var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
     var cp = req ? req("child_process") : null;
     var pyExe = window.AetherCore.findPythonExe();
     var mmScript = window.AetherCore.findHostScript("model_manager.py");
-    if (!cp || !pyExe || !mmScript) return;
+    if (!cp || !pyExe || !mmScript) {
+      if (typeof setStatus === "function") setStatus("Cannot delete model: Python helper not found.", "error");
+      if (onError) onError();
+      return;
+    }
     var spawnOpts = { windowsHide: true, timeout: 10000 };
     if (typeof window.AetherCore.getSpawnEnv === "function") {
       spawnOpts.env = window.AetherCore.getSpawnEnv();
     }
     cp.execFile(pyExe, [mmScript, "delete", taskName, modelId], spawnOpts, function (err, stdout) {
-      if (!err) {
-        refreshAllAiModelCaches();
-        var cacheEl = document.getElementById("core-cache-val");
-        if (cacheEl && stdout) {
-          try {
-            var st = JSON.parse(String(stdout).trim());
-            cacheEl.textContent = (st.mb || 0) + " MB (" + (st.count || 0) + ")";
-          } catch (eP) {}
-        }
-        if (typeof setStatus === "function") setStatus("Deleted cached model: " + modelId, "ok");
-        if (onDone) onDone();
+      if (err) {
+        if (typeof setStatus === "function") setStatus("Failed to delete model: " + (err.message || modelId), "error");
+        if (onError) onError();
+        return;
       }
+      refreshAllAiModelCaches();
+      var cacheEl = document.getElementById("core-cache-val");
+      if (cacheEl && stdout) {
+        try {
+          var st = JSON.parse(String(stdout).trim());
+          cacheEl.textContent = (st.mb || 0) + " MB (" + (st.count || 0) + ")";
+        } catch (eP) {}
+      }
+      if (typeof setStatus === "function") setStatus("Deleted cached model: " + modelId, "ok");
+      if (onDone) onDone();
     });
   }
 
@@ -4738,7 +4796,7 @@
       if (persist) writeStore(storeKey, info.id);
     }
 
-    function renderModalList(filterStr) {
+    function renderModalList() {
       var modal = document.getElementById("ai-model-modal");
       var titleEl = document.getElementById("ai-model-modal-title");
       var listEl = document.getElementById("ai-model-list");
@@ -4746,28 +4804,23 @@
 
       var taskTitle = taskName === "rife" ? "INTERPOLATION" : (taskName === "normal" ? "NORMAL MAP" : "DEPTH MAP");
       if (titleEl) titleEl.textContent = "SELECT " + taskTitle + " MODEL";
-      var q = String(filterStr || "").trim().toLowerCase();
       listEl.innerHTML = "";
 
       groups.forEach(function (g) {
-        var matched = g.items.filter(function (it) {
-          if (!q) return true;
-          var engTxt = (it.engine === "torch" ? "pytorch" : "onnx");
-          return (it.name + " " + it.desc + " " + engTxt + " " + g.label).toLowerCase().indexOf(q) !== -1;
-        });
-        if (!matched.length) return;
+        if (!g.items.length) return;
 
         var gh = document.createElement("div");
         gh.className = "ai-dd-group";
         gh.textContent = g.label;
         listEl.appendChild(gh);
 
-        matched.forEach(function (it) {
+        g.items.forEach(function (it) {
           var isSel = it.id === stateObj.model;
           var isCached = isAiModelCached(taskName, it.id);
           var opt = document.createElement("div");
           opt.className = "ai-dd-opt" + (isSel ? " is-selected" : "");
           opt.setAttribute("role", "option");
+          opt.setAttribute("aria-selected", isSel ? "true" : "false");
           opt.tabIndex = 0;
 
           var row = document.createElement("span");
@@ -4776,53 +4829,86 @@
           title.className = "ai-dd-opt-title";
           title.textContent = it.name;
 
-          var rightWrap = document.createElement("span");
-          rightWrap.style.cssText = "display:inline-flex;align-items:center;gap:5px;flex-shrink:0;";
           var engType = it.engine || "onnx";
           var engBadge = document.createElement("span");
           engBadge.className = "ai-dd-eng " + (engType === "torch" ? "is-torch" : "is-onnx");
           engBadge.textContent = engType === "torch" ? "PyTorch" : "ONNX";
-          rightWrap.appendChild(engBadge);
-
-          if (isCached) {
-            var cBadge = document.createElement("span");
-            cBadge.className = "ai-dd-cached";
-            cBadge.textContent = "CACHED";
-            rightWrap.appendChild(cBadge);
-          }
-          if (isSel) {
-            var chk = document.createElement("span");
-            chk.className = "ai-dd-opt-check";
-            chk.textContent = "ACTIVE";
-            rightWrap.appendChild(chk);
-          }
-          if (isCached) {
-            var delBtn = document.createElement("button");
-            delBtn.type = "button";
-            delBtn.className = "ai-dd-del";
-            delBtn.title = "Delete cached " + it.name + " from disk";
-            delBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
-            delBtn.addEventListener("click", function (ev) {
-              ev.stopPropagation();
-              deleteCachedAiModel(taskName, it.id, function () {
-                renderModalList("");
-              });
-            });
-            rightWrap.appendChild(delBtn);
-          }
 
           row.appendChild(title);
-          row.appendChild(rightWrap);
+          row.appendChild(engBadge);
+
+          var metaRow = null;
+          if (isCached || isSel) {
+            metaRow = document.createElement("span");
+            metaRow.className = "ai-dd-opt-meta";
+            if (isCached) {
+              var cachedMb = getCachedAiModelMb(taskName, it.id);
+              var cBadge = document.createElement("span");
+              cBadge.className = "ai-dd-cached";
+              cBadge.textContent = (cachedMb !== null && cachedMb > 0) ? ("CACHED · " + cachedMb + " MB") : "CACHED";
+              metaRow.appendChild(cBadge);
+            }
+            if (isSel) {
+              var chk = document.createElement("span");
+              chk.className = "ai-dd-opt-check";
+              chk.textContent = "ACTIVE";
+              metaRow.appendChild(chk);
+            }
+            if (isCached) {
+              var trashSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+              var delBtn = document.createElement("button");
+              delBtn.type = "button";
+              delBtn.className = "ai-dd-del";
+              delBtn.title = "Delete cached " + it.name + " from disk";
+              delBtn.innerHTML = trashSvg;
+              var confirmTimer = null;
+              var resetDelBtn = function () {
+                if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
+                delBtn.disabled = false;
+                delBtn.classList.remove("is-confirm", "is-busy");
+                delBtn.innerHTML = trashSvg;
+                delBtn.title = "Delete cached " + it.name + " from disk";
+              };
+              delBtn.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                if (delBtn.classList.contains("is-busy")) return;
+                if (!delBtn.classList.contains("is-confirm")) {
+                  delBtn.classList.add("is-confirm");
+                  delBtn.textContent = "Confirm?";
+                  delBtn.title = "Click again to delete " + it.name;
+                  confirmTimer = setTimeout(resetDelBtn, 3000);
+                  return;
+                }
+                if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
+                delBtn.disabled = true;
+                delBtn.classList.remove("is-confirm");
+                delBtn.classList.add("is-busy");
+                delBtn.textContent = "...";
+                deleteCachedAiModel(taskName, it.id, function () {
+                  renderModalList();
+                }, resetDelBtn);
+              });
+              metaRow.appendChild(delBtn);
+            }
+          }
 
           var dsc = document.createElement("span");
           dsc.className = "ai-dd-opt-desc";
           dsc.textContent = it.desc;
 
           opt.appendChild(row);
+          if (metaRow) opt.appendChild(metaRow);
           opt.appendChild(dsc);
-          opt.addEventListener("click", function () {
+          var pickOpt = function () {
             selectModel(it.id, true);
             closeAllAiDropdowns();
+          };
+          opt.addEventListener("click", pickOpt);
+          opt.addEventListener("keydown", function (ev) {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault();
+              pickOpt();
+            }
           });
           listEl.appendChild(opt);
         });
@@ -4833,7 +4919,7 @@
       e.stopPropagation();
       var modal = document.getElementById("ai-model-modal");
       if (!modal) return;
-      renderModalList("");
+      renderModalList();
       modal.classList.add("open");
       var listEl = document.getElementById("ai-model-list");
       if (listEl) {
@@ -4882,10 +4968,32 @@
   bindModelDropdown("interp-model-dd", "rife", RIFE_MODEL_GROUPS, "interp-status-txt", "aether_rife_model_v1", interp, "rife_425");
 
   bindModelDropdown("depth-model-dd", "depth", DEPTH_MODEL_GROUPS, "depth-status-txt", "aether_depth_model_v1", depthUiState, "da_v2_base");
-  bindStaticSeg("[data-dfmt]", function (b) { depthUiState.format = b.getAttribute("data-dfmt") || "16bit"; });
+  bindStaticSeg("[data-dres]", function (b) {
+    var v = parseInt(b.getAttribute("data-dres"), 10) || 1;
+    depthUiState.resDiv = v;
+    writeStore("aether_depth_res_v1", String(v));
+  });
+  var savedDRes = parseInt(readStore("aether_depth_res_v1"), 10);
+  if ([1, 2, 3, 4].indexOf(savedDRes) !== -1) {
+    depthUiState.resDiv = savedDRes;
+    document.querySelectorAll("[data-dres]").forEach(function (b) {
+      b.classList.toggle("active", parseInt(b.getAttribute("data-dres"), 10) === savedDRes);
+    });
+  }
 
   bindModelDropdown("normal-model-dd", "normal", NORMAL_MODEL_GROUPS, "normal-status-txt", "aether_normal_model_v1", normalUiState, "da_v2_base_nrm");
-  bindStaticSeg("[data-nstr]", function (b) { normalUiState.strength = b.getAttribute("data-nstr") || "medium"; });
+  bindStaticSeg("[data-nres]", function (b) {
+    var v = parseInt(b.getAttribute("data-nres"), 10) || 1;
+    normalUiState.resDiv = v;
+    writeStore("aether_normal_res_v1", String(v));
+  });
+  var savedNRes = parseInt(readStore("aether_normal_res_v1"), 10);
+  if ([1, 2, 3, 4].indexOf(savedNRes) !== -1) {
+    normalUiState.resDiv = savedNRes;
+    document.querySelectorAll("[data-nres]").forEach(function (b) {
+      b.classList.toggle("active", parseInt(b.getAttribute("data-nres"), 10) === savedNRes);
+    });
+  }
 
   function createAiMapRunner(cfg) {
     var btn = document.getElementById(cfg.btnId);
@@ -4954,7 +5062,10 @@
         }
 
         var st = cfg.getState();
-        var ext = (cfg.task === "depth" && st.format === "8bit") ? ".mp4" : ".mov";
+        var encCodec = (window.AetherCore && typeof window.AetherCore.getEncodeCodec === "function")
+          ? String(window.AetherCore.getEncodeCodec() || "x264").toLowerCase()
+          : "prores";
+        var ext = (encCodec === "prores") ? ".mov" : ".mp4";
         var baseName = String(info.name || "Clip").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_");
         var fileName = baseName + "_" + cfg.passLabel + "_" + Date.now() + ext;
         var baseProjDir = info.projectDir || (info.path ? path.dirname(info.path) : os.tmpdir());
@@ -4993,6 +5104,7 @@
             "--height", String((preRes && preRes.height) || info.height),
             "--bit-depth", st.format || "16bit",
             "--strength", st.strength || "medium",
+            "--res-div", String(st.resDiv || 1),
             "--input", preRenderPath,
             "--start", "0",
             "--dur", String((preRes && preRes.dur) || info.srcDur)
@@ -5117,6 +5229,7 @@
   // ==================== 05 SMART ROTO (HYBRID RVM + EDGETAM / GPU-BASELINE) ====================
   (function initSmartRoto() {
     var rotoModeSeg = document.getElementById("roto-mode-seg");
+    var rotoPrecSeg = document.getElementById("roto-prec-seg");
     var rotoDevSeg = document.getElementById("roto-dev-seg");
     var rotoFmtSeg = document.getElementById("roto-fmt-seg");
     var rotoPolSeg = document.getElementById("roto-pol-seg");
@@ -5150,8 +5263,10 @@
     if (!rotoRunBtn) return;
 
     var savedDev = readStore("aether_roto_dev_v1");
+    var savedPrec = readStore("aether_roto_prec_v1");
     var rotoState = {
       mode: "fast",       // fast | brush
+      precision: (savedPrec === "anime") ? "anime" : "fast",
       device: (savedDev === "cpu") ? "cpu" : "gpu",
       format: "rgba",     // rgba | luma
       autoTrackMatte: true,
@@ -5263,11 +5378,17 @@
     function syncRotoModeUI() {
       var isBrush = rotoState.mode === "brush";
       var devTag = rotoState.device === "cpu" ? "CPU" : "GPU";
+      var precTag = rotoState.precision === "anime" ? "ANIME HQ" : (isBrush ? "EDGETAM" : "RVM FP16");
       if (rotoBrushPanel) rotoBrushPanel.hidden = !isBrush;
-      if (rotoBadge) rotoBadge.textContent = (isBrush ? "EDGETAM · " : "RVM FP16 · ") + devTag;
+      if (rotoBadge) rotoBadge.textContent = precTag + " · " + devTag;
+      if (rotoPrecSeg) {
+        rotoPrecSeg.querySelectorAll(".band-btn").forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-rprec") === rotoState.precision);
+        });
+      }
       if (!rotoState.running) {
         setRotoRunning(false);
-        setRotoProg(0, isBrush ? ("READY · EDGETAM " + devTag) : ("READY · RVM FP16 " + devTag));
+        setRotoProg(0, "READY · " + precTag + " " + devTag);
       }
       drawRotoCanvas();
     }
@@ -5479,6 +5600,7 @@
         frameIdx: frameAtRun,
         framePng: rotoState.frameTmpPath,
         maskOut: maskOut,
+        precision: rotoState.precision,
         userPts: direct.map(function (s) { return { x: s.x, y: s.y, label: s.label }; })
       }, function (res) {
         if (!res || !res.ok || !fs.existsSync(maskOut)) {
@@ -5646,6 +5768,21 @@
           if (rotoState.running) return;
           rotoState.format = b.getAttribute("data-rfmt") || "rgba";
           rotoFmtSeg.querySelectorAll(".band-btn").forEach(function (x) { x.classList.toggle("active", x === b); });
+        });
+      });
+    }
+
+    if (rotoPrecSeg) {
+      rotoPrecSeg.querySelectorAll(".band-btn").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (rotoState.running) return;
+          rotoState.precision = (b.getAttribute("data-rprec") === "anime") ? "anime" : "fast";
+          writeStore("aether_roto_prec_v1", rotoState.precision);
+          rotoState.masksByFrame = {};
+          syncRotoModeUI();
+          if (rotoState.mode === "brush" && rotoState.frameTmpPath && getTotalPointsCount() > 0) {
+            runBrushMaskPreview();
+          }
         });
       });
     }
@@ -5875,6 +6012,7 @@
             scriptPath,
             "--op", "video",
             "--mode", rotoState.mode,
+            "--precision", rotoState.precision,
             "--format", rotoState.format,
             "--device", rotoState.device,
             "--input", preRenderPath,
@@ -10290,11 +10428,20 @@
         pyValEl.textContent = "Self-Contained Python (Not Installed)";
       }
 
+      var hasRife = Boolean(info.models.rifePro && info.models.rifeLite);
+      var hasVocal = Boolean(info.models.kimVocal && info.models.nsnet2);
       setPill("core-pill-venv", info.hasVenv, info.hasVenv ? "venv ✓" : "venv ✕");
       setPill("core-pill-ffmpeg", info.hasFfmpeg, info.hasFfmpeg ? "FFmpeg ✓" : "FFmpeg ✕");
-      setPill("core-pill-rife", info.models.rifePro && info.models.rifeLite, (info.models.rifePro && info.models.rifeLite) ? "RIFE AI ✓" : "RIFE AI ✕");
-      setPill("core-pill-vocal", info.models.kimVocal && info.models.nsnet2, (info.models.kimVocal && info.models.nsnet2) ? "Audio AI ✓" : "Audio AI ✕");
+      setPill("core-pill-rife", hasRife, hasRife ? "RIFE AI ✓" : "RIFE AI ✕");
+      setPill("core-pill-vocal", hasVocal, hasVocal ? "Audio AI ✓" : "Audio AI ✕");
       setPill("core-pill-tunnel", info.hasCloudflared, info.hasCloudflared ? "Tunnel ✓" : "Tunnel ✕");
+
+      var missingItems = [];
+      if (!info.hasVenv) missingItems.push("venv");
+      if (!info.hasFfmpeg) missingItems.push("FFmpeg");
+      if (!hasRife) missingItems.push("RIFE AI");
+      if (!hasVocal) missingItems.push("Audio AI");
+      if (!info.hasCloudflared) missingItems.push("Tunnel");
 
       if (!coreState.running) {
         if (!isSameAsActive && info.isInstalled) {
@@ -10306,7 +10453,8 @@
           coreState.pendingAction = "install";
           if (installRow) installRow.style.display = "flex";
           if (installLbl) installLbl.textContent = isSameAsActive ? "Install Missing Core Components" : "Install Core Here";
-          setCoreProg(info.isInstalled ? 55 : 0, info.isInstalled ? "MISSING CORE COMPONENTS DETECTED" : "READY TO INSTALL STANDALONE CORE");
+          var missMsg = missingItems.length ? ("MISSING: " + missingItems.join(", ").toUpperCase()) : "MISSING CORE COMPONENTS DETECTED";
+          setCoreProg(info.isInstalled ? 55 : 0, info.isInstalled ? missMsg : "READY TO INSTALL STANDALONE CORE");
         } else {
           coreState.pendingAction = "install";
           if (installRow) installRow.style.display = "none";
@@ -10713,20 +10861,20 @@
     });
     syncDecodeSegUI();
 
-    var codecBtns = document.querySelectorAll("#core-codec-seg .core-codec-btn");
+    var codecSel = document.getElementById("core-codec-select");
     function syncCodecSegUI() {
       var cur = readStore("aether_encode_codec") || "x264";
-      codecBtns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-codec") === cur); });
+      if (codecSel) codecSel.value = cur;
     }
-    codecBtns.forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (b.disabled || b.classList.contains("is-unsupported")) return;
-        var val = b.getAttribute("data-codec") || "x264";
+    if (codecSel) {
+      codecSel.addEventListener("change", function () {
+        var opt = codecSel.options[codecSel.selectedIndex];
+        if (!opt || opt.disabled) return;
+        var val = codecSel.value || "x264";
         writeStore("aether_encode_codec", val);
-        syncCodecSegUI();
-        setStatus("Encoding Codec set to " + b.textContent + ".", "ok");
+        setStatus("Encoding Codec set to " + opt.textContent + ".", "ok");
       });
-    });
+    }
     syncCodecSegUI();
 
     function probeHardwareCapabilities() {
@@ -10759,13 +10907,14 @@
                 syncDecodeSegUI();
               }
             }
-            if (hw.encode) {
-              codecBtns.forEach(function (b) {
-                var key = b.getAttribute("data-codec");
+            if (hw.encode && codecSel) {
+              Array.prototype.forEach.call(codecSel.options, function (opt) {
+                var key = opt.value;
                 var ok = Boolean(hw.encode[key]);
-                b.disabled = !ok;
-                b.classList.toggle("is-unsupported", !ok);
-                b.title = ok ? ("Encode with " + b.textContent) : "GPU not supported";
+                opt.disabled = !ok;
+                var baseLbl = opt.getAttribute("data-label") || opt.textContent.replace(/ \(Unsupported\)$/, "");
+                opt.setAttribute("data-label", baseLbl);
+                opt.textContent = ok ? baseLbl : (baseLbl + " (Unsupported)");
               });
               var curCod = readStore("aether_encode_codec") || "x264";
               if (!hw.encode[curCod]) {

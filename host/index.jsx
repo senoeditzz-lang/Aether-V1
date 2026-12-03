@@ -2768,7 +2768,7 @@ var Aether = (function () {
     } catch (e) {}
   }
 
-  function importInterpolatedClip(filePath, targetLayerIndex, mult, enableTimeRemap, usedAEFrames) {
+  function importInterpolatedClip(filePath, targetLayerIndex, mult, enableTimeRemap, usedAEFrames, slowmo) {
     var comp = getActiveComp();
     if (!comp) return fail("Select an active composition.");
     var f = new File(filePath);
@@ -2787,7 +2787,11 @@ var Aether = (function () {
           var targetOut = ref.outPoint;
           newLyr.startTime = targetIn;
           newLyr.inPoint = targetIn;
-          newLyr.outPoint = targetOut;
+          if (slowmo && footage.duration > 0) {
+            newLyr.outPoint = targetIn + footage.duration;
+          } else {
+            newLyr.outPoint = targetOut;
+          }
           if (!usedAEFrames) {
             var sXf = ref.property("ADBE Transform Group");
             var dXf = newLyr.property("ADBE Transform Group");
@@ -2799,12 +2803,11 @@ var Aether = (function () {
           }
           try { if (ref.parent) newLyr.parent = ref.parent; } catch (eP) {}
           newLyr.moveBefore(ref);
-          try { if (ref.enabled) ref.enabled = false; } catch (eEn) {}
           try { if (ref.hasAudio) ref.audioEnabled = false; } catch (eAu) {}
         }
       }
 
-      if (enableTimeRemap && newLyr.canSetTimeRemapEnabled) {
+      if (!slowmo && enableTimeRemap && newLyr.canSetTimeRemapEnabled) {
         newLyr.timeRemapEnabled = true;
       }
 

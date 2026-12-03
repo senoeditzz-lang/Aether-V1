@@ -42,6 +42,7 @@ os.environ["TMP"] = _tmp_root
 os.environ["TEMP"] = _tmp_root
 
 RVM_FP16_URL = "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp16.onnx"
+ISNET_ANIME_URL = "https://huggingface.co/skytnt/anime-seg/resolve/main/isnetis.onnx"
 EDGETAM_DML_BASE = "https://huggingface.co/bukuroo/EdgeTAM-ONNX/resolve/main"
 EDGETAM_DML_FILES = [
     ("edgetam_encoder.onnx", 5000000, "EDGETAM GPU ENCODER", 6, 10),
@@ -120,6 +121,79 @@ def ensure_rvm_model():
     progress(6, "DOWNLOADING RVM MOBILENETV3 FP16...")
     download_file_stream(RVM_FP16_URL, dest, "RVM FP16", base_pct=6, span_pct=18)
     return dest
+
+
+def ensure_isnet_anime():
+    existing = find_core_file("models", "roto", "isnetis.onnx", min_size=50000000)
+    if existing:
+        return existing
+    dest = os.path.join(get_writable_core_dir("models", "roto"), "isnetis.onnx")
+    progress(6, "DOWNLOADING ISNET-ANIME 1024P...")
+    download_file_stream(ISNET_ANIME_URL, dest, "ISNET-ANIME", base_pct=6, span_pct=20)
+    return dest
+
+
+class IsnetAnimeRunner:
+    """1024x1024 ISNet-Anime ONNX high-precision character & spiky-hair matter (DirectML GPU / CPU)."""
+
+    def __init__(self, model_path, device="gpu"):
+        self.sess = make_ort_session(model_path, device=device)
+        self.ep_label = active_ep_label(self.sess)
+        self.in_name = self.sess.get_inputs()[0].name
+        self.out_name = self.sess.get_outputs()[0].name
+
+    def _infer_1024(self, rgb_u8):
+        h, w = rgb_u8.shape[:2]
+        scale = 1024.0 / float(max(h, w, 1))
+        nw = max(1, int(round(w * scale)))
+        nh = max(1, int(round(h * scale)))
+        resized = np.asarray(Image.fromarray(rgb_u8).resize((nw, nh), Image.BILINEAR), dtype=np.float32) / 255.0
+        canvas = np.zeros((1024, 1024, 3), dtype=np.float32)
+        y0 = (1024 - nh) // 2
+        x0 = (1024 - nw) // 2
+        canvas[y0 : y0 + nh, x0 : x0 + nw] = resized
+        inp = np.transpose(canvas, (2, 0, 1))[None, ...].astype(np.float32)
+        out = self.sess.run([self.out_name], {self.in_name: inp})[0]
+        pred = np.squeeze(out).astype(np.float32)
+        if pred.min() < 0.0 or pred.max() > 1.0:
+            pred = 1.0 / (1.0 + np.exp(-np.clip(pred, -12.0, 12.0)))
+        crop_pred = pred[y0 : y0 + nh, x0 : x0 + nw]
+        full = np.asarray(Image.fromarray(crop_pred, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
+        return np.clip(full, 0.0, 1.0)
+
+    def infer_full(self, rgb_u8):
+        a = self._infer_1024(rgb_u8)
+        a[a < 0.03] = 0.0
+        a[a > 0.97] = 1.0
+        return a
+
+    def infer_crop(self, rgb_u8, coarse_alpha):
+        h, w = coarse_alpha.shape[:2]
+        ys, xs = np.where(coarse_alpha > 0.18)
+        if len(ys) < 16:
+            return coarse_alpha
+        y0, y1 = int(ys.min()), int(ys.max()) + 1
+        x0, x1 = int(xs.min()), int(xs.max()) + 1
+        bw = max(64, x1 - x0)
+        bh = max(64, y1 - y0)
+        pad_x = max(24, int(round(bw * 0.14)))
+        pad_y = max(24, int(round(bh * 0.14)))
+        cx0 = max(0, x0 - pad_x)
+        cy0 = max(0, y0 - pad_y)
+        cx1 = min(w, x1 + pad_x)
+        cy1 = min(h, y1 + pad_y)
+
+        crop_rgb = rgb_u8[cy0:cy1, cx0:cx1]
+        fine_crop = self._infer_1024(crop_rgb)
+
+        out = np.zeros((h, w), dtype=np.float32)
+        out[cy0:cy1, cx0:cx1] = fine_crop
+        # Gate by dilated EdgeTAM mask so background characters stay excluded
+        gate = _dilate_mask_2d(coarse_alpha > 0.25, radius=10)
+        out[~gate] = 0.0
+        out[out < 0.03] = 0.0
+        out[out > 0.97] = 1.0
+        return _remove_small_islands(out)
 
 
 def ensure_edgetam_dml():
@@ -375,16 +449,20 @@ def refine_matte_fullres(rgb_u8, raw_logits_256):
         b = mP - a * mI
         return _box_mean(a, rad), _box_mean(b, rad)
 
-    rad = 1 if sw < w else 2
-    al, bl = _gf_ab(lum_s, prob_s, rad, 0.0005)
-    ac, bc = _gf_ab(chr_s, prob_s, rad, 0.0004)
-    del lum_s, chr_s, prob_s
+    rad = 2 if sw < w else 3
+    al, bl = _gf_ab(lum_s, prob_s, rad, 0.005)
+    ac, bc = _gf_ab(chr_s, prob_s, rad, 0.004)
+    del lum_s, chr_s
 
     if sw != w or sh != h:
+        prob_f = np.asarray(Image.fromarray(prob_s, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
         al = np.asarray(Image.fromarray(al, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
         bl = np.asarray(Image.fromarray(bl, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
         ac = np.asarray(Image.fromarray(ac, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
         bc = np.asarray(Image.fromarray(bc, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
+    else:
+        prob_f = prob_s
+    del prob_s
 
     lum_f = (
         rgb_u8[..., 0].astype(np.float32) * (0.299 / 255.0)
@@ -395,11 +473,14 @@ def refine_matte_fullres(rgb_u8, raw_logits_256):
     gf = 0.65 * (al * lum_f + bl) + 0.35 * (ac * chr_f + bc)
     del al, bl, ac, bc, lum_f, chr_f
 
-    # Crisp boundary contrast curve: pure 0.0 exterior, solid 1.0 core, tight 1.5px anti-alias
-    t = np.clip((gf - 0.47) / 0.14, 0.0, 1.0)
+    # Crisp boundary contrast curve only in the silhouette band; lock solid core & exterior
+    t = np.clip((gf - 0.46) / 0.16, 0.0, 1.0)
     del gf
     alpha = t * t * (3.0 - 2.0 * t)
     del t
+    alpha[prob_f >= 0.88] = 1.0
+    alpha[prob_f <= 0.08] = 0.0
+    del prob_f
     alpha[alpha < 0.02] = 0.0
     alpha[alpha > 0.98] = 1.0
     alpha = _remove_small_islands(alpha)
@@ -409,12 +490,14 @@ def refine_matte_fullres(rgb_u8, raw_logits_256):
 def decontaminate_rgba_edges(rgb_u8, alpha_f32):
     """
     Low-memory edge color decontamination using 1/2-res pure-foreground color estimates
-    (avoids large full-res float32 channel allocations while eliminating tan/bright edge halos).
+    (avoids large full-res float32 channel allocations while eliminating bright/white edge halos).
     """
-    edge = (alpha_f32 > 0.015) & (alpha_f32 < 0.94)
+    edge = (alpha_f32 > 0.015) & (alpha_f32 < 0.98)
     if not np.any(edge):
         return rgb_u8
-    fg_sure = alpha_f32 >= 0.94
+    fg_sure = alpha_f32 >= 0.98
+    if not np.any(fg_sure):
+        fg_sure = alpha_f32 >= 0.90
     if not np.any(fg_sure):
         return rgb_u8
 
@@ -425,13 +508,13 @@ def decontaminate_rgba_edges(rgb_u8, alpha_f32):
     fg_s = (np.asarray(Image.fromarray(fg_sure.astype(np.float32), mode="F").resize((sw, sh), Image.BILINEAR), dtype=np.float32) >= 0.5) if sw != w else fg_sure
 
     fg_f = fg_s.astype(np.float32)
-    fg_w = np.maximum(1e-4, _box_mean(fg_f, 2))
+    fg_w = np.maximum(1e-4, _box_mean(fg_f, 5))
     out = rgb_u8.copy()
-    w_decon = np.clip((0.94 - alpha_f32[edge]) * 1.15, 0.0, 1.0)
+    w_decon = np.clip((0.98 - alpha_f32[edge]) * 1.15, 0.0, 1.0)
 
     for ch in range(3):
         c_s = rgb_s[..., ch].astype(np.float32) * fg_f
-        pure_s = np.clip(_box_mean(c_s, 2) / fg_w, 0.0, 255.0)
+        pure_s = np.clip(_box_mean(c_s, 5) / fg_w, 0.0, 255.0)
         pure_f = np.asarray(Image.fromarray(pure_s, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32) if sw != w else pure_s
         orig_edge = rgb_u8[..., ch][edge].astype(np.float32)
         fixed = orig_edge * (1.0 - w_decon) + pure_f[edge] * w_decon
@@ -814,7 +897,20 @@ def run_video(args):
     done = 0
 
     try:
-        if args.mode == "fast":
+        if args.mode == "fast" and args.precision == "anime":
+            isnet_p = ensure_isnet_anime()
+            isnet = IsnetAnimeRunner(isnet_p, device=args.device)
+            writer = RotoVideoWriter(ffmpeg_exe, args.output, args.format, fps, w, h)
+            progress(20, f"ISNET-ANIME 1024P ({isnet.ep_label}) · STREAMING...")
+            for frame in iter_video_frames(ffmpeg_exe, args.input, args.frames_dir, args.start, args.dur, w, h, fps):
+                alpha = isnet.infer_full(frame)
+                writer.write_frame(frame, alpha)
+                done += 1
+                if est_total > 0 and ((done % 2) == 0 or done == est_total):
+                    progress(22 + int(74 * min(1.0, done / float(est_total))), f"ISNET-ANIME ({isnet.ep_label}) · {done}/{est_total}")
+                elif (done % 4) == 0:
+                    progress(55, f"ISNET-ANIME ({isnet.ep_label}) · {done} FRAMES")
+        elif args.mode == "fast":
             rvm_path = ensure_rvm_model()
             rvm = RvmMatteRunner(rvm_path, device=args.device)
             writer = RotoVideoWriter(ffmpeg_exe, args.output, args.format, fps, w, h)
@@ -840,6 +936,9 @@ def run_video(args):
 
             enc_p, dec_p = ensure_edgetam_dml()
             seg = EdgeTamSegmenter(enc_p, dec_p, device=args.device)
+            isnet = None
+            if args.precision == "anime":
+                isnet = IsnetAnimeRunner(ensure_isnet_anime(), device=args.device)
             progress(20, f"{seg.backend_name} · PREPARING...")
 
             # Memory-bounded backward pass BEFORE spawning encoder (avoids concurrent multi-FFmpeg commit spikes)
@@ -887,6 +986,8 @@ def run_video(args):
                 prev_small = cur_small
 
                 alpha = refine_matte_fullres(frame, cur_log)
+                if isnet is not None:
+                    alpha = isnet.infer_crop(frame, alpha)
                 writer.write_frame(frame, alpha)
                 done += 1
                 if est_total > 0 and ((done % 2) == 0 or done == est_total):
@@ -906,6 +1007,7 @@ def run_server(args):
     """Stateful interactive Roto Brush worker: keeps EdgeTAM hot in GPU & propagates seamlessly frame-to-frame."""
     enc_p, dec_p = ensure_edgetam_dml()
     seg = EdgeTamSegmenter(enc_p, dec_p, device=args.device)
+    isnet_cache = {"runner": None}
     tracked = {}  # frameIdx -> {"low": float32[256,256], "log": float16[256,256], "pts": [(x,y,lbl),...]}
     print(json.dumps({"event": "ready", "backend": seg.backend_name}), flush=True)
 
@@ -972,6 +1074,10 @@ def run_server(args):
 
                 tracked[fidx] = {"low": low.astype(np.float32), "log": log.astype(np.float16), "pts": eff_pts}
                 alpha = refine_matte_fullres(rgb, log)
+                if str(msg.get("precision", "fast")).lower() == "anime":
+                    if isnet_cache["runner"] is None:
+                        isnet_cache["runner"] = IsnetAnimeRunner(ensure_isnet_anime(), device=args.device)
+                    alpha = isnet_cache["runner"].infer_crop(rgb, alpha)
                 clean_rgb = decontaminate_rgba_edges(rgb, alpha)
                 cutout = np.empty((alpha.shape[0], alpha.shape[1], 4), dtype=np.uint8)
                 cutout[..., :3] = clean_rgb
@@ -995,6 +1101,7 @@ def main():
     ap = argparse.ArgumentParser(description="Aether Hybrid Smart Roto AI Engine")
     ap.add_argument("--op", default="video", choices=["video", "preview", "server"])
     ap.add_argument("--mode", default="fast", choices=["fast", "brush"])
+    ap.add_argument("--precision", default="fast", choices=["fast", "anime"])
     ap.add_argument("--format", default="rgba", choices=["rgba", "luma"])
     ap.add_argument("--device", default="gpu", choices=["gpu", "cpu"])
     ap.add_argument("--input", default="")
