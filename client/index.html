@@ -481,9 +481,6 @@
           </div>
 
           <div class="interp-opts">
-            <button type="button" class="chip-toggle is-on" id="btn-interp-dedup" title="Skip duplicate/dead anime cels before interpolating">DEDUP</button>
-            <button type="button" class="chip-toggle is-on" id="btn-interp-scene" title="Preserve hard cuts instead of warping across edits">SCENE</button>
-            <button type="button" class="chip-toggle is-on" id="btn-interp-tr" title="Auto-enable Time Remap for Curve Engine speed ramps">AUTO TR</button>
             <div class="band-seg" id="interp-fmt-seg" title="Output format (ProRes 422 HQ scrubs fast in AE)">
               <button type="button" class="band-btn active" data-ifmt="prores">PRORES</button>
               <button type="button" class="band-btn" data-ifmt="mp4">MP4</button>
@@ -593,6 +590,323 @@
             <div class="prog-fill" id="normal-prog-fill"></div>
           </div>
         </div>
+
+        <!-- 05 SMART ROTO (VIDEO AI) -->
+        <div class="module" id="smart-roto-module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">05</span> SMART ROTO</span>
+            <div class="head-chips">
+              <span class="badge-tag badge-accent" id="roto-engine-badge">RVM FP16</span>
+              <button type="button" class="chip-toggle is-on" id="btn-roto-trackmatte" title="Auto-import and apply as Track Matte in After Effects">AUTO MATTE</button>
+            </div>
+          </div>
+
+          <div class="roto-top-opts">
+            <div class="band-seg roto-mode-seg" id="roto-mode-seg" title="Select Roto Engine Mode">
+              <button type="button" class="band-btn active" data-rmode="fast">FAST / AUTO</button>
+              <button type="button" class="band-btn" data-rmode="brush">SMART BRUSH</button>
+            </div>
+            <div class="band-seg roto-dev-seg" id="roto-dev-seg" title="Select AI Processor (GPU DirectML recommended for GTX 1650+)">
+              <button type="button" class="band-btn active" data-rdev="gpu">GPU</button>
+              <button type="button" class="band-btn" data-rdev="cpu">CPU</button>
+            </div>
+          </div>
+
+          <div class="roto-brush-panel" id="roto-brush-panel" hidden>
+            <div class="df-roi-row">
+              <button type="button" class="btn-dark df-subj-btn" id="btn-roto-capture" title="Load AE layer frame &amp; timeline scrubber to paint Keep (+) / Remove (-) strokes">
+                <span class="dot-icon dot-icon-sm" data-icon="target"></span>
+                <span id="roto-cap-lbl">CAPTURE AE FRAME</span>
+              </button>
+              <button type="button" class="icon-sq df-subj-clr" id="btn-roto-refresh" title="Refresh frame at current playhead" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
+              <button type="button" class="icon-sq df-subj-clr" id="btn-roto-clear" title="Clear strokes on current frame (Shift+Click: Clear all frames)" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+            </div>
+
+            <div class="roto-brush-tools">
+              <div class="band-seg roto-pol-seg" id="roto-pol-seg" title="Brush Polarity (Left-click paints active polarity; Right-click always removes)">
+                <button type="button" class="band-btn active is-keep" data-rpol="1">+ KEEP</button>
+                <button type="button" class="band-btn is-remove" data-rpol="0">− REMOVE</button>
+              </div>
+              <button type="button" class="icon-sq roto-mini-btn" id="btn-roto-undo" title="Undo last stroke">↩</button>
+              <button type="button" class="chip-toggle roto-mini-btn" id="btn-roto-prop" title="Continuously track &amp; propagate subject forward (Space)">▶ TRACK</button>
+              <button type="button" class="chip-toggle roto-mini-btn" id="btn-roto-view" title="Toggle Overlay vs Isolated Cutout preview">CUTOUT</button>
+              <button type="button" class="chip-toggle is-on roto-mini-btn" id="btn-roto-live" title="Live EdgeTAM mask preview on scrub &amp; stroke">LIVE</button>
+            </div>
+
+            <div class="df-roi-wrap roto-canvas-wrap" id="roto-canvas-wrap" style="display:none;">
+              <canvas id="roto-canvas"></canvas>
+              <div class="df-roi-hint" id="roto-canvas-hint">Scrub any frame to add/remove corrections · + Keep / − Remove</div>
+            </div>
+
+            <div class="roto-tl-box" id="roto-tl-box" style="display:none;">
+              <div class="roto-tl-bar">
+                <div class="roto-tl-btns">
+                  <button type="button" class="icon-sq roto-tl-step" id="btn-roto-prevf" title="Previous frame">‹</button>
+                  <button type="button" class="icon-sq roto-tl-step" id="btn-roto-nextf" title="Next frame">›</button>
+                </div>
+                <span class="mono roto-tl-readout" id="roto-tl-time">F 0 / 0 · 0:00.0</span>
+                <span class="badge-tag badge-accent roto-tl-kf" id="roto-tl-kfcnt" title="Frames with manual brush corrections">0 KF</span>
+              </div>
+              <div class="roto-tl-track" id="roto-tl-track" tabindex="0" title="Click or drag to scrub timeline frames for manual Keep/Remove refinement">
+                <div class="roto-tl-rail"></div>
+                <div class="roto-tl-fill" id="roto-tl-fill"></div>
+                <div class="roto-tl-kfs" id="roto-tl-kfs"></div>
+                <div class="roto-tl-playhead" id="roto-tl-playhead"><div class="roto-tl-cap"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ai-seg-row">
+            <div class="band-seg" id="roto-fmt-seg" title="Output format for After Effects">
+              <button type="button" class="band-btn active" data-rfmt="rgba">PRORES 4444 (RGBA)</button>
+              <button type="button" class="band-btn" data-rfmt="luma">LUMA MATTE</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent ai-cta-btn" id="btn-roto-run">
+            <span class="dot-icon" data-icon="roto"></span>
+            <span id="roto-run-lbl">ROTO CLIP · FAST AUTO</span>
+          </button>
+
+          <div class="prog-meta">
+            <span id="roto-status-txt">READY · RVM MOBILENETV3 ONNX FP16</span>
+            <span class="mono-accent" id="roto-pct-txt">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="roto-prog-fill"></div>
+          </div>
+        </div>
+        </div>
+
+        <!-- ==================== COLOR AI STUDIO ==================== -->
+        <div class="ai-cat-pane" data-aicat="color" id="color-ai-root" style="display:none;">
+
+          <!-- 01 COLOR AI STUDIO -->
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">01</span> COLOR AI STUDIO</span>
+              <span class="badge-tag badge-accent">COCO ENGINE</span>
+            </div>
+
+            <div class="cai-mode-wrap">
+              <div class="band-seg cai-mode-seg" id="cai-mode-seg" title="Switch Color Studio tool">
+                <button type="button" class="band-btn active" data-caitool="palettes">PALETTES</button>
+                <button type="button" class="band-btn" data-caitool="gradients">GRADIENTS</button>
+                <button type="button" class="band-btn" data-caitool="brands">BRANDS</button>
+                <button type="button" class="band-btn" data-caitool="solids">SOLIDS</button>
+                <button type="button" class="band-btn" data-caitool="smart">SMART AI</button>
+                <button type="button" class="band-btn" data-caitool="extract">EXTRACT</button>
+                <button type="button" class="band-btn" data-caitool="contrast">CONTRAST</button>
+                <button type="button" class="band-btn" data-caitool="blind">VISION</button>
+                <button type="button" class="band-btn" data-caitool="library">SAVED</button>
+              </div>
+            </div>
+
+            <!-- Browse (Palettes / Gradients / Brands / Solids) -->
+            <div class="cai-pane" data-caipane="browse">
+              <div class="cai-search-row">
+                <input type="text" id="cai-search-in" class="cai-search-in" placeholder="Search name, brand, or #HEX..." />
+              </div>
+              <div class="cai-browse-grid" id="cai-browse-grid"></div>
+            </div>
+
+            <!-- Smart HCL Palette Generator -->
+            <div class="cai-pane" data-caipane="smart" style="display:none;">
+              <div class="cai-gen-top-grid">
+                <label class="cai-field">
+                  <span class="ctrl-lbl">COLORS</span>
+                  <select id="cai-gen-count" class="cai-select">
+                    <option value="2">2 Colors</option>
+                    <option value="3">3 Colors</option>
+                    <option value="4">4 Colors</option>
+                    <option value="5" selected>5 Colors</option>
+                    <option value="6">6 Colors</option>
+                    <option value="7">7 Colors</option>
+                    <option value="8">8 Colors</option>
+                  </select>
+                </label>
+                <label class="cai-field">
+                  <span class="ctrl-lbl">HARMONY</span>
+                  <select id="cai-gen-harmony" class="cai-select">
+                    <option value="all" selected>All Harmonies</option>
+                    <option value="analogous">Analogous</option>
+                    <option value="complementary">Complementary</option>
+                    <option value="triadic">Triadic</option>
+                    <option value="split">Split-Comp</option>
+                    <option value="mono">Monochrome</option>
+                    <option value="warm">Warm</option>
+                    <option value="cool">Cool</option>
+                    <option value="pastel">Pastel</option>
+                  </select>
+                </label>
+                <label class="cai-field">
+                  <span class="ctrl-lbl">MODE</span>
+                  <select id="cai-gen-algo" class="cai-select">
+                    <option value="hard" selected>Hard (Vector)</option>
+                    <option value="smooth">Smooth</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="cai-hcl-box">
+                <div class="cai-slider-row">
+                  <span class="ctrl-lbl cai-hcl-lbl">H</span>
+                  <input type="range" id="cai-gen-h" class="aether-range cai-range-h" min="0" max="360" value="210" />
+                  <span class="mono-val cai-hcl-val" id="cai-gen-h-val">210</span>
+                </div>
+                <div class="cai-slider-row">
+                  <span class="ctrl-lbl cai-hcl-lbl">C</span>
+                  <input type="range" id="cai-gen-c" class="aether-range cai-range-c" min="0" max="100" value="78" />
+                  <span class="mono-val cai-hcl-val" id="cai-gen-c-val">78</span>
+                </div>
+                <div class="cai-slider-row">
+                  <span class="ctrl-lbl cai-hcl-lbl">L</span>
+                  <input type="range" id="cai-gen-l" class="aether-range cai-range-l" min="0" max="100" value="56" />
+                  <span class="mono-val cai-hcl-val" id="cai-gen-l-val">56</span>
+                </div>
+              </div>
+
+              <button type="button" class="btn-accent cai-full-btn" id="btn-cai-generate">GENERATE PALETTE</button>
+              <div class="cai-gen-swatches" id="cai-gen-swatches"></div>
+            </div>
+
+            <!-- Image / AE Frame Extractor -->
+            <div class="cai-pane" data-caipane="extract" style="display:none;">
+              <div class="cai-ext-ctrl-row">
+                <label class="cai-field cai-field-inline">
+                  <span class="ctrl-lbl">COLORS</span>
+                  <select id="cai-ext-count" class="cai-select">
+                    <option value="3">3 Colors</option>
+                    <option value="4">4 Colors</option>
+                    <option value="5" selected>5 Colors</option>
+                    <option value="6">6 Colors</option>
+                    <option value="7">7 Colors</option>
+                    <option value="8">8 Colors</option>
+                  </select>
+                </label>
+                <div class="cai-ext-btns">
+                  <button type="button" class="btn-dark" id="btn-cai-ext-upload">UPLOAD IMAGE</button>
+                  <button type="button" class="btn-accent" id="btn-cai-ext-comp" title="Extract dominant colors from active AE comp frame">GRAB AE FRAME</button>
+                </div>
+              </div>
+
+              <input type="file" id="cai-ext-file" accept="image/*" style="display:none;" />
+              <div class="cai-ext-zone" id="cai-ext-zone" title="Click or drag &amp; drop an image">
+                <img id="cai-ext-img" alt="Extracted preview" style="display:none;" />
+                <div class="cai-ext-empty" id="cai-ext-empty">
+                  <span class="cai-ext-drop-main">Drop image or click Upload</span>
+                  <span class="cai-ext-drop-sub">Or click GRAB AE FRAME to sample active comp</span>
+                </div>
+              </div>
+              <div id="cai-ext-out"></div>
+            </div>
+
+            <!-- WCAG Contrast Checker -->
+            <div class="cai-pane" data-caipane="contrast" style="display:none;">
+              <div class="cai-ctr-hero">
+                <div class="cai-ctr-overlap">
+                  <div class="cai-ctr-box-bg" id="cai-ctr-box-bg"></div>
+                  <div class="cai-ctr-box-fg" id="cai-ctr-box-fg">Aa</div>
+                </div>
+                <div class="cai-ctr-score">
+                  <span class="ctrl-lbl">CONTRAST RATIO</span>
+                  <span class="cai-ctr-ratio" id="cai-ctr-ratio">15.65:1</span>
+                  <div class="cai-ctr-actions">
+                    <button type="button" class="btn-dark" id="btn-cai-ctr-swap" title="Swap Foreground &amp; Background">SWAP</button>
+                    <button type="button" class="btn-dark" id="btn-cai-ctr-read" title="Sample Fill/BG colors from selected AE layer">SAMPLE AE</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cai-ctr-pickers">
+                <div class="cai-ctr-input-grp">
+                  <span class="ctrl-lbl">TEXT / FG</span>
+                  <div class="cai-color-pair">
+                    <input type="color" id="cai-ctr-fg-pick" class="cai-color-well" value="#EEF0F5" />
+                    <input type="text" id="cai-ctr-fg-hex" class="cai-hex-in" value="#EEF0F5" maxlength="7" />
+                  </div>
+                </div>
+                <div class="cai-ctr-input-grp">
+                  <span class="ctrl-lbl">SURFACE / BG</span>
+                  <div class="cai-color-pair">
+                    <input type="color" id="cai-ctr-bg-pick" class="cai-color-well" value="#11141C" />
+                    <input type="text" id="cai-ctr-bg-hex" class="cai-hex-in" value="#11141C" maxlength="7" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="cai-wcag-grid">
+                <div class="cai-wcag-row">
+                  <span class="cai-wcag-lbl">Normal Text · AA (4.5:1)</span>
+                  <span class="cai-wcag-badge is-pass" id="cai-wcag-naa">PASS</span>
+                </div>
+                <div class="cai-wcag-row">
+                  <span class="cai-wcag-lbl">Normal Text · AAA (7:1)</span>
+                  <span class="cai-wcag-badge is-pass" id="cai-wcag-naaa">PASS</span>
+                </div>
+                <div class="cai-wcag-row">
+                  <span class="cai-wcag-lbl">Large Text · AA (3:1)</span>
+                  <span class="cai-wcag-badge is-pass" id="cai-wcag-laa">PASS</span>
+                </div>
+                <div class="cai-wcag-row">
+                  <span class="cai-wcag-lbl">Large Text · AAA (4.5:1)</span>
+                  <span class="cai-wcag-badge is-pass" id="cai-wcag-laaa">PASS</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Color Blind Vision Simulator -->
+            <div class="cai-pane" data-caipane="blind" style="display:none;">
+              <div class="band-seg cai-blind-seg" id="cai-blind-seg">
+                <button type="button" class="band-btn" data-cbmode="normal">NORMAL</button>
+                <button type="button" class="band-btn" data-cbmode="protanopia">PROTANOPIA</button>
+                <button type="button" class="band-btn active" data-cbmode="deuteranopia">DEUTERANOPIA</button>
+                <button type="button" class="band-btn" data-cbmode="tritanopia">TRITANOPIA</button>
+                <button type="button" class="band-btn" data-cbmode="achromatopsia">MONO</button>
+              </div>
+              <div class="cai-cb-block">
+                <span class="ctrl-lbl">ORIGINAL PALETTE</span>
+                <div class="cai-cb-strip" id="cai-cb-orig"></div>
+              </div>
+              <div class="cai-cb-block">
+                <span class="ctrl-lbl">SIMULATED VISION</span>
+                <div class="cai-cb-strip" id="cai-cb-sim"></div>
+              </div>
+            </div>
+
+            <!-- Saved Color Library -->
+            <div class="cai-pane" data-caipane="library" style="display:none;">
+              <div class="cai-lib-toolbar">
+                <span class="ctrl-lbl">LOCAL LIBRARY</span>
+                <div class="cai-lib-io">
+                  <button type="button" class="btn-dark" id="btn-cai-lib-export">EXPORT JSON</button>
+                  <button type="button" class="btn-dark" id="btn-cai-lib-import">IMPORT JSON</button>
+                  <input type="file" id="cai-lib-import-in" accept=".json" style="display:none;" />
+                </div>
+              </div>
+              <div class="cai-lib-sections" id="cai-lib-sections"></div>
+            </div>
+          </div>
+
+          <!-- 02 ACTIVE PALETTE & AE APPLY DOCK -->
+          <div class="module" id="cai-active-dock">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">02</span> ACTIVE · <span id="cai-active-title">Ocean Pulse</span></span>
+              <div class="head-chips">
+                <button type="button" class="icon-sq" id="btn-cai-copy-all" title="Copy all HEX codes">COPY</button>
+                <button type="button" class="icon-sq" id="btn-cai-save-active" title="Save to Color Library">SAVE</button>
+              </div>
+            </div>
+
+            <div id="cai-active-strip"></div>
+
+            <div class="cai-ae-actions">
+              <button type="button" class="btn-accent cai-ae-btn" id="btn-cai-apply-color" title="Apply primary color to selected AE layer Fill/Text/Solid">APPLY COLOR</button>
+              <button type="button" class="btn-dark cai-ae-btn" id="btn-cai-apply-grad" title="Apply Gradient Ramp to selected AE layer">GRADIENT</button>
+              <button type="button" class="btn-dark cai-ae-btn" id="btn-cai-apply-null" title="Create Palette Guide Null with Expression Controls">PALETTE NULL</button>
+            </div>
+          </div>
+
         </div>
 
       </section>
@@ -1108,9 +1422,29 @@
               <span class="tx-mod-hint">AE TEXT DOCUMENT</span>
             </div>
 
-            <div class="tx-field tx-field-wide">
-              <label class="tx-lbl" for="tx-font">FONT</label>
-              <input type="text" id="tx-font" class="field-input mono" placeholder="ArialMT" spellcheck="false" />
+            <div class="tx-field tx-field-wide tx-font-wrap" id="tx-font-wrap">
+              <div class="tx-font-head">
+                <label class="tx-lbl" for="tx-font">FONT <span id="tx-font-count" class="tx-font-count"></span></label>
+                <div class="tx-font-acts">
+                  <button type="button" id="btn-tx-font-refresh" class="tx-mini-btn" title="Refresh AE &amp; Windows fonts">&#8635;</button>
+                  <button type="button" id="btn-tx-font-import" class="tx-mini-btn" title="Batch import fonts (.ttf, .otf, .ttc)">IMPORT</button>
+                  <button type="button" id="btn-tx-font-export" class="tx-mini-btn" title="Batch export selected or comp fonts">EXPORT</button>
+                </div>
+              </div>
+              <input type="file" id="tx-font-file-in" accept=".ttf,.otf,.ttc,.woff,.woff2" multiple hidden />
+              <div class="tx-font-combo" id="tx-font-combo">
+                <input type="text" id="tx-font" class="field-input mono" placeholder="Search fonts or type PostScript (ArialMT)" autocomplete="off" spellcheck="false" />
+                <button type="button" id="btn-tx-font-dd" class="tx-font-dd-btn" title="Browse After Effects fonts">&#9662;</button>
+              </div>
+              <div id="tx-font-menu" class="tx-font-menu hidden">
+                <div id="tx-font-exp-bar" class="tx-font-exp-bar hidden">
+                  <button type="button" id="btn-tx-exp-comp" class="tx-mini-btn" title="Select fonts used in active comp">Comp</button>
+                  <button type="button" id="btn-tx-exp-vis" class="tx-mini-btn" title="Select all visible fonts">All</button>
+                  <button type="button" id="btn-tx-exp-clr" class="tx-mini-btn" title="Clear selection">Clear</button>
+                  <button type="button" id="btn-tx-exp-go" class="tx-mini-btn tx-mini-accent">Export (0)</button>
+                </div>
+                <div id="tx-font-list" class="tx-font-list"></div>
+              </div>
             </div>
 
             <div class="tx-field-row">
@@ -1239,6 +1573,7 @@
           </div>
         </div>
       </section>
+
     </main>
 
     <!-- STATUS FOOTER -->
@@ -1617,6 +1952,7 @@
   <script src="./js/interp.js"></script>
   <script src="./js/library.js"></script>
   <script src="./js/share.js"></script>
+  <script src="./js/color_ai.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>

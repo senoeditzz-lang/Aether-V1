@@ -22,9 +22,9 @@
     this.setStatus = opts.setStatus;
     this.mult = 4;
     this.model = "pro";
-    this.dedup = true;
+    this.dedup = false;
     this.sceneCut = true;
-    this.autoTR = true;
+    this.autoTR = false;
     this.format = "prores"; // prores | mp4
     this.running = false;
     this.aborted = false;

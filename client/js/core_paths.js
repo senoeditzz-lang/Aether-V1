@@ -575,8 +575,9 @@
     var depthDir = nodePath.join(root, "Depth Map");
     var normalDir = nodePath.join(root, "Normal Map");
     var rifeDir = nodePath.join(root, "RIFE");
+    var rotoDir = nodePath.join(root, "Smart Roto");
     var preRendersDir = nodePath.join(root, "Pre Renders");
-    var all = [root, depthDir, normalDir, rifeDir, preRendersDir];
+    var all = [root, depthDir, normalDir, rifeDir, rotoDir, preRendersDir];
     for (var i = 0; i < all.length; i++) {
       try {
         if (!nodeFs.existsSync(all[i])) nodeFs.mkdirSync(all[i], { recursive: true });
@@ -587,6 +588,7 @@
       depthDir: depthDir,
       normalDir: normalDir,
       rifeDir: rifeDir,
+      rotoDir: rotoDir,
       preRendersDir: preRendersDir
     };
   }

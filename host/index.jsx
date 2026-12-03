@@ -2866,6 +2866,159 @@ var Aether = (function () {
     }
   }
 
+  function rotoCaptureFrame(frameOffset) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var target = null;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
+        target = sel[i];
+        break;
+      }
+    }
+    if (!target) return fail("Select a video or precomp layer first.");
+
+    var fd = comp.frameDuration > 0 ? comp.frameDuration : (1 / (comp.frameRate || 24));
+    var spanDur = Math.max(fd, target.outPoint - target.inPoint);
+    var totalFrames = Math.max(1, Math.round(spanDur / fd));
+    var maxEnd = target.outPoint - fd * 0.05;
+    var snapT = comp.time;
+    var fIdx = 0;
+
+    if (typeof frameOffset === "number" && isFinite(frameOffset) && frameOffset >= 0) {
+      fIdx = Math.max(0, Math.min(totalFrames - 1, Math.round(frameOffset)));
+      snapT = Math.min(maxEnd, target.inPoint + (fIdx + 0.25) * fd);
+      try { comp.time = snapT; } catch (eTm) {}
+    } else {
+      if (snapT < target.inPoint || snapT >= target.outPoint) {
+        snapT = target.inPoint + (target.outPoint - target.inPoint) * 0.5;
+      }
+      fIdx = Math.max(0, Math.min(totalFrames - 1, Math.round((snapT - target.inPoint) / fd)));
+    }
+
+    var tmpPath = Folder.temp.fsName + "/aether_roto_preview_" + (new Date().getTime()) + ".png";
+    var tmpFile = new File(tmpPath);
+    var prevSolo = target.solo;
+    var toggledSolo = false;
+    try {
+      if (comp.numLayers > 1 && !target.locked && !prevSolo) {
+        target.solo = true;
+        toggledSolo = true;
+      }
+      comp.saveFrameToPng(snapT, tmpFile);
+      var checkFile = waitForPngFile(tmpFile, 4000);
+      if (!checkFile.exists || checkFile.length <= 0) return fail("Could not capture frame preview.");
+
+      return ok("Smart Roto frame captured.", {
+        path: checkFile.fsName,
+        width: comp.width,
+        height: comp.height,
+        layerName: target.name,
+        layerIndex: target.index,
+        frameOffset: fIdx,
+        totalFrames: totalFrames,
+        compFps: comp.frameRate
+      });
+    } catch (err) {
+      return fail("Frame capture error: " + err.toString());
+    } finally {
+      if (toggledSolo) {
+        try { target.solo = prevSolo; } catch (eS) {}
+      }
+    }
+  }
+
+  function importRotoClip(filePath, targetLayerIndex, formatMode, applyTrackMatte) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var f = new File(filePath);
+    if (!f.exists) return fail("Smart Roto output file not found.");
+
+    var isLuma = (String(formatMode || "").toLowerCase() === "luma");
+    var doMatte = (applyTrackMatte !== false);
+
+    app.beginUndoGroup("Aether: Smart Roto");
+    try {
+      var ref = null;
+      if (targetLayerIndex > 0 && targetLayerIndex <= comp.numLayers) {
+        ref = comp.layer(targetLayerIndex);
+      }
+
+      var targetName = ref ? (ref.name + (isLuma ? " · Roto Matte" : " · Roto RGBA")) : "";
+      var existing = null;
+      if (ref && ref.index > 1) {
+        try {
+          var above = comp.layer(ref.index - 1);
+          if (above && (above.name === targetName || above.name.indexOf(" · Roto ") !== -1) && above.source && typeof above.source.replace === "function") {
+            existing = above;
+          }
+        } catch (eEx) {}
+      }
+
+      if (existing) {
+        existing.source.replace(f);
+        if (!isLuma && existing.source.mainSource && typeof AlphaMode !== "undefined") {
+          try { existing.source.mainSource.alphaMode = AlphaMode.STRAIGHT; } catch (eAl2) {}
+        }
+        try { existing.name = targetName; } catch (eNm2) {}
+        existing.startTime = ref.inPoint;
+        existing.inPoint = ref.inPoint;
+        existing.outPoint = ref.outPoint;
+        if (doMatte && typeof TrackMatteType !== "undefined") {
+          var tmType2 = isLuma ? TrackMatteType.LUMA : TrackMatteType.ALPHA;
+          if (typeof ref.setTrackMatte === "function") {
+            try { ref.setTrackMatte(existing, tmType2); } catch (eTm3) {}
+          } else {
+            try { ref.trackMatteType = tmType2; } catch (eTm4) {}
+          }
+        }
+        return ok("Updated Smart Roto layer on timeline.", {
+          name: existing.source.name,
+          updated: true,
+          trackMatte: Boolean(doMatte && ref)
+        });
+      }
+
+      var io = new ImportOptions(f);
+      var footage = app.project.importFile(io);
+      if (!isLuma && footage && footage.mainSource && typeof AlphaMode !== "undefined") {
+        try { footage.mainSource.alphaMode = AlphaMode.STRAIGHT; } catch (eAl) {}
+      }
+
+      var newLyr = comp.layers.add(footage);
+      if (ref) {
+        var targetIn = ref.inPoint;
+        var targetOut = ref.outPoint;
+        newLyr.startTime = targetIn;
+        newLyr.inPoint = targetIn;
+        newLyr.outPoint = targetOut;
+        newLyr.moveBefore(ref);
+        try {
+          newLyr.name = targetName;
+        } catch (eNm) {}
+
+        if (doMatte && typeof TrackMatteType !== "undefined") {
+          var tmType = isLuma ? TrackMatteType.LUMA : TrackMatteType.ALPHA;
+          if (typeof ref.setTrackMatte === "function") {
+            try { ref.setTrackMatte(newLyr, tmType); } catch (eTm1) {}
+          } else {
+            try { ref.trackMatteType = tmType; } catch (eTm2) {}
+          }
+        }
+      }
+
+      return ok(doMatte ? "Smart Roto applied as Track Matte." : "Smart Roto clip imported.", {
+        name: footage.name,
+        trackMatte: Boolean(doMatte && ref)
+      });
+    } catch (err) {
+      return fail("Import roto error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
   function preRenderLayer(preDir, layerIndex, nameHint) {
     var comp = getActiveComp();
     if (!comp) return fail("Select an active composition.");
@@ -4094,8 +4247,8 @@ var Aether = (function () {
     }
   }
 
-  function pickShareDestFolder() {
-    var folder = Folder.selectDialog("Select folder to save received shared files");
+  function pickShareDestFolder(promptText) {
+    var folder = Folder.selectDialog(promptText || "Select folder to save received shared files");
     if (!folder) return fail("Folder selection cancelled.");
     return ok("Destination: " + folder.displayName, { path: folder.fsName, name: folder.displayName });
   }
@@ -4282,6 +4435,61 @@ var Aether = (function () {
     return null;
   }
 
+  function textGetFonts() {
+    var out = [];
+    var seen = {};
+    function pushFont(fo) {
+      if (!fo) return;
+      var ps = "";
+      try { ps = String(fo.postScriptName || fo.name || ""); } catch (e1) {}
+      if (!ps || seen[ps]) return;
+      seen[ps] = true;
+      var fam = "";
+      var sty = "";
+      var loc = "";
+      try { fam = String(fo.familyName || ""); } catch (e2) {}
+      try { sty = String(fo.styleName || ""); } catch (e3) {}
+      try { loc = fo.location ? String(fo.location) : ""; } catch (e4) {}
+      out.push({ ps: ps, fam: fam, sty: sty, loc: loc });
+    }
+    try {
+      if (typeof app !== "undefined" && app.fonts && app.fonts.allFonts) {
+        var groups = app.fonts.allFonts;
+        for (var i = 0; i < groups.length; i++) {
+          var g = groups[i];
+          if (g && g.length !== undefined && !(typeof g.postScriptName === "string")) {
+            for (var j = 0; j < g.length; j++) pushFont(g[j]);
+          } else {
+            pushFont(g);
+          }
+        }
+      }
+    } catch (errF) {
+      return fail("Could not enumerate AE fonts: " + errF.toString());
+    }
+    return ok("Loaded " + out.length + " AE font(s).", { fonts: out });
+  }
+
+  function textGetCompFonts() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var used = [];
+    var seen = {};
+    for (var i = 1; i <= comp.numLayers; i++) {
+      var lyr = comp.layer(i);
+      if (!(lyr instanceof TextLayer)) continue;
+      try {
+        var doc = txGetDocumentProp(lyr).value;
+        var ps = doc && doc.font ? String(doc.font) : "";
+        if (ps && !seen[ps]) {
+          seen[ps] = true;
+          used.push(ps);
+        }
+      } catch (eU) {}
+    }
+    return ok("Found " + used.length + " comp font(s).", { fonts: used });
+  }
+
   function txGetDocumentProp(lyr) {
     return lyr.property("ADBE Text Properties").property("ADBE Text Document");
   }
@@ -4440,6 +4648,213 @@ var Aether = (function () {
     }
   }
 
+  function hexToAeColor(hexStr) {
+    var s = String(hexStr || "").replace(/[^0-9a-fA-F]/g, "");
+    if (s.length === 3) {
+      s = s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2);
+    }
+    if (s.length !== 6) return [1, 1, 1];
+    var r = parseInt(s.substr(0, 2), 16) / 255.0;
+    var g = parseInt(s.substr(2, 2), 16) / 255.0;
+    var b = parseInt(s.substr(4, 2), 16) / 255.0;
+    return [r, g, b];
+  }
+
+  function aeColorToHex(arr) {
+    if (!arr || arr.length < 3) return "#FFFFFF";
+    function toByte(v) {
+      var n = Math.max(0, Math.min(255, Math.round(Number(v) * 255)));
+      var hx = n.toString(16).toUpperCase();
+      return hx.length < 2 ? ("0" + hx) : hx;
+    }
+    return "#" + toByte(arr[0]) + toByte(arr[1]) + toByte(arr[2]);
+  }
+
+  function findShapeFillProp(grp) {
+    if (!grp) return null;
+    for (var i = 1; i <= grp.numProperties; i++) {
+      var p = grp.property(i);
+      if (!p) continue;
+      if (p.matchName === "ADBE Vector Graphic - Fill" || p.matchName === "ADBE Vector Graphic - Stroke") {
+        var col = p.property("ADBE Vector Fill Color") || p.property("ADBE Vector Stroke Color") || p.property("Color");
+        if (col) return col;
+      }
+      if (p.numProperties && p.numProperties > 0) {
+        var deep = findShapeFillProp(p);
+        if (deep) return deep;
+      }
+    }
+    return null;
+  }
+
+  function applyColorToLayer(hexStr) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Open an active composition first.");
+    var sel = comp.selectedLayers;
+    if (!sel || !sel.length) return fail("Select one or more layers in AE to apply " + hexStr + ".");
+
+    var rgb = hexToAeColor(hexStr);
+    app.beginUndoGroup("Aether Color AI: Apply " + hexStr);
+    try {
+      var applied = 0;
+      for (var i = 0; i < sel.length; i++) {
+        var lyr = sel[i];
+        var wasLocked = Boolean(lyr.locked);
+        if (wasLocked) lyr.locked = false;
+
+        if (lyr instanceof TextLayer) {
+          var tdProp = lyr.property("ADBE Text Properties").property("ADBE Text Document");
+          var td = tdProp.value;
+          td.applyFill = true;
+          td.fillColor = rgb;
+          tdProp.setValue(td);
+          applied++;
+        } else if (lyr.matchName === "ADBE Vector Layer") {
+          var shapeCol = findShapeFillProp(lyr.property("ADBE Root Vectors Group"));
+          if (shapeCol) {
+            shapeCol.setValue(rgb);
+            applied++;
+          } else {
+            var fxGrpS = lyr.property("ADBE Effect Parade");
+            var fxFillS = fxGrpS.property("Aether Fill") || fxGrpS.addProperty("ADBE Fill");
+            if (fxFillS) {
+              fxFillS.name = "Aether Fill";
+              fxFillS.property("ADBE Fill-0002").setValue([rgb[0], rgb[1], rgb[2], 1]);
+              applied++;
+            }
+          }
+        } else if (lyr.source && lyr.source.mainSource && (lyr.source.mainSource instanceof SolidSource)) {
+          lyr.source.mainSource.color = rgb;
+          applied++;
+        } else {
+          var fxGrp = lyr.property("ADBE Effect Parade");
+          var fxFill = fxGrp.property("Aether Fill") || fxGrp.property("Fill") || fxGrp.addProperty("ADBE Fill");
+          if (fxFill) {
+            fxFill.name = "Aether Fill";
+            var cProp = fxFill.property("ADBE Fill-0002") || fxFill.property("Color");
+            if (cProp) cProp.setValue([rgb[0], rgb[1], rgb[2], 1]);
+            applied++;
+          }
+        }
+        if (wasLocked) lyr.locked = true;
+      }
+      return ok("Applied " + hexStr + " to " + applied + " layer(s).");
+    } catch (err) {
+      return fail("Apply color failed: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function applyGradientToLayer(hexListJson) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Open an active composition first.");
+    var sel = comp.selectedLayers;
+    if (!sel || !sel.length) return fail("Select one or more layers to apply Gradient.");
+
+    var colors = [];
+    try { colors = JSON.parse(hexListJson); } catch (e) {}
+    if (!colors || colors.length < 2) return fail("Gradient needs at least 2 colors.");
+
+    app.beginUndoGroup("Aether Color AI: Apply Gradient");
+    try {
+      var count = 0;
+      for (var i = 0; i < sel.length; i++) {
+        var lyr = sel[i];
+        var fxGrp = lyr.property("ADBE Effect Parade");
+        if (!fxGrp) continue;
+
+        if (colors.length <= 2) {
+          var ramp = fxGrp.property("Aether Gradient") || fxGrp.addProperty("ADBE Ramp");
+          if (ramp) {
+            ramp.name = "Aether Gradient";
+            var c1 = hexToAeColor(colors[0]);
+            var c2 = hexToAeColor(colors[1]);
+            (ramp.property("ADBE Ramp-0002") || ramp.property("Start Color")).setValue([c1[0], c1[1], c1[2], 1]);
+            (ramp.property("ADBE Ramp-0004") || ramp.property("End Color")).setValue([c2[0], c2[1], c2[2], 1]);
+            (ramp.property("ADBE Ramp-0001") || ramp.property("Start of Ramp")).setValue([0, comp.height * 0.5]);
+            (ramp.property("ADBE Ramp-0003") || ramp.property("End of Ramp")).setValue([comp.width, comp.height * 0.5]);
+            count++;
+          }
+        } else {
+          var fc = fxGrp.property("Aether 4-Color Gradient") || fxGrp.addProperty("ADBE 4ColorGradient");
+          if (fc) {
+            fc.name = "Aether 4-Color Gradient";
+            var pIds = ["ADBE 4ColorGradient-0002", "ADBE 4ColorGradient-0004", "ADBE 4ColorGradient-0006", "ADBE 4ColorGradient-0008"];
+            for (var k = 0; k < 4; k++) {
+              var hex = colors[Math.min(k, colors.length - 1)];
+              var rgb = hexToAeColor(hex);
+              var prop = fc.property(pIds[k]);
+              if (prop) prop.setValue([rgb[0], rgb[1], rgb[2], 1]);
+            }
+            count++;
+          }
+        }
+      }
+      return ok("Applied gradient to " + count + " layer(s).");
+    } catch (err) {
+      return fail("Apply gradient failed: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function applyPaletteNull(hexListJson, title) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Open an active composition first.");
+    var colors = [];
+    try { colors = JSON.parse(hexListJson); } catch (e) {}
+    if (!colors || !colors.length) return fail("No palette colors to create.");
+
+    app.beginUndoGroup("Aether Color AI: Palette Null");
+    try {
+      var nullLyr = comp.layers.addNull();
+      nullLyr.name = title ? ("Palette - " + String(title)) : "Aether Color Palette";
+      nullLyr.guideLayer = true;
+      var fxGrp = nullLyr.property("ADBE Effect Parade");
+      for (var i = 0; i < colors.length; i++) {
+        var ctrl = fxGrp.addProperty("ADBE Color Control");
+        if (ctrl) {
+          ctrl.name = "Color " + (i + 1) + " (" + colors[i] + ")";
+          var rgb = hexToAeColor(colors[i]);
+          var cProp = ctrl.property("ADBE Color Control-0001") || ctrl.property("Color");
+          if (cProp) cProp.setValue([rgb[0], rgb[1], rgb[2], 1]);
+        }
+      }
+      return ok('Created palette guide null "' + nullLyr.name + '" (' + colors.length + " swatches).");
+    } catch (err) {
+      return fail("Palette Null failed: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function getLayerColors() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Open an active composition first.");
+    var colors = [];
+    var sel = comp.selectedLayers;
+    if (sel && sel.length) {
+      for (var i = 0; i < sel.length && colors.length < 2; i++) {
+        var lyr = sel[i];
+        try {
+          if (lyr instanceof TextLayer) {
+            var td = lyr.property("ADBE Text Properties").property("ADBE Text Document").value;
+            if (td && td.applyFill && td.fillColor) colors.push(aeColorToHex(td.fillColor));
+          } else if (lyr.matchName === "ADBE Vector Layer") {
+            var sp = findShapeFillProp(lyr.property("ADBE Root Vectors Group"));
+            if (sp && sp.value) colors.push(aeColorToHex(sp.value));
+          } else if (lyr.source && lyr.source.mainSource && (lyr.source.mainSource instanceof SolidSource)) {
+            colors.push(aeColorToHex(lyr.source.mainSource.color));
+          }
+        } catch (eRd) {}
+      }
+    }
+    var compBg = aeColorToHex(comp.bgColor);
+    if (!colors.length) return fail("Select a Text, Shape, or Solid layer to sample colors.");
+    return ok("Sampled layer color(s).", { colors: colors, compBg: compBg });
+  }
+
   return {
     setAnchorPoint: setAnchorPoint,
     alignLayers: alignLayers,
@@ -4470,6 +4885,8 @@ var Aether = (function () {
     interpRenderFrameChunk: interpRenderFrameChunk,
     importInterpolatedClip: importInterpolatedClip,
     importPassClip: importPassClip,
+    rotoCaptureFrame: rotoCaptureFrame,
+    importRotoClip: importRotoClip,
     preRenderLayer: preRenderLayer,
     getSelectedAudioInfo: getSelectedAudioInfo,
     addBeatMarkers: addBeatMarkers,
@@ -4501,6 +4918,12 @@ var Aether = (function () {
     textGetDoc: textGetDoc,
     textApply: textApply,
     textCreateLayer: textCreateLayer,
-    textToFront: textToFront
+    textToFront: textToFront,
+    textGetFonts: textGetFonts,
+    textGetCompFonts: textGetCompFonts,
+    applyColorToLayer: applyColorToLayer,
+    applyGradientToLayer: applyGradientToLayer,
+    applyPaletteNull: applyPaletteNull,
+    getLayerColors: getLayerColors
   };
 })();

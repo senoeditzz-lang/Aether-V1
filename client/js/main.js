@@ -49,7 +49,17 @@
     copy:     '<rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fill-opacity="0.14"/><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5h9.5A1.5 1.5 0 0 1 15 4v1"/>',
     package:  '<path d="M12 2.5L20 7v10l-8 4.5L4 17V7Z" fill="currentColor" fill-opacity="0.14"/><path d="M12 2.5L20 7v10l-8 4.5L4 17V7Z"/><path d="M12 12v9.5M12 12L20 7M12 12L4 7"/>',
     depth:    '<polygon points="12 3 21 7.5 12 12 3 7.5" fill="currentColor" fill-opacity="0.22"/><polygon points="12 3 21 7.5 12 12 3 7.5"/><path d="M3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"/>',
-    normal:   '<circle cx="12" cy="12" r="8" fill="currentColor" fill-opacity="0.14"/><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="8" ry="3.2"/><path d="M12 12V3.5M9.5 6L12 3.5 14.5 6"/>'
+    normal:   '<circle cx="12" cy="12" r="8" fill="currentColor" fill-opacity="0.14"/><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="8" ry="3.2"/><path d="M12 12V3.5M9.5 6L12 3.5 14.5 6"/>',
+    chevronLeft:  '<path d="M15 18l-6-6 6-6"/>',
+    chevronRight: '<path d="M9 18l6-6-6-6"/>',
+    chevronDown:  '<path d="M6 6l6 6 6-6"/>',
+    send:     '<path d="M19.5 5.5l-7 4.5v4l7-4.5z"/><path d="M5 19.5v-7l7-4.5 7 4.5v7z"/>',
+    snowflake: '<path d="M12 2v4M12 18v4M2 12h4M18 12h4M5.86 5.86l2.83 2.83M15.31 15.31l2.83 2.83M5.86 15.31l2.83-2.83M15.31 5.86l2.83-2.83"/>',
+    star:     '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>',
+    plus:     '<path d="M12 5v14M5 12h14"/>',
+    home:     '<path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>',
+    lock:     '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    roto:     '<circle cx="12" cy="12" r="8" stroke-dasharray="3.5 2.5"/><path d="M9 12.2l2 2 4.5-4.8" />'
   };
 
   // Optional classic 7x7 Dot-Matrix Icon Bitmaps
@@ -93,7 +103,18 @@
     copy:     ["1111100","1000100","1011111","1010001","1110001","0010001","0011111"],
     package:  ["0011100","0100010","1111111","1001001","1001001","0100010","0011100"],
     depth:    ["0001000","0111110","1100011","0111110","1100011","0111110","0001000"],
-    normal:   ["0011100","0101010","1001001","1111111","1001001","0100010","0011100"]
+    normal:   ["0011100","0101010","1001001","1111111","1001001","0100010","0011100"],
+    chevronLeft:  ["0000000","0000001","0000011","1111111","0000011","0000001","0000000"],
+    chevronRight: ["0000000","1000000","1100000","1111111","1100000","1000000","0000000"],
+    chevronDown:  ["0000000","0001000","0011100","1111111","0011100","0001000","0000000"],
+    send:     ["0000010","0000110","0001110","1111111","0001110","0000110","0000010"],
+    snowflake: ["0010100","0001000","0101010","0011100","0101010","0001000","0010100"],
+    star:     ["0001000","0011100","0111110","0011100","0111110","0011100","0001000"],
+    plus:     ["0000100","0000100","0000100","1111111","0000100","0000100","0000100"],
+    home:     ["0001000","0011100","0111110","0101010","0101010","0001000","0001000"],
+    lock:     ["0001110","0010001","0010001","0111110","0111110","0111110","0111110"],
+    shield:   ["0111110","1000001","1001001","1001001","1001001","0111110","0001000"],
+    roto:     ["0111110","1000001","1001001","1011101","1001001","1000001","0111110"]
   };
 
   function makeIconSVG(name) {
@@ -121,6 +142,8 @@
   function makeDotSVG(name) {
     return makeIconSVG(name);
   }
+
+  window.makeIconSVG = makeIconSVG;
 
   function renderAllIcons() {
     document.querySelectorAll(".dot-icon[data-icon]").forEach(function (el) {
@@ -183,16 +206,22 @@
     share: "Share",
     video_ai: "VIDEO AI",
     audio_ai: "AUDIO AI",
+    color_ai: "COLOR AI",
     library: "Library",
     assets: "Downloader",
     preview: "Preview"
   };
   var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "text", "project", "share"];
-  var AI_SUB_ORDER = ["video_ai", "audio_ai"];
+  var AI_SUB_ORDER = ["video_ai", "audio_ai", "color_ai"];
+  var AI_SUB_CAT = { video_ai: "video", audio_ai: "audio", color_ai: "color" };
   var ASSETS_SUB_ORDER = ["assets", "library", "preview"];
 
   function isAiSubTab(id) {
-    return id === "video_ai" || id === "audio_ai";
+    return id === "video_ai" || id === "audio_ai" || id === "color_ai";
+  }
+
+  function aiCatForSubId(subId) {
+    return AI_SUB_CAT[subId] || "video";
   }
 
   function mainForSubTab(id) {
@@ -204,6 +233,7 @@
   function resolveLegacyTabId(rawId) {
     if (rawId === "ai" || rawId === "video_ai") return "video_ai";
     if (rawId === "audio" || rawId === "audio_ai") return "audio_ai";
+    if (rawId === "color" || rawId === "color_ai") return "color_ai";
     if (rawId === "assets" || rawId === "downloader") return "assets";
     if (TAB_LABELS[rawId]) return rawId;
     return "";
@@ -971,7 +1001,7 @@
   }
 
   function syncAiCategoryView(subId) {
-    var aiCat = subId === "audio_ai" ? "audio" : "video";
+    var aiCat = aiCatForSubId(subId);
     document.querySelectorAll("#tab-ai [data-aicat]").forEach(function (mod) {
       mod.style.display = mod.getAttribute("data-aicat") === aiCat ? "" : "none";
     });
@@ -992,9 +1022,13 @@
 
   function syncTabVisuals(subId) {
     if (subId === "motion" && typeof bezier !== "undefined" && bezier) bezier.resize();
-    if (subId === "video_ai" && typeof drawDFPreview === "function") drawDFPreview();
+    if (subId === "video_ai") {
+      if (typeof drawDFPreview === "function") drawDFPreview();
+      if (typeof window._drawRotoCanvas === "function") window._drawRotoCanvas();
+    }
     if (subId === "audio_ai" && typeof audio !== "undefined" && audio) audio.resize();
     if (subId === "project" && typeof drawCompSubjectPreview === "function") drawCompSubjectPreview();
+    if (subId === "text" && typeof window._txRefreshFonts === "function") window._txRefreshFonts(false);
     if (subId === "library" && typeof library !== "undefined" && library && library.onVisible) library.onVisible();
   }
 
@@ -1039,10 +1073,10 @@
     if (leftPanel === rightPanel && leftPanel.id === "tab-ai") {
       if (_dragPreviews.length) clearDragPreviews();
       if (panelBody) panelBody.classList.add("is-scrubbing");
-      var lPane = leftPanel.querySelector('.ai-cat-pane[data-aicat="' + (leftSubId === "audio_ai" ? "audio" : "video") + '"]');
-      var rPane = leftPanel.querySelector('.ai-cat-pane[data-aicat="' + (rightSubId === "audio_ai" ? "audio" : "video") + '"]');
+      var lPane = leftPanel.querySelector('.ai-cat-pane[data-aicat="' + aiCatForSubId(leftSubId) + '"]');
+      var rPane = leftPanel.querySelector('.ai-cat-pane[data-aicat="' + aiCatForSubId(rightSubId) + '"]');
       if (!lPane || !rPane || lPane === rPane) return;
-      var activeCat = state.activeTab === "audio_ai" ? "audio" : "video";
+      var activeCat = aiCatForSubId(state.activeTab);
       lPane.style.display = "";
       rPane.style.display = "";
       if (lPane.getAttribute("data-aicat") !== activeCat) lPane.classList.add("is-drag-preview");
@@ -1146,7 +1180,7 @@
     var aiPaneOpacity = "";
     if (isAiSubTab(subId) && targetPanel && targetPanel.id === "tab-ai") {
       targetPanel._aiScrubSynced = false;
-      var pane = targetPanel.querySelector('.ai-cat-pane[data-aicat="' + (subId === "audio_ai" ? "audio" : "video") + '"]');
+      var pane = targetPanel.querySelector('.ai-cat-pane[data-aicat="' + aiCatForSubId(subId) + '"]');
       if (pane) {
         aiPaneTransform = pane.style.transform || "";
         aiPaneOpacity = pane.style.opacity || "";
@@ -1350,7 +1384,7 @@
 
     if (targetPanel && opts && opts.fromDrag) {
       if (opts.aiPaneTransform && aiActive) {
-        var pane = targetPanel.querySelector('.ai-cat-pane[data-aicat="' + (id === "audio_ai" ? "audio" : "video") + '"]');
+        var pane = targetPanel.querySelector('.ai-cat-pane[data-aicat="' + aiCatForSubId(id) + '"]');
         if (pane) {
           pane.style.transition = "none";
           pane.style.transform = opts.aiPaneTransform;
@@ -1444,7 +1478,10 @@
         requestAnimationFrame(function () { if (state.activeTab === "motion" && bezier) bezier.resize(); });
       }
       if (state.activeTab === "audio_ai" && audio) audio.resize();
-      if (state.activeTab === "video_ai") drawDFPreview();
+      if (state.activeTab === "video_ai") {
+        drawDFPreview();
+        if (typeof window._drawRotoCanvas === "function") window._drawRotoCanvas();
+      }
       if (state.activeTab === "project" && typeof drawCompSubjectPreview === "function") {
         drawCompSubjectPreview();
       }
@@ -4440,9 +4477,6 @@
   var interpStatusTxt = document.getElementById("interp-status-txt");
   var interpPctTxt = document.getElementById("interp-pct-txt");
   var interpProgFill = document.getElementById("interp-prog-fill");
-  var interpDedupBtn = document.getElementById("btn-interp-dedup");
-  var interpSceneBtn = document.getElementById("btn-interp-scene");
-  var interpTrBtn = document.getElementById("btn-interp-tr");
 
   function setInterpProgress(pct, txt) {
     interpStatusTxt.textContent = txt;
@@ -4986,23 +5020,876 @@
     getState: function () { return normalUiState; }
   });
 
-  interpDedupBtn.addEventListener("click", function () {
-    if (interp.running) return;
-    interp.dedup = !interp.dedup;
-    interpDedupBtn.classList.toggle("is-on", interp.dedup);
-  });
+  // ==================== 05 SMART ROTO (HYBRID RVM + EDGETAM / GPU-BASELINE) ====================
+  (function initSmartRoto() {
+    var rotoModeSeg = document.getElementById("roto-mode-seg");
+    var rotoDevSeg = document.getElementById("roto-dev-seg");
+    var rotoFmtSeg = document.getElementById("roto-fmt-seg");
+    var rotoPolSeg = document.getElementById("roto-pol-seg");
+    var rotoBrushPanel = document.getElementById("roto-brush-panel");
+    var rotoBadge = document.getElementById("roto-engine-badge");
+    var rotoTmBtn = document.getElementById("btn-roto-trackmatte");
+    var rotoCapBtn = document.getElementById("btn-roto-capture");
+    var rotoCapLbl = document.getElementById("roto-cap-lbl");
+    var rotoRefBtn = document.getElementById("btn-roto-refresh");
+    var rotoClrBtn = document.getElementById("btn-roto-clear");
+    var rotoUndoBtn = document.getElementById("btn-roto-undo");
+    var rotoPropBtn = document.getElementById("btn-roto-prop");
+    var rotoViewBtn = document.getElementById("btn-roto-view");
+    var rotoLiveBtn = document.getElementById("btn-roto-live");
+    var rotoCanvasWrap = document.getElementById("roto-canvas-wrap");
+    var rotoCanvas = document.getElementById("roto-canvas");
+    var rotoTlBox = document.getElementById("roto-tl-box");
+    var rotoTlPrevBtn = document.getElementById("btn-roto-prevf");
+    var rotoTlNextBtn = document.getElementById("btn-roto-nextf");
+    var rotoTlTime = document.getElementById("roto-tl-time");
+    var rotoTlKfCnt = document.getElementById("roto-tl-kfcnt");
+    var rotoTlTrack = document.getElementById("roto-tl-track");
+    var rotoTlFill = document.getElementById("roto-tl-fill");
+    var rotoTlKfs = document.getElementById("roto-tl-kfs");
+    var rotoTlPlayhead = document.getElementById("roto-tl-playhead");
+    var rotoRunBtn = document.getElementById("btn-roto-run");
+    var rotoRunLbl = document.getElementById("roto-run-lbl");
+    var rotoStatusTxt = document.getElementById("roto-status-txt");
+    var rotoPctTxt = document.getElementById("roto-pct-txt");
+    var rotoProgFill = document.getElementById("roto-prog-fill");
+    if (!rotoRunBtn) return;
 
-  interpSceneBtn.addEventListener("click", function () {
-    if (interp.running) return;
-    interp.sceneCut = !interp.sceneCut;
-    interpSceneBtn.classList.toggle("is-on", interp.sceneCut);
-  });
+    var savedDev = readStore("aether_roto_dev_v1");
+    var rotoState = {
+      mode: "fast",       // fast | brush
+      device: (savedDev === "cpu") ? "cpu" : "gpu",
+      format: "rgba",     // rgba | luma
+      autoTrackMatte: true,
+      polarity: 1,        // 1 = Keep (+), 0 = Remove (-)
+      livePreview: true,
+      cutoutView: false,  // false = dimmed background + bright cutout overlay; true = isolated cutout on black
+      keyframes: {},      // { [frameIdx]: [{ x, y, label, strokeId }] }
+      masksByFrame: {},   // { [frameIdx]: Image }
+      hasActiveLayer: false,
+      strokeSeq: 0,
+      previewImg: null,
+      maskImg: null,
+      previewAspect: 16 / 9,
+      frameTmpPath: "",
+      refFrame: 0,
+      totalFrames: 1,
+      compFps: 24,
+      seekTimer: 0,
+      scrubbing: false,
+      painting: false,
+      curPol: 1,
+      curStrokeId: 0,
+      previewTimer: 0,
+      previewProc: null,
+      srvProc: null,
+      srvReady: false,
+      srvQueue: [],
+      srvCallbacks: {},
+      srvReqSeq: 0,
+      propagating: false,
+      propTimer: 0,
+      running: false,
+      aborted: false,
+      proc: null
+    };
 
-  interpTrBtn.addEventListener("click", function () {
-    if (interp.running) return;
-    interp.autoTR = !interp.autoTR;
-    interpTrBtn.classList.toggle("is-on", interp.autoTR);
-  });
+    function getCurrentStrokes() {
+      var list = rotoState.keyframes[rotoState.refFrame];
+      return Array.isArray(list) ? list : [];
+    }
+
+    function setCurrentStrokes(arr) {
+      if (arr && arr.length) rotoState.keyframes[rotoState.refFrame] = arr;
+      else delete rotoState.keyframes[rotoState.refFrame];
+    }
+
+    function getAllKeyframeCount() {
+      return Object.keys(rotoState.keyframes).filter(function (k) {
+        return Array.isArray(rotoState.keyframes[k]) && rotoState.keyframes[k].length > 0;
+      }).length;
+    }
+
+    function getTotalPointsCount() {
+      var n = 0;
+      Object.keys(rotoState.keyframes).forEach(function (k) {
+        if (Array.isArray(rotoState.keyframes[k])) n += rotoState.keyframes[k].length;
+      });
+      return n;
+    }
+
+    function setRotoProg(pct, msg) {
+      var p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+      if (rotoProgFill) rotoProgFill.style.width = p + "%";
+      if (rotoPctTxt) rotoPctTxt.textContent = p + "%";
+      if (rotoStatusTxt && msg) rotoStatusTxt.textContent = msg;
+    }
+
+    function getEffectivePreviewStrokes(frameIdx) {
+      var direct = rotoState.keyframes[frameIdx];
+      var hasPos = Array.isArray(direct) && direct.some(function (s) { return s.label === 1; });
+      if (hasPos) return direct;
+      // Find nearest keyframe to seed + Keep points so scrubbing or single - Remove clicks stay locked!
+      var keys = Object.keys(rotoState.keyframes).filter(function (k) {
+        return Array.isArray(rotoState.keyframes[k]) && rotoState.keyframes[k].length > 0;
+      });
+      if (!keys.length) return [];
+      var bestKey = keys[0];
+      var bestDist = Math.abs(parseInt(bestKey, 10) - frameIdx);
+      for (var i = 1; i < keys.length; i++) {
+        var d = Math.abs(parseInt(keys[i], 10) - frameIdx);
+        if (d < bestDist) { bestDist = d; bestKey = keys[i]; }
+      }
+      var base = rotoState.keyframes[bestKey] || [];
+      if (Array.isArray(direct) && direct.length) {
+        return direct.concat(base.filter(function (s) { return s.label === 1; }).slice(0, 12));
+      }
+      return base;
+    }
+
+    function setRotoRunning(active) {
+      rotoState.running = active;
+      rotoRunBtn.classList.toggle("is-stop", active);
+      if (rotoRunLbl) {
+        rotoRunLbl.textContent = active
+          ? "STOP SMART ROTO"
+          : (rotoState.mode === "fast"
+            ? "ROTO CLIP · FAST AUTO"
+            : (rotoState.hasActiveLayer ? "UPDATE ROTO · SMART BRUSH" : "ROTO CLIP · SMART BRUSH"));
+      }
+    }
+
+    function syncRotoDeviceSeg() {
+      if (!rotoDevSeg) return;
+      rotoDevSeg.querySelectorAll(".band-btn").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-rdev") === rotoState.device);
+      });
+    }
+
+    function syncRotoModeUI() {
+      var isBrush = rotoState.mode === "brush";
+      var devTag = rotoState.device === "cpu" ? "CPU" : "GPU";
+      if (rotoBrushPanel) rotoBrushPanel.hidden = !isBrush;
+      if (rotoBadge) rotoBadge.textContent = (isBrush ? "EDGETAM · " : "RVM FP16 · ") + devTag;
+      if (!rotoState.running) {
+        setRotoRunning(false);
+        setRotoProg(0, isBrush ? ("READY · EDGETAM " + devTag) : ("READY · RVM FP16 " + devTag));
+      }
+      drawRotoCanvas();
+    }
+
+    function renderRotoTimeline() {
+      var total = Math.max(1, rotoState.totalFrames || 1);
+      var f = Math.max(0, Math.min(total - 1, rotoState.refFrame || 0));
+      var pct = total > 1 ? (f / (total - 1)) * 100 : 0;
+      if (rotoTlFill) rotoTlFill.style.width = pct.toFixed(2) + "%";
+      if (rotoTlPlayhead) rotoTlPlayhead.style.left = pct.toFixed(2) + "%";
+      if (rotoTlTime) {
+        var sec = f / Math.max(1, rotoState.compFps || 24);
+        rotoTlTime.textContent = "F " + f + " / " + (total - 1) + " · " + sec.toFixed(1) + "s";
+      }
+      var kfCount = getAllKeyframeCount();
+      if (rotoTlKfCnt) rotoTlKfCnt.textContent = kfCount + " KF";
+      if (rotoTlKfs) {
+        rotoTlKfs.innerHTML = Object.keys(rotoState.keyframes).map(function (k) {
+          var arr = rotoState.keyframes[k];
+          if (!arr || !arr.length) return "";
+          var kf = parseInt(k, 10);
+          var kp = total > 1 ? Math.max(0, Math.min(100, (kf / (total - 1)) * 100)) : 0;
+          return '<span class="roto-tl-kfdot" style="left:' + kp.toFixed(2) + '%"></span>';
+        }).join("");
+      }
+    }
+
+    function drawRotoCanvas() {
+      if (!rotoCanvas || !rotoCanvasWrap || rotoCanvasWrap.style.display === "none" || !rotoState.previewImg) return;
+      var w = Math.max(180, rotoCanvasWrap.clientWidth || 280);
+      var h = Math.round(w / (rotoState.previewAspect || (16 / 9)));
+      var dpr = Math.max(window.devicePixelRatio || 1, 2);
+      rotoCanvas.width = Math.round(w * dpr);
+      rotoCanvas.height = Math.round(h * dpr);
+      rotoCanvas.style.height = h + "px";
+
+      var ctx = rotoCanvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+
+      var mImg = rotoState.masksByFrame[rotoState.refFrame] || rotoState.maskImg;
+      if (mImg && rotoState.cutoutView) {
+        ctx.fillStyle = "#08080a";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(mImg, 0, 0, w, h);
+      } else if (mImg) {
+        // Dim background subtly and composite crisp cutout bright so exact edge boundaries stand out clearly
+        ctx.drawImage(rotoState.previewImg, 0, 0, w, h);
+        ctx.save();
+        ctx.fillStyle = "rgba(18, 6, 8, 0.56)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+        ctx.drawImage(mImg, 0, 0, w, h);
+      } else {
+        ctx.drawImage(rotoState.previewImg, 0, 0, w, h);
+      }
+
+      var cur = getCurrentStrokes();
+      for (var i = 0; i < cur.length; i++) {
+        var pt = cur[i];
+        var px = pt.x * w;
+        var py = pt.y * h;
+        ctx.save();
+        ctx.fillStyle = pt.label === 1 ? "rgba(52, 211, 153, 0.92)" : "rgba(248, 113, 113, 0.92)";
+        ctx.strokeStyle = "#0D0D0E";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    window._drawRotoCanvas = drawRotoCanvas;
+
+    function syncBrushFrameUI() {
+      var hasImg = Boolean(rotoState.previewImg);
+      if (rotoCanvasWrap) rotoCanvasWrap.style.display = hasImg ? "" : "none";
+      if (rotoTlBox) rotoTlBox.style.display = hasImg ? "" : "none";
+      if (rotoRefBtn) rotoRefBtn.style.display = hasImg ? "" : "none";
+      if (rotoClrBtn) rotoClrBtn.style.display = hasImg ? "" : "none";
+      if (rotoCapBtn) rotoCapBtn.classList.toggle("is-on", hasImg);
+      if (rotoCapLbl) {
+        var curLen = getCurrentStrokes().length;
+        rotoCapLbl.textContent = hasImg
+          ? ("FRAME " + rotoState.refFrame + " · " + curLen + " PTS")
+          : "CAPTURE AE FRAME";
+      }
+      renderRotoTimeline();
+    }
+
+    function cleanupTempPreviewFiles() {
+      var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (!req) return;
+      var fs = req("fs");
+      if (rotoState.frameTmpPath) {
+        try { if (fs.existsSync(rotoState.frameTmpPath)) fs.unlinkSync(rotoState.frameTmpPath); } catch (e) {}
+      }
+      rotoState.frameTmpPath = "";
+    }
+
+    function stopPreviewServer() {
+      rotoState.propagating = false;
+      clearTimeout(rotoState.propTimer);
+      if (rotoPropBtn) {
+        rotoPropBtn.classList.remove("is-on");
+        rotoPropBtn.textContent = "▶ TRACK";
+      }
+      if (rotoState.previewProc) {
+        try { rotoState.previewProc.kill(); } catch (e0) {}
+        rotoState.previewProc = null;
+      }
+      if (rotoState.srvProc) {
+        try { rotoState.srvProc.stdin.write('{"cmd":"quit"}\n'); } catch (e1) {}
+        try { rotoState.srvProc.kill(); } catch (e2) {}
+        rotoState.srvProc = null;
+      }
+      rotoState.srvReady = false;
+      rotoState.srvQueue = [];
+      rotoState.srvCallbacks = {};
+    }
+
+    function ensurePreviewServer() {
+      if (rotoState.srvProc) return true;
+      var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (!req || !window.AetherCore) return false;
+      var cp = req("child_process");
+      var pyExe = window.AetherCore.findPythonExe();
+      var scriptPath = window.AetherCore.findHostScript("roto_ai.py");
+      if (!pyExe || !scriptPath) return false;
+
+      var spawnOpts = { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] };
+      if (window.AetherCore.getSpawnEnv) spawnOpts.env = window.AetherCore.getSpawnEnv();
+      var proc = cp.spawn(pyExe, [scriptPath, "--op", "server", "--device", rotoState.device], spawnOpts);
+      rotoState.srvProc = proc;
+      rotoState.srvReady = false;
+
+      var buf = "";
+      proc.stdout.on("data", function (chunk) {
+        buf += chunk.toString("utf8");
+        var lines = buf.split(/\r?\n/);
+        buf = lines.pop();
+        for (var i = 0; i < lines.length; i++) {
+          var ln = lines[i].trim();
+          if (!ln) continue;
+          try {
+            var ev = JSON.parse(ln);
+            if (ev.event === "ready") {
+              rotoState.srvReady = true;
+              while (rotoState.srvQueue.length) {
+                var q = rotoState.srvQueue.shift();
+                try { proc.stdin.write(JSON.stringify(q) + "\n"); } catch (eQ) {}
+              }
+            } else if (ev.event === "result" && typeof ev.reqId === "number") {
+              var cb = rotoState.srvCallbacks[ev.reqId];
+              delete rotoState.srvCallbacks[ev.reqId];
+              if (cb) cb(ev);
+            }
+          } catch (eP) {}
+        }
+      });
+      proc.on("close", function () {
+        if (rotoState.srvProc === proc) {
+          rotoState.srvProc = null;
+          rotoState.srvReady = false;
+        }
+      });
+      return true;
+    }
+
+    function sendServerCmd(obj, onResult) {
+      if (!ensurePreviewServer()) return false;
+      if (onResult) {
+        var reqId = ++rotoState.srvReqSeq;
+        obj.reqId = reqId;
+        rotoState.srvCallbacks[reqId] = onResult;
+      }
+      if (!rotoState.srvReady || !rotoState.srvProc || !rotoState.srvProc.stdin) {
+        rotoState.srvQueue.push(obj);
+      } else {
+        try { rotoState.srvProc.stdin.write(JSON.stringify(obj) + "\n"); } catch (eW) {}
+      }
+      return true;
+    }
+
+    function scheduleBrushPreview(onDone) {
+      var hasAnyPts = getTotalPointsCount() > 0;
+      if (!rotoState.livePreview || !rotoState.frameTmpPath || !hasAnyPts) {
+        if (onDone) onDone();
+        return;
+      }
+      clearTimeout(rotoState.previewTimer);
+      rotoState.previewTimer = setTimeout(function () { runBrushMaskPreview(onDone); }, 55);
+    }
+
+    function runBrushMaskPreview(onDone) {
+      var hasAnyPts = getTotalPointsCount() > 0;
+      var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (!req || !window.AetherCore || !hasAnyPts) { if (onDone) onDone(); return; }
+      var fs = req("fs"), path = req("path"), os = req("os");
+      if (!rotoState.frameTmpPath || !fs.existsSync(rotoState.frameTmpPath)) { if (onDone) onDone(); return; }
+
+      var frameAtRun = rotoState.refFrame;
+      var direct = getCurrentStrokes();
+      var maskOut = path.join(os.tmpdir(), "aether_roto_mask_" + Date.now() + "_" + frameAtRun + ".png");
+
+      var sent = sendServerCmd({
+        cmd: "frame",
+        frameIdx: frameAtRun,
+        framePng: rotoState.frameTmpPath,
+        maskOut: maskOut,
+        userPts: direct.map(function (s) { return { x: s.x, y: s.y, label: s.label }; })
+      }, function (res) {
+        if (!res || !res.ok || !fs.existsSync(maskOut)) {
+          if (onDone) onDone();
+          return;
+        }
+        try {
+          var b64 = fs.readFileSync(maskOut).toString("base64");
+          try { fs.unlinkSync(maskOut); } catch (eU) {}
+          var mImg = new Image();
+          mImg.onload = function () {
+            rotoState.masksByFrame[frameAtRun] = mImg;
+            if (frameAtRun === rotoState.refFrame) {
+              rotoState.maskImg = mImg;
+              drawRotoCanvas();
+            }
+            if (onDone) onDone();
+          };
+          mImg.onerror = function () { if (onDone) onDone(); };
+          mImg.src = "data:image/png;base64," + b64;
+        } catch (eR) {
+          if (onDone) onDone();
+        }
+      });
+
+      if (!sent && onDone) onDone();
+    }
+
+    function captureRotoFrame(targetFrameIdx, keepKeyframes, onPreviewReady) {
+      var hasIdx = (typeof targetFrameIdx === "number" && isFinite(targetFrameIdx) && targetFrameIdx >= 0);
+      var jsxCall = hasIdx ? ("Aether.rotoCaptureFrame(" + Math.round(targetFrameIdx) + ")") : "Aether.rotoCaptureFrame(-1)";
+      if (!hasIdx) setStatus("Capturing AE frame for Smart Brush...", "ok");
+
+      runJSX(jsxCall, function (data) {
+        if (!data || !data.path) { if (onPreviewReady) onPreviewReady(false); return; }
+        var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+        var b64Url = "";
+        if (req) {
+          try {
+            var fs = req("fs"), path = req("path"), os = req("os");
+            var buf = fs.readFileSync(data.path);
+            b64Url = "data:image/png;base64," + buf.toString("base64");
+            cleanupTempPreviewFiles();
+            var keepPng = path.join(os.tmpdir(), "aether_roto_ref_" + Date.now() + ".png");
+            fs.writeFileSync(keepPng, buf);
+            rotoState.frameTmpPath = keepPng;
+            try { fs.unlinkSync(data.path); } catch (eU) {}
+          } catch (eFs) {}
+        }
+        if (!b64Url) b64Url = decodeCapturedPngDataUrl(data.path);
+
+        var img = new Image();
+        img.onload = function () {
+          rotoState.previewImg = img;
+          if (!keepKeyframes) {
+            rotoState.keyframes = {};
+            rotoState.masksByFrame = {};
+            rotoState.hasActiveLayer = false;
+            sendServerCmd({ cmd: "reset" });
+            syncRotoModeUI();
+          }
+          rotoState.refFrame = data.frameOffset || 0;
+          rotoState.totalFrames = Math.max(1, data.totalFrames || 1);
+          rotoState.compFps = data.compFps || 24;
+          rotoState.maskImg = rotoState.masksByFrame[rotoState.refFrame] || null;
+          rotoState.previewAspect = (data.width && data.height) ? (data.width / data.height) : (img.width / img.height || (16 / 9));
+          syncBrushFrameUI();
+          drawRotoCanvas();
+          if (getTotalPointsCount() > 0 && !rotoState.masksByFrame[rotoState.refFrame]) {
+            runBrushMaskPreview(function () { if (onPreviewReady) onPreviewReady(true); });
+          } else {
+            if (onPreviewReady) onPreviewReady(true);
+          }
+          if (!hasIdx) setStatus("Scrub timeline & paint + Keep / - Remove strokes.", "ok");
+        };
+        img.onerror = function () {
+          setStatus("Failed to load captured frame.", "error");
+          if (onPreviewReady) onPreviewReady(false);
+        };
+        img.src = b64Url;
+      }, function () { if (onPreviewReady) onPreviewReady(false); }, hasIdx);
+    }
+
+    function stepPropagateNext() {
+      if (!rotoState.propagating) return;
+      var total = Math.max(1, rotoState.totalFrames || 1);
+      var nextIdx = rotoState.refFrame + 1;
+      if (nextIdx >= total) {
+        rotoState.propagating = false;
+        if (rotoPropBtn) {
+          rotoPropBtn.classList.remove("is-on");
+          rotoPropBtn.textContent = "▶ TRACK";
+        }
+        setRotoProg(100, "TRACKED TO END OF LAYER (" + total + " FRAMES)");
+        return;
+      }
+      setRotoProg((nextIdx / Math.max(1, total - 1)) * 100, "TRACKING FRAME " + nextIdx + " / " + (total - 1) + "...");
+      captureRotoFrame(nextIdx, true, function (okCap) {
+        if (!rotoState.propagating || !okCap) {
+          rotoState.propagating = false;
+          if (rotoPropBtn) {
+            rotoPropBtn.classList.remove("is-on");
+            rotoPropBtn.textContent = "▶ TRACK";
+          }
+          return;
+        }
+        rotoState.propTimer = setTimeout(stepPropagateNext, 25);
+      });
+    }
+
+    function togglePropagate() {
+      if (!rotoState.previewImg || getTotalPointsCount() < 1) {
+        setStatus("Capture a frame and mark subject (+ Keep) first.", "warn");
+        return;
+      }
+      rotoState.propagating = !rotoState.propagating;
+      if (rotoPropBtn) {
+        rotoPropBtn.classList.toggle("is-on", rotoState.propagating);
+        rotoPropBtn.textContent = rotoState.propagating ? "⏸ PAUSE" : "▶ TRACK";
+      }
+      if (rotoState.propagating) stepPropagateNext();
+      else clearTimeout(rotoState.propTimer);
+    }
+
+    function seekRotoFrame(nextIdx) {
+      var total = Math.max(1, rotoState.totalFrames || 1);
+      var clamped = Math.max(0, Math.min(total - 1, Math.round(nextIdx)));
+      rotoState.refFrame = clamped;
+      rotoState.maskImg = rotoState.masksByFrame[clamped] || null;
+      syncBrushFrameUI();
+      drawRotoCanvas();
+      clearTimeout(rotoState.seekTimer);
+      rotoState.seekTimer = setTimeout(function () {
+        captureRotoFrame(clamped, true);
+      }, 75);
+    }
+
+    if (rotoModeSeg) {
+      rotoModeSeg.querySelectorAll(".band-btn").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (rotoState.running) return;
+          rotoState.mode = b.getAttribute("data-rmode") || "fast";
+          rotoModeSeg.querySelectorAll(".band-btn").forEach(function (x) { x.classList.toggle("active", x === b); });
+          syncRotoModeUI();
+        });
+      });
+    }
+
+    if (rotoDevSeg) {
+      syncRotoDeviceSeg();
+      rotoDevSeg.querySelectorAll(".band-btn").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (rotoState.running) return;
+          rotoState.device = (b.getAttribute("data-rdev") === "cpu") ? "cpu" : "gpu";
+          writeStore("aether_roto_dev_v1", rotoState.device);
+          syncRotoDeviceSeg();
+          syncRotoModeUI();
+        });
+      });
+    }
+
+    if (rotoFmtSeg) {
+      rotoFmtSeg.querySelectorAll(".band-btn").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (rotoState.running) return;
+          rotoState.format = b.getAttribute("data-rfmt") || "rgba";
+          rotoFmtSeg.querySelectorAll(".band-btn").forEach(function (x) { x.classList.toggle("active", x === b); });
+        });
+      });
+    }
+
+    if (rotoPolSeg) {
+      rotoPolSeg.querySelectorAll(".band-btn").forEach(function (b) {
+        b.addEventListener("click", function () {
+          rotoState.polarity = parseInt(b.getAttribute("data-rpol"), 10) === 0 ? 0 : 1;
+          rotoPolSeg.querySelectorAll(".band-btn").forEach(function (x) { x.classList.toggle("active", x === b); });
+        });
+      });
+    }
+
+    if (rotoTmBtn) {
+      rotoTmBtn.addEventListener("click", function () {
+        if (rotoState.running) return;
+        rotoState.autoTrackMatte = !rotoState.autoTrackMatte;
+        rotoTmBtn.classList.toggle("is-on", rotoState.autoTrackMatte);
+      });
+    }
+
+    if (rotoPropBtn) rotoPropBtn.addEventListener("click", togglePropagate);
+
+    if (rotoViewBtn) {
+      rotoViewBtn.addEventListener("click", function () {
+        rotoState.cutoutView = !rotoState.cutoutView;
+        rotoViewBtn.classList.toggle("is-on", rotoState.cutoutView);
+        drawRotoCanvas();
+      });
+    }
+
+    if (rotoLiveBtn) {
+      rotoLiveBtn.addEventListener("click", function () {
+        rotoState.livePreview = !rotoState.livePreview;
+        rotoLiveBtn.classList.toggle("is-on", rotoState.livePreview);
+        if (rotoState.livePreview && getTotalPointsCount() > 0) scheduleBrushPreview();
+      });
+    }
+
+    if (rotoCapBtn) rotoCapBtn.addEventListener("click", function () {
+      captureRotoFrame(-1, false);
+    });
+    if (rotoRefBtn) rotoRefBtn.addEventListener("click", function () { captureRotoFrame(-1, true); });
+
+    if (rotoClrBtn) {
+      rotoClrBtn.addEventListener("click", function (e) {
+        if (isShiftActive(e)) {
+          rotoState.keyframes = {};
+          rotoState.masksByFrame = {};
+          sendServerCmd({ cmd: "reset" });
+        } else {
+          setCurrentStrokes([]);
+          delete rotoState.masksByFrame[rotoState.refFrame];
+        }
+        rotoState.maskImg = null;
+        syncBrushFrameUI();
+        drawRotoCanvas();
+      });
+    }
+
+    if (rotoUndoBtn) {
+      rotoUndoBtn.addEventListener("click", function () {
+        var cur = getCurrentStrokes();
+        if (!cur.length) return;
+        var lastSid = cur[cur.length - 1].strokeId;
+        var next = cur.filter(function (s) { return s.strokeId !== lastSid; });
+        setCurrentStrokes(next);
+        if (!next.length) {
+          delete rotoState.masksByFrame[rotoState.refFrame];
+          rotoState.maskImg = null;
+        }
+        syncBrushFrameUI();
+        drawRotoCanvas();
+        if (next.length) scheduleBrushPreview();
+      });
+    }
+
+    if (rotoTlPrevBtn) {
+      rotoTlPrevBtn.addEventListener("click", function () { seekRotoFrame(rotoState.refFrame - 1); });
+    }
+    if (rotoTlNextBtn) {
+      rotoTlNextBtn.addEventListener("click", function () { seekRotoFrame(rotoState.refFrame + 1); });
+    }
+    if (rotoTlTrack) {
+      function frameFromScrubEvent(ev) {
+        var r = rotoTlTrack.getBoundingClientRect();
+        var frac = Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)));
+        return Math.round(frac * Math.max(0, (rotoState.totalFrames || 1) - 1));
+      }
+      rotoTlTrack.addEventListener("pointerdown", function (e) {
+        rotoState.scrubbing = true;
+        if (rotoTlTrack.setPointerCapture && e.pointerId !== undefined) {
+          try { rotoTlTrack.setPointerCapture(e.pointerId); } catch (eC) {}
+        }
+        seekRotoFrame(frameFromScrubEvent(e));
+      });
+      window.addEventListener("pointermove", function (e) {
+        if (!rotoState.scrubbing) return;
+        seekRotoFrame(frameFromScrubEvent(e));
+      });
+      window.addEventListener("pointerup", function () {
+        rotoState.scrubbing = false;
+      });
+      rotoTlTrack.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowLeft") { e.preventDefault(); seekRotoFrame(rotoState.refFrame - (e.shiftKey ? 5 : 1)); }
+        else if (e.key === "ArrowRight") { e.preventDefault(); seekRotoFrame(rotoState.refFrame + (e.shiftKey ? 5 : 1)); }
+        else if (e.key === " ") { e.preventDefault(); togglePropagate(); }
+      });
+    }
+
+    if (rotoCanvas) {
+      function rotoNormPt(ev) {
+        var r = rotoCanvas.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))),
+          y: Math.max(0, Math.min(1, (ev.clientY - r.top) / Math.max(1, r.height)))
+        };
+      }
+
+      rotoCanvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      rotoCanvas.addEventListener("pointerdown", function (e) {
+        if (!rotoState.previewImg) return;
+        if (rotoState.propagating) togglePropagate();
+        rotoState.painting = true;
+        rotoState.curPol = (e.button === 2) ? 0 : rotoState.polarity;
+        rotoState.curStrokeId = ++rotoState.strokeSeq;
+        var pt = rotoNormPt(e);
+        var cur = getCurrentStrokes().slice();
+        cur.push({ x: pt.x, y: pt.y, label: rotoState.curPol, strokeId: rotoState.curStrokeId });
+        setCurrentStrokes(cur);
+        syncBrushFrameUI();
+        drawRotoCanvas();
+      });
+
+      window.addEventListener("pointermove", function (e) {
+        if (!rotoState.painting) return;
+        var pt = rotoNormPt(e);
+        var cur = getCurrentStrokes().slice();
+        var last = cur[cur.length - 1];
+        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 0.022) {
+          cur.push({ x: pt.x, y: pt.y, label: rotoState.curPol, strokeId: rotoState.curStrokeId });
+          setCurrentStrokes(cur);
+          syncBrushFrameUI();
+          drawRotoCanvas();
+        }
+      });
+
+      window.addEventListener("pointerup", function () {
+        if (!rotoState.painting) return;
+        rotoState.painting = false;
+        scheduleBrushPreview();
+      });
+    }
+
+    rotoRunBtn.addEventListener("click", function () {
+      if (rotoState.running) {
+        rotoState.aborted = true;
+        if (rotoState.proc) { try { rotoState.proc.kill(); } catch (eK) {} }
+        setRotoProg(0, "STOPPING SMART ROTO...");
+        return;
+      }
+
+      if (rotoState.mode === "brush" && getTotalPointsCount() < 1) {
+        setStatus("Capture an AE frame and paint at least one + Keep stroke first.", "warn");
+        return;
+      }
+
+      var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (!req) { setStatus("CEP Node.js is required.", "error"); return; }
+      var fs = req("fs"), path = req("path"), os = req("os"), cp = req("child_process");
+
+      var pyExe = window.AetherCore ? window.AetherCore.findPythonExe() : "";
+      var scriptPath = window.AetherCore ? window.AetherCore.findHostScript("roto_ai.py") : "";
+      if (!pyExe || !scriptPath) {
+        setStatus("Aether Core Python / roto_ai.py not found.", "error");
+        return;
+      }
+
+      rotoState.aborted = false;
+      rotoState.proc = null;
+      stopPreviewServer();
+      setRotoRunning(true);
+      setRotoProg(2, "INSPECTING SELECTED CLIP...");
+
+      runJSX("Aether.interpGetTargetLayer()", function (info) {
+        if (!info || rotoState.aborted) {
+          setRotoRunning(false);
+          setRotoProg(0, rotoState.aborted ? "STOPPED" : "READY · SELECT VIDEO CLIPS");
+          return;
+        }
+
+        var baseName = String(info.name || "Clip").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_");
+        var suffix = rotoState.format === "luma" ? "_RotoMatte_" : "_RotoRGBA_";
+        var fileName = baseName + suffix + Date.now() + ".mov";
+        var baseProjDir = info.projectDir || (info.path ? path.dirname(info.path) : os.tmpdir());
+        var outDirs = (window.AetherCore && typeof window.AetherCore.ensureProjectOutputDirs === "function")
+          ? window.AetherCore.ensureProjectOutputDirs(baseProjDir, os.tmpdir())
+          : null;
+        var outDir = (outDirs && outDirs.rotoDir) || (info.path ? path.dirname(info.path) : path.join(os.tmpdir(), "Aether_Roto"));
+        try { if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true }); } catch (eM) {
+          outDir = path.join(os.tmpdir(), "Aether_Roto");
+          if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
+        }
+        var outPath = path.join(outDir, fileName);
+        var preRenderPath = "";
+
+        function cleanupPre() {
+          if (!preRenderPath) return;
+          try { if (fs.existsSync(preRenderPath)) fs.unlinkSync(preRenderPath); } catch (eRm) {}
+        }
+
+        function launchRotoWorker(preRes) {
+          if (rotoState.aborted) {
+            cleanupPre();
+            setRotoRunning(false);
+            setRotoProg(0, "STOPPED");
+            return;
+          }
+          var cleanKfs = {};
+          Object.keys(rotoState.keyframes).forEach(function (k) {
+            var arr = rotoState.keyframes[k];
+            if (Array.isArray(arr) && arr.length) {
+              cleanKfs[k] = arr.map(function (s) { return { x: s.x, y: s.y, label: s.label }; });
+            }
+          });
+          var args = [
+            scriptPath,
+            "--op", "video",
+            "--mode", rotoState.mode,
+            "--format", rotoState.format,
+            "--device", rotoState.device,
+            "--input", preRenderPath,
+            "--output", outPath,
+            "--src-fps", String((preRes && preRes.fps) || info.compFps || info.srcFps),
+            "--width", String((preRes && preRes.width) || info.width),
+            "--height", String((preRes && preRes.height) || info.height),
+            "--ref-frame", String(rotoState.refFrame || 0),
+            "--keyframes-json", JSON.stringify(cleanKfs),
+            "--start", "0",
+            "--dur", String((preRes && preRes.dur) || info.srcDur)
+          ];
+
+          var spawnOpts = { windowsHide: true };
+          if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+            spawnOpts.env = window.AetherCore.getSpawnEnv();
+          }
+          var child = cp.spawn(pyExe, args, spawnOpts);
+          rotoState.proc = child;
+          var buf = "", errLog = "";
+
+          child.stdout.on("data", function (chunk) {
+            buf += chunk.toString("utf8");
+            var lines = buf.split(/\r?\n/);
+            buf = lines.pop();
+            for (var i = 0; i < lines.length; i++) {
+              var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
+              if (m) {
+                var p = parseInt(m[1], 10);
+                setRotoProg(Math.min(97, Math.round(18 + p * 0.79)), m[2]);
+              }
+            }
+          });
+          child.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
+          child.on("close", function (code) {
+            rotoState.proc = null;
+            cleanupPre();
+            if (rotoState.aborted) {
+              try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (eRm) {}
+              setRotoRunning(false);
+              setRotoProg(0, "STOPPED");
+              return;
+            }
+            if (code !== 0 || !fs.existsSync(outPath)) {
+              var lines = errLog.trim().split(/\r?\n/).filter(function (l) { return l.trim(); });
+              var msg = lines.slice(-1)[0] || ("Smart Roto failed (exit " + code + ")");
+              setRotoRunning(false);
+              setRotoProg(0, msg.slice(0, 72));
+              setStatus(msg, "error");
+              return;
+            }
+
+            setRotoProg(98, "LOADING ROTO LAYER ONTO TIMELINE...");
+            var escPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+            runJSX(
+              'Aether.importRotoClip("' + escPath + '", ' + info.layerIndex + ', "' + rotoState.format + '", ' + rotoState.autoTrackMatte + ')',
+              function (impRes) {
+                rotoState.hasActiveLayer = true;
+                setRotoRunning(false);
+                var updated = Boolean(impRes && impRes.updated);
+                setRotoProg(100, updated
+                  ? "TIMELINE ROTO LAYER UPDATED IN-PLACE"
+                  : (rotoState.autoTrackMatte ? "ROTO LAYER + TRACK MATTE ADDED" : "ROTO LAYER ADDED ABOVE SOURCE"));
+              },
+              function (errImp) {
+                setRotoRunning(false);
+                setRotoProg(0, errImp || "IMPORT FAILED");
+              }
+            );
+          });
+        }
+
+        var preDir = (outDirs && outDirs.preRendersDir) || os.tmpdir();
+        try { if (!fs.existsSync(preDir)) fs.mkdirSync(preDir, { recursive: true }); } catch (eMk) {}
+        var escPreDir = preDir.replace(/\\/g, "/").replace(/"/g, '\\"');
+        var safeHint = String(info.name || "Roto").replace(/[^a-zA-Z0-9._-]+/g, "_");
+        setRotoProg(6, "PRE-RENDERING LAYER IN AE...");
+        runJSX(
+          'Aether.preRenderLayer("' + escPreDir + '", ' + info.layerIndex + ', "Roto_' + safeHint + '")',
+          function (preRes) {
+            if (!preRes || !preRes.path || rotoState.aborted) {
+              if (preRes && preRes.path) { preRenderPath = preRes.path; cleanupPre(); }
+              setRotoRunning(false);
+              setRotoProg(0, rotoState.aborted ? "STOPPED" : "AE PRE-RENDER FAILED");
+              return;
+            }
+            preRenderPath = preRes.path;
+            setRotoProg(18, "PRE-RENDER READY · STARTING SMART ROTO...");
+            launchRotoWorker(preRes);
+          },
+          function (errPre) {
+            cleanupPre();
+            setRotoRunning(false);
+            setRotoProg(0, errPre || "PRE-RENDER FAILED");
+          },
+          true
+        );
+      }, function (errMsg) {
+        setRotoRunning(false);
+        setRotoProg(0, errMsg || "SELECT A VIDEO OR PRECOMP LAYER");
+      });
+    });
+
+    window.addEventListener("beforeunload", function () {
+      stopPreviewServer();
+      cleanupTempPreviewFiles();
+    });
+    syncRotoModeUI();
+  })();
 
   interpRunBtn.addEventListener("click", function () {
     if (interp.running) {
@@ -7449,6 +8336,25 @@
     }, 30);
   });
 
+  window.AetherDownloader = {
+    sendUrl: function (url, autoProbe) {
+      var clean = String(url || "").trim();
+      if (!clean) return false;
+      switchTab("assets");
+      if (dlUrlIn) {
+        dlUrlIn.value = clean;
+        clearDlInfoBar();
+        clearDlSources();
+        stopAndClearPreview();
+      }
+      if (autoProbe !== false && /^https?:\/\//i.test(clean) && !dlState.running) {
+        runDlProbe(clean, null, undefined, false);
+      }
+      setStatus("URL loaded into Media Downloader.", "ok");
+      return true;
+    }
+  };
+
   window.addEventListener("resize", measureTlTrack);
 
   window.addEventListener("beforeunload", function () {
@@ -7672,7 +8578,11 @@
   (function initTextPanel() {
     var txIds = [
       "btn-tx-read", "tx-layer-tag", "btn-tx-new", "btn-tx-front", "btn-tx-apply",
-      "tx-font", "tx-size", "tx-leading", "tx-tracking", "tx-kerning", "tx-baseline",
+      "tx-font", "tx-font-wrap", "tx-font-count", "btn-tx-font-refresh", "btn-tx-font-import",
+      "btn-tx-font-export", "tx-font-file-in", "tx-font-combo", "btn-tx-font-dd",
+      "tx-font-menu", "tx-font-exp-bar", "btn-tx-exp-comp", "btn-tx-exp-vis",
+      "btn-tx-exp-clr", "btn-tx-exp-go", "tx-font-list",
+      "tx-size", "tx-leading", "tx-tracking", "tx-kerning", "tx-baseline",
       "tx-hscale", "tx-vscale", "tx-stroke-width", "tx-fill-color", "tx-fill-hex", "tx-fill-on",
       "tx-stroke-color", "tx-stroke-hex", "tx-stroke-on", "tx-caps-all", "tx-caps-small", "tx-super",
       "tx-sub", "tx-underline", "tx-strike", "tx-faux-bold", "tx-faux-italic",
@@ -7687,6 +8597,44 @@
     if (!txEl["btn-tx-apply"]) return;
 
     var txAlign = 0;
+    var txFonts = [];
+    var txFontMap = {};
+    var txImportedFonts = [];
+    var txFontsLoaded = false;
+    var txFontsLoading = false;
+    var txMenuOpen = false;
+    var txExportMode = false;
+    var txSelectedExport = {};
+    var txActiveIdx = -1;
+    var txVisibleItems = [];
+    var txWinFontMap = null;
+
+    var TX_FALLBACK_FONTS = [
+      { ps: "ArialMT", fam: "Arial", sty: "Regular", loc: "" },
+      { ps: "Arial-BoldMT", fam: "Arial", sty: "Bold", loc: "" },
+      { ps: "Arial-ItalicMT", fam: "Arial", sty: "Italic", loc: "" },
+      { ps: "Arial-BoldItalicMT", fam: "Arial", sty: "Bold Italic", loc: "" },
+      { ps: "Calibri", fam: "Calibri", sty: "Regular", loc: "" },
+      { ps: "Calibri-Bold", fam: "Calibri", sty: "Bold", loc: "" },
+      { ps: "Consolas", fam: "Consolas", sty: "Regular", loc: "" },
+      { ps: "CourierNewPSMT", fam: "Courier New", sty: "Regular", loc: "" },
+      { ps: "Georgia", fam: "Georgia", sty: "Regular", loc: "" },
+      { ps: "Helvetica", fam: "Helvetica", sty: "Regular", loc: "" },
+      { ps: "Helvetica-Bold", fam: "Helvetica", sty: "Bold", loc: "" },
+      { ps: "Impact", fam: "Impact", sty: "Regular", loc: "" },
+      { ps: "Montserrat-Regular", fam: "Montserrat", sty: "Regular", loc: "" },
+      { ps: "Montserrat-Bold", fam: "Montserrat", sty: "Bold", loc: "" },
+      { ps: "Poppins-Regular", fam: "Poppins", sty: "Regular", loc: "" },
+      { ps: "Poppins-Bold", fam: "Poppins", sty: "Bold", loc: "" },
+      { ps: "Roboto-Regular", fam: "Roboto", sty: "Regular", loc: "" },
+      { ps: "Roboto-Bold", fam: "Roboto", sty: "Bold", loc: "" },
+      { ps: "SegoeUI", fam: "Segoe UI", sty: "Regular", loc: "" },
+      { ps: "SegoeUI-Bold", fam: "Segoe UI", sty: "Bold", loc: "" },
+      { ps: "Tahoma", fam: "Tahoma", sty: "Regular", loc: "" },
+      { ps: "TimesNewRomanPSMT", fam: "Times New Roman", sty: "Regular", loc: "" },
+      { ps: "TrebuchetMS", fam: "Trebuchet MS", sty: "Regular", loc: "" },
+      { ps: "Verdana", fam: "Verdana", sty: "Regular", loc: "" }
+    ];
 
     function txNum(id) {
       var el = txEl[id];
@@ -7700,11 +8648,639 @@
       return txEl[id] ? String(txEl[id].value || "") : "";
     }
 
+    function txNodeMods() {
+      if (typeof require !== "function") return null;
+      try {
+        return {
+          fs: require("fs"),
+          path: require("path"),
+          os: require("os"),
+          cp: require("child_process")
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function txNormKey(s) {
+      return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+
+    function txExtendPathToFs(p) {
+      var s = String(p || "").trim();
+      if (!s) return "";
+      if (/^\/[a-zA-Z]\//.test(s)) {
+        s = s.charAt(1).toUpperCase() + ":" + s.slice(2);
+      }
+      return s.replace(/\//g, "\\");
+    }
+
+    function txMakeFontEntry(raw) {
+      var ps = String((raw && (raw.ps || raw.postScriptName || raw.name)) || "").trim();
+      if (!ps) return null;
+      var fam = String((raw && (raw.fam || raw.familyName)) || "").trim();
+      var sty = String((raw && (raw.sty || raw.styleName)) || "").trim();
+      var loc = String((raw && (raw.loc || raw.location)) || "").trim();
+      var displayName = fam ? (sty && sty.toLowerCase() !== "regular" ? (fam + " " + sty) : fam) : ps;
+      return {
+        ps: ps,
+        fam: fam || ps.replace(/[-_]/g, " "),
+        sty: sty || "",
+        loc: loc,
+        cssFam: String((raw && raw.cssFam) || "").trim(),
+        imported: !!(raw && raw.imported),
+        comp: !!(raw && raw.comp),
+        display: displayName,
+        search: (ps + " " + fam + " " + sty + " " + displayName).toLowerCase()
+      };
+    }
+
+    function txSetFontsCatalog(list) {
+      var merged = {};
+      var out = [];
+      function pushItem(raw) {
+        var entry = txMakeFontEntry(raw);
+        if (!entry) return;
+        if (merged[entry.ps]) {
+          if (entry.imported) merged[entry.ps].imported = true;
+          if (entry.cssFam) merged[entry.ps].cssFam = entry.cssFam;
+          if (entry.loc && !merged[entry.ps].loc) merged[entry.ps].loc = entry.loc;
+          return;
+        }
+        merged[entry.ps] = entry;
+        out.push(entry);
+      }
+      for (var k = 0; k < txImportedFonts.length; k++) pushItem(txImportedFonts[k]);
+      for (var i = 0; i < list.length; i++) pushItem(list[i]);
+      out.sort(function (a, b) {
+        if (a.imported !== b.imported) return a.imported ? -1 : 1;
+        return a.display.localeCompare(b.display) || a.ps.localeCompare(b.ps);
+      });
+      txFonts = out;
+      txFontMap = merged;
+      txUpdateFontCount();
+      if (txMenuOpen) txRenderFontList();
+      txUpdatePreview();
+    }
+
+    function txUpdateFontCount(matchedCount) {
+      var el = txEl["tx-font-count"];
+      if (!el) return;
+      if (txFontsLoading) {
+        el.textContent = "(loading...)";
+        return;
+      }
+      if (!txFonts.length) {
+        el.textContent = "";
+        return;
+      }
+      if (typeof matchedCount === "number" && matchedCount !== txFonts.length) {
+        el.textContent = "(" + matchedCount + "/" + txFonts.length + ")";
+      } else {
+        el.textContent = "(" + txFonts.length + ")";
+      }
+    }
+
+    function txScanWinFonts(cb) {
+      if (txWinFontMap) {
+        if (cb) cb(txWinFontMap);
+        return;
+      }
+      var n = txNodeMods();
+      if (!n) {
+        txWinFontMap = { byKey: {}, fileKeys: {}, dirs: [] };
+        if (cb) cb(txWinFontMap);
+        return;
+      }
+      var winDir = process.env.WINDIR || "C:\\Windows";
+      var localFontsDir = n.path.join(
+        process.env.LOCALAPPDATA || n.path.join(n.os.homedir(), "AppData", "Local"),
+        "Microsoft", "Windows", "Fonts"
+      );
+      var sysFontsDir = n.path.join(winDir, "Fonts");
+      var map = { byKey: {}, fileKeys: {}, dirs: [localFontsDir, sysFontsDir] };
+
+      function addFileEntry(fullPath) {
+        var ext = n.path.extname(fullPath).toLowerCase();
+        if (!/^\.(ttf|otf|ttc|woff|woff2)$/.test(ext)) return;
+        var stem = txNormKey(n.path.basename(fullPath, ext));
+        if (stem && !map.fileKeys[stem]) map.fileKeys[stem] = fullPath;
+      }
+
+      map.dirs.forEach(function (dir) {
+        try {
+          if (!n.fs.existsSync(dir)) return;
+          var entries = n.fs.readdirSync(dir);
+          for (var i = 0; i < entries.length; i++) {
+            addFileEntry(n.path.join(dir, entries[i]));
+          }
+        } catch (eDir) {}
+      });
+
+      function parseRegOutput(stdout, defaultDir) {
+        var lines = String(stdout || "").split(/\r?\n/);
+        for (var i = 0; i < lines.length; i++) {
+          var m = lines[i].match(/^\s*(.+?)\s+REG_SZ\s+(.+?)\s*$/);
+          if (!m) continue;
+          var regName = m[1].replace(/\s*\((TrueType|OpenType|All Res|TTC)\)\s*$/i, "").trim();
+          var valPath = m[2].trim();
+          var resolved = n.path.isAbsolute(valPath) ? valPath : n.path.join(defaultDir, valPath);
+          if (!n.fs.existsSync(resolved)) {
+            var alt = n.path.join(localFontsDir, n.path.basename(valPath));
+            if (n.fs.existsSync(alt)) resolved = alt;
+            else {
+              var altSys = n.path.join(sysFontsDir, n.path.basename(valPath));
+              if (n.fs.existsSync(altSys)) resolved = altSys;
+            }
+          }
+          if (n.fs.existsSync(resolved)) {
+            var key = txNormKey(regName);
+            if (key && !map.byKey[key]) map.byKey[key] = resolved;
+            addFileEntry(resolved);
+          }
+        }
+      }
+
+      n.cp.exec('reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts"', { maxBuffer: 4 * 1024 * 1024 }, function (_e1, out1) {
+        parseRegOutput(out1, sysFontsDir);
+        n.cp.exec('reg query "HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts"', { maxBuffer: 2 * 1024 * 1024 }, function (_e2, out2) {
+          parseRegOutput(out2, localFontsDir);
+          txWinFontMap = map;
+          if (cb) cb(map);
+        });
+      });
+    }
+
+    function txResolveDiskFile(entry, map) {
+      var n = txNodeMods();
+      if (!n || !entry) return "";
+      var candLoc = txExtendPathToFs(entry.loc);
+      if (candLoc) {
+        try { if (n.fs.existsSync(candLoc) && n.fs.statSync(candLoc).isFile()) return candLoc; } catch (e1) {}
+      }
+      if (!map) return "";
+      var keys = [
+        txNormKey(entry.fam + entry.sty),
+        txNormKey(entry.ps),
+        txNormKey(entry.fam + (entry.sty === "Regular" ? "" : entry.sty)),
+        txNormKey(entry.fam),
+        txNormKey(entry.ps.replace(/mt$/i, ""))
+      ];
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (!k) continue;
+        if (map.byKey[k]) return map.byKey[k];
+        if (map.fileKeys[k]) return map.fileKeys[k];
+      }
+      return "";
+    }
+
+    function txRegisterBrowserFontFace(fontName, dataOrPath, cb) {
+      if (typeof FontFace !== "function" || !document.fonts) {
+        if (cb) cb(false);
+        return;
+      }
+      try {
+        var src = dataOrPath;
+        if (typeof src === "string") {
+          src = 'url("' + toFileUrl(src).replace(/"/g, '\\"') + '")';
+        }
+        var face = new FontFace(fontName, src);
+        face.load().then(function (loaded) {
+          document.fonts.add(loaded);
+          if (cb) cb(true);
+        }).catch(function () {
+          if (cb) cb(false);
+        });
+      } catch (e) {
+        if (cb) cb(false);
+      }
+    }
+
+    function txLoadFonts(force) {
+      if (txFontsLoading) return;
+      if (txFontsLoaded && !force && txFonts.length) return;
+      txFontsLoading = true;
+      txUpdateFontCount();
+
+      function finishWith(list) {
+        txFontsLoading = false;
+        txFontsLoaded = true;
+        txSetFontsCatalog(list);
+        txScanWinFonts();
+      }
+
+      runJSX("Aether.textGetFonts()", function (d) {
+        var arr = (d && Array.isArray(d.fonts) && d.fonts.length) ? d.fonts : TX_FALLBACK_FONTS;
+        finishWith(arr);
+      }, function () {
+        txScanWinFonts(function (map) {
+          var nodeList = [];
+          var seen = {};
+          var keys = Object.keys(map.fileKeys || {});
+          for (var i = 0; i < keys.length; i++) {
+            var p = map.fileKeys[keys[i]];
+            var n = txNodeMods();
+            var base = n ? n.path.basename(p, n.path.extname(p)) : keys[i];
+            if (!seen[base]) {
+              seen[base] = true;
+              nodeList.push({ ps: base, fam: base.replace(/[-_]/g, " "), sty: "", loc: p });
+            }
+          }
+          finishWith(nodeList.length ? nodeList : TX_FALLBACK_FONTS);
+        });
+      }, true);
+    }
+
+    function txUpdateExportBtn() {
+      var btn = txEl["btn-tx-exp-go"];
+      if (!btn) return;
+      var count = Object.keys(txSelectedExport).length;
+      btn.textContent = "Export (" + count + ")";
+    }
+
+    function txSetMenuOpen(open) {
+      txMenuOpen = !!open;
+      if (txEl["tx-font-menu"]) txEl["tx-font-menu"].classList.toggle("hidden", !txMenuOpen);
+      if (txEl["btn-tx-font-dd"]) txEl["btn-tx-font-dd"].classList.toggle("active", txMenuOpen);
+      if (txMenuOpen) {
+        if (!txFontsLoaded && !txFontsLoading) txLoadFonts(false);
+        txRenderFontList();
+      } else {
+        txActiveIdx = -1;
+      }
+    }
+
+    function txSetExportMode(on) {
+      txExportMode = !!on;
+      if (txEl["btn-tx-font-export"]) txEl["btn-tx-font-export"].classList.toggle("active", txExportMode);
+      if (txEl["tx-font-exp-bar"]) txEl["tx-font-exp-bar"].classList.toggle("hidden", !txExportMode);
+      if (txExportMode) {
+        txSetMenuOpen(true);
+      } else {
+        txRenderFontList();
+      }
+      txUpdateExportBtn();
+    }
+
+    function txFilterFonts(query) {
+      var q = String(query || "").trim().toLowerCase();
+      if (!q) return txFonts;
+      var tokens = q.split(/\s+/).filter(Boolean);
+      var out = [];
+      for (var i = 0; i < txFonts.length; i++) {
+        var hay = txFonts[i].search;
+        var hit = true;
+        for (var t = 0; t < tokens.length; t++) {
+          if (hay.indexOf(tokens[t]) === -1) {
+            hit = false;
+            break;
+          }
+        }
+        if (hit) out.push(txFonts[i]);
+      }
+      return out;
+    }
+
+    function txSelectFontItem(entry) {
+      if (!entry) return;
+      if (txEl["tx-font"]) txEl["tx-font"].value = entry.ps;
+      txUpdatePreview();
+      if (!txExportMode) txSetMenuOpen(false);
+    }
+
+    function txRenderFontList() {
+      var listEl = txEl["tx-font-list"];
+      if (!listEl) return;
+      var query = txVal("tx-font");
+      var curVal = query.trim();
+      var matches = txFilterFonts(query);
+      txUpdateFontCount(matches.length);
+
+      var MAX_ROWS = 180;
+      var slice = matches.slice(0, MAX_ROWS);
+      txVisibleItems = slice;
+      if (txActiveIdx >= slice.length) txActiveIdx = slice.length - 1;
+
+      listEl.innerHTML = "";
+      if (!slice.length) {
+        var empty = document.createElement("div");
+        empty.className = "tx-font-note";
+        empty.textContent = txFontsLoading ? "Scanning After Effects fonts..." : "No matching fonts. Press APPLY to use typed name directly.";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      var frag = document.createDocumentFragment();
+      slice.forEach(function (entry, idx) {
+        var row = document.createElement("div");
+        row.className = "tx-font-item" + (entry.ps === curVal ? " is-sel" : "") + (idx === txActiveIdx ? " is-hi" : "");
+        row.setAttribute("data-idx", String(idx));
+
+        var left = document.createElement("div");
+        left.className = "tx-font-item-left";
+
+        if (txExportMode) {
+          var chk = document.createElement("input");
+          chk.type = "checkbox";
+          chk.className = "tx-font-chk";
+          chk.checked = !!txSelectedExport[entry.ps];
+          chk.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            if (chk.checked) txSelectedExport[entry.ps] = true;
+            else delete txSelectedExport[entry.ps];
+            txUpdateExportBtn();
+          });
+          left.appendChild(chk);
+        }
+
+        var nameSpan = document.createElement("span");
+        nameSpan.className = "tx-font-name";
+        nameSpan.textContent = entry.display;
+        var cssName = entry.cssFam || entry.fam;
+        if (cssName) nameSpan.style.fontFamily = '"' + cssName.replace(/"/g, "") + '", Arial, sans-serif';
+        left.appendChild(nameSpan);
+
+        if (entry.imported) {
+          var bImp = document.createElement("span");
+          bImp.className = "tx-font-badge";
+          bImp.textContent = "NEW";
+          left.appendChild(bImp);
+        } else if (entry.comp) {
+          var bComp = document.createElement("span");
+          bComp.className = "tx-font-badge";
+          bComp.textContent = "COMP";
+          left.appendChild(bComp);
+        }
+
+        var psSpan = document.createElement("span");
+        psSpan.className = "tx-font-ps";
+        psSpan.textContent = entry.ps;
+
+        row.appendChild(left);
+        row.appendChild(psSpan);
+
+        row.addEventListener("click", function () {
+          if (txExportMode) {
+            if (txSelectedExport[entry.ps]) delete txSelectedExport[entry.ps];
+            else txSelectedExport[entry.ps] = true;
+            var box = row.querySelector(".tx-font-chk");
+            if (box) box.checked = !!txSelectedExport[entry.ps];
+            txUpdateExportBtn();
+          } else {
+            txSelectFontItem(entry);
+          }
+        });
+        frag.appendChild(row);
+      });
+
+      if (matches.length > MAX_ROWS) {
+        var note = document.createElement("div");
+        note.className = "tx-font-note";
+        note.textContent = "Showing " + MAX_ROWS + " of " + matches.length + " — type to narrow results";
+        frag.appendChild(note);
+      }
+      listEl.appendChild(frag);
+    }
+
+    function txBatchImportFiles(fileList) {
+      if (!fileList || !fileList.length) return;
+      var files = [];
+      for (var i = 0; i < fileList.length; i++) {
+        var f = fileList[i];
+        if (!f) continue;
+        var fname = String(f.name || f.path || "");
+        if (/\.(ttf|otf|ttc|woff|woff2)$/i.test(fname)) files.push(f);
+      }
+      if (!files.length) {
+        setStatus("Select .ttf, .otf, .ttc, .woff, or .woff2 font files.", "warn");
+        return;
+      }
+
+      var n = txNodeMods();
+      if (!n) {
+        var pending = files.length;
+        var addedFallback = [];
+        files.forEach(function (f) {
+          var stem = String(f.name || "ImportedFont").replace(/\.[^.]+$/, "");
+          var cssName = "AetherImp_" + txNormKey(stem);
+          function pushFallback() {
+            var entry = { ps: stem, fam: stem.replace(/[-_]/g, " "), sty: "", loc: "", imported: true, cssFam: cssName };
+            txImportedFonts.push(entry);
+            addedFallback.push(entry);
+            pending -= 1;
+            if (pending === 0) {
+              txSetFontsCatalog(txFonts);
+              if (addedFallback[0] && txEl["tx-font"]) {
+                txEl["tx-font"].value = addedFallback[0].ps;
+                txUpdatePreview();
+              }
+              setStatus("Loaded " + addedFallback.length + " font(s) for preview.", "ok");
+            }
+          }
+          if (typeof f.arrayBuffer === "function") {
+            f.arrayBuffer().then(function (buf) {
+              txRegisterBrowserFontFace(cssName, buf, pushFallback);
+            }).catch(pushFallback);
+          } else {
+            pushFallback();
+          }
+        });
+        return;
+      }
+
+      var destDir = n.path.join(
+        process.env.LOCALAPPDATA || n.path.join(n.os.homedir(), "AppData", "Local"),
+        "Microsoft", "Windows", "Fonts"
+      );
+      try {
+        if (!n.fs.existsSync(destDir)) n.fs.mkdirSync(destDir, { recursive: true });
+      } catch (eMk) {
+        setStatus("Cannot access Windows user Fonts directory: " + eMk.message, "error");
+        return;
+      }
+
+      var installed = [];
+      var regCmds = [];
+      var notifyPaths = [];
+
+      function finishNodeImport() {
+        if (!installed.length) {
+          setStatus("No fonts were imported.", "warn");
+          return;
+        }
+        txWinFontMap = null;
+        for (var j = 0; j < installed.length; j++) {
+          txImportedFonts.push(installed[j]);
+        }
+        txSetFontsCatalog(txFonts);
+        if (txEl["tx-font"]) {
+          txEl["tx-font"].value = installed[0].ps;
+          txUpdatePreview();
+        }
+        txSetMenuOpen(true);
+
+        if (notifyPaths.length) {
+          var b64Paths = Buffer.from(JSON.stringify(notifyPaths), "utf8").toString("base64");
+          var psScript = [
+            '$sig = \'[DllImport("gdi32.dll", CharSet=CharSet.Unicode)] public static extern int AddFontResourceW(string lpszFilename); [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);\';',
+            '$t = Add-Type -MemberDefinition $sig -Name "WinFontApi" -Namespace "Aether" -PassThru;',
+            '$paths = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String("' + b64Paths + '")) | ConvertFrom-Json;',
+            'foreach ($p in $paths) { $null = $t::AddFontResourceW($p) }',
+            '$res = [IntPtr]::Zero; $null = $t::SendMessageTimeout([IntPtr]0xffff, 0x001D, [IntPtr]0, [IntPtr]0, 2, 1000, [ref]$res);'
+          ].join(" ");
+          var encCmd = Buffer.from(psScript, "utf16le").toString("base64");
+          n.cp.exec('powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + encCmd, function () {});
+        }
+
+        if (regCmds.length) {
+          var regChain = regCmds.join(" & ");
+          n.cp.exec(regChain, function () {});
+        }
+
+        setStatus("Batch imported " + installed.length + " font(s) to Windows user Fonts.", "ok");
+      }
+
+      var remaining = files.length;
+      files.forEach(function (f) {
+        var baseName = n.path.basename(f.name || f.path || ("font_" + Date.now() + ".ttf"));
+        var ext = n.path.extname(baseName).toLowerCase();
+        var stem = baseName.slice(0, baseName.length - ext.length);
+        var destPath = n.path.join(destDir, baseName);
+        var cssFam = "AetherImp_" + txNormKey(stem);
+
+        function afterWrite(okWrite) {
+          if (okWrite) {
+            if (/^\.(ttf|otf|ttc)$/.test(ext)) {
+              var regLabel = stem.replace(/"/g, "") + (ext === ".otf" ? " (OpenType)" : " (TrueType)");
+              regCmds.push('reg add "HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts" /v "' + regLabel + '" /t REG_SZ /d "' + destPath.replace(/"/g, "") + '" /f >nul 2>nul');
+              notifyPaths.push(destPath);
+            }
+            var entry = { ps: stem, fam: stem.replace(/[-_]/g, " "), sty: "", loc: destPath, imported: true, cssFam: cssFam };
+            installed.push(entry);
+            txRegisterBrowserFontFace(cssFam, destPath, function () {
+              txUpdatePreview();
+            });
+          }
+          remaining -= 1;
+          if (remaining === 0) finishNodeImport();
+        }
+
+        if (f.path && n.fs.existsSync(f.path)) {
+          try {
+            if (n.path.resolve(f.path).toLowerCase() !== n.path.resolve(destPath).toLowerCase()) {
+              n.fs.copyFileSync(f.path, destPath);
+            }
+            afterWrite(true);
+          } catch (eCopy) {
+            afterWrite(false);
+          }
+        } else if (typeof f.arrayBuffer === "function") {
+          f.arrayBuffer().then(function (buf) {
+            n.fs.writeFileSync(destPath, Buffer.from(buf));
+            afterWrite(true);
+          }).catch(function () {
+            afterWrite(false);
+          });
+        } else {
+          afterWrite(false);
+        }
+      });
+    }
+
+    function txPickExportFolder(cb) {
+      runJSX('Aether.pickShareDestFolder("Select destination folder for exported fonts")', function (d) {
+        if (d && d.path) cb(d.path);
+        else cb("");
+      }, function () {
+        var n = txNodeMods();
+        if (!n) { cb(""); return; }
+        var ps = 'Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "Select folder for exported fonts"; if ($d.ShowDialog() -eq "OK") { Write-Output $d.SelectedPath }';
+        var enc = Buffer.from(ps, "utf16le").toString("base64");
+        n.cp.exec("powershell -NoProfile -STA -EncodedCommand " + enc, function (_err, stdout) {
+          cb(String(stdout || "").trim());
+        });
+      }, true);
+    }
+
+    function txRunBatchExport() {
+      var selectedPs = Object.keys(txSelectedExport).filter(function (k) { return !!txSelectedExport[k]; });
+      if (!selectedPs.length) {
+        setStatus("Check one or more fonts to batch export.", "warn");
+        return;
+      }
+      var n = txNodeMods();
+      if (!n) {
+        setStatus("Batch export requires Node.js filesystem access inside CEP.", "warn");
+        return;
+      }
+      setStatus("Choose destination folder for " + selectedPs.length + " font(s)...", "info");
+      txPickExportFolder(function (destDir) {
+        if (!destDir) return;
+        txScanWinFonts(function (map) {
+          try {
+            if (!n.fs.existsSync(destDir)) n.fs.mkdirSync(destDir, { recursive: true });
+          } catch (eMk) {
+            setStatus("Cannot write destination folder: " + eMk.message, "error");
+            return;
+          }
+          var exported = [];
+          var copiedFiles = {};
+          var unresolved = [];
+          for (var i = 0; i < selectedPs.length; i++) {
+            var ps = selectedPs[i];
+            var entry = txFontMap[ps] || { ps: ps, fam: ps, sty: "", loc: "" };
+            var srcFile = txResolveDiskFile(entry, map);
+            if (!srcFile) {
+              unresolved.push(ps);
+              continue;
+            }
+            var targetFile = n.path.join(destDir, n.path.basename(srcFile));
+            if (!copiedFiles[srcFile.toLowerCase()]) {
+              try {
+                n.fs.copyFileSync(srcFile, targetFile);
+                copiedFiles[srcFile.toLowerCase()] = targetFile;
+              } catch (eCp) {
+                unresolved.push(ps + " (" + eCp.message + ")");
+                continue;
+              }
+            }
+            exported.push(ps + " -> " + n.path.basename(srcFile));
+          }
+
+          try {
+            var manifest = [
+              "Aether Batch Font Export",
+              "Date: " + new Date().toISOString(),
+              "",
+              "Exported (" + exported.length + "):",
+              exported.join("\n") || "(none)",
+              "",
+              "Unresolved / Cloud Fonts (" + unresolved.length + "):",
+              unresolved.join("\n") || "(none)"
+            ].join("\n");
+            n.fs.writeFileSync(n.path.join(destDir, "aether_exported_fonts.txt"), manifest, "utf8");
+          } catch (eMan) {}
+
+          var fileCount = Object.keys(copiedFiles).length;
+          if (fileCount > 0 && !unresolved.length) {
+            setStatus("Exported " + fileCount + " font file(s) to " + n.path.basename(destDir) + ".", "ok");
+          } else if (fileCount > 0) {
+            setStatus("Exported " + fileCount + " font file(s); " + unresolved.length + " cloud/protected skipped.", "warn");
+          } else {
+            setStatus("Could not resolve local font files (Adobe Cloud fonts are protected).", "warn");
+          }
+        });
+      });
+    }
+
     function txUpdatePreview() {
       var box = txEl["tx-preview-text"];
       var wrap = txEl["tx-preview-box"];
       if (!box || !wrap) return;
       var font = txVal("tx-font") || "ArialMT";
+      var matched = txFontMap[font];
+      var previewFam = matched ? (matched.cssFam || matched.fam) : font.replace(/[-_]/g, " ");
       var size = Math.max(10, Math.min(20, (txNum("tx-size") || 50) * 0.35));
       var h = Math.max(10, Math.min(400, txNum("tx-hscale") || 100));
       var v = Math.max(10, Math.min(400, txNum("tx-vscale") || 100));
@@ -7714,7 +9290,7 @@
       var fillOn = txCheck("tx-fill-on");
       var strokeOn = txCheck("tx-stroke-on");
       var tr = Math.max(-100, Math.min(100, txNum("tx-tracking") || 0)) / 20;
-      box.style.fontFamily = '"' + font.replace(/[-_]/g, " ") + '", Arial, sans-serif';
+      box.style.fontFamily = '"' + String(previewFam).replace(/"/g, "") + '", Arial, sans-serif';
       box.style.fontSize = size + "px";
       box.style.transform = "scaleX(" + (h / 100) + ") scaleY(" + (v / 100) + ")";
       box.style.transformOrigin = "left center";
@@ -7876,6 +9452,158 @@
       txEl["btn-tx-front"].addEventListener("click", function () {
         runJSX("Aether.textToFront()");
       });
+    }
+
+    if (txEl["btn-tx-font-dd"]) {
+      txEl["btn-tx-font-dd"].addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (txMenuOpen && txExportMode) txSetExportMode(false);
+        txSetMenuOpen(!txMenuOpen);
+        if (txMenuOpen && txEl["tx-font"]) txEl["tx-font"].focus();
+      });
+    }
+
+    if (txEl["btn-tx-font-refresh"]) {
+      txEl["btn-tx-font-refresh"].addEventListener("click", function () {
+        txWinFontMap = null;
+        txFontsLoaded = false;
+        txLoadFonts(true);
+      });
+    }
+
+    if (txEl["btn-tx-font-import"] && txEl["tx-font-file-in"]) {
+      txEl["btn-tx-font-import"].addEventListener("click", function () {
+        txEl["tx-font-file-in"].value = "";
+        txEl["tx-font-file-in"].click();
+      });
+      txEl["tx-font-file-in"].addEventListener("change", function () {
+        if (this.files && this.files.length) txBatchImportFiles(this.files);
+      });
+    }
+
+    if (txEl["btn-tx-font-export"]) {
+      txEl["btn-tx-font-export"].addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        txSetExportMode(!txExportMode);
+      });
+    }
+
+    if (txEl["btn-tx-exp-comp"]) {
+      txEl["btn-tx-exp-comp"].addEventListener("click", function () {
+        runJSX("Aether.textGetCompFonts()", function (d) {
+          var arr = (d && Array.isArray(d.fonts)) ? d.fonts : [];
+          if (!arr.length) {
+            setStatus("No text layers found in active composition.", "warn");
+            return;
+          }
+          for (var i = 0; i < arr.length; i++) {
+            var ps = String(arr[i] || "");
+            if (!ps) continue;
+            txSelectedExport[ps] = true;
+            if (txFontMap[ps]) txFontMap[ps].comp = true;
+            else txSetFontsCatalog(txFonts.concat([{ ps: ps, fam: ps, sty: "", loc: "", comp: true }]));
+          }
+          txUpdateExportBtn();
+          txRenderFontList();
+          setStatus("Selected " + arr.length + " font(s) from active comp.", "ok");
+        });
+      });
+    }
+
+    if (txEl["btn-tx-exp-vis"]) {
+      txEl["btn-tx-exp-vis"].addEventListener("click", function () {
+        for (var i = 0; i < txVisibleItems.length; i++) {
+          txSelectedExport[txVisibleItems[i].ps] = true;
+        }
+        txUpdateExportBtn();
+        txRenderFontList();
+      });
+    }
+
+    if (txEl["btn-tx-exp-clr"]) {
+      txEl["btn-tx-exp-clr"].addEventListener("click", function () {
+        txSelectedExport = {};
+        txUpdateExportBtn();
+        txRenderFontList();
+      });
+    }
+
+    if (txEl["btn-tx-exp-go"]) {
+      txEl["btn-tx-exp-go"].addEventListener("click", function () {
+        txRunBatchExport();
+      });
+    }
+
+    if (txEl["tx-font"]) {
+      txEl["tx-font"].addEventListener("focus", function () {
+        if (!txFontsLoaded && !txFontsLoading) txLoadFonts(false);
+      });
+      txEl["tx-font"].addEventListener("input", function () {
+        txActiveIdx = -1;
+        if (!txMenuOpen) txSetMenuOpen(true);
+        else txRenderFontList();
+      });
+      txEl["tx-font"].addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowDown") {
+          ev.preventDefault();
+          if (!txMenuOpen) txSetMenuOpen(true);
+          if (txVisibleItems.length) {
+            txActiveIdx = Math.min(txVisibleItems.length - 1, txActiveIdx + 1);
+            txRenderFontList();
+            var cur = txEl["tx-font-list"] && txEl["tx-font-list"].querySelector('[data-idx="' + txActiveIdx + '"]');
+            if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+          }
+        } else if (ev.key === "ArrowUp") {
+          ev.preventDefault();
+          if (txMenuOpen && txVisibleItems.length) {
+            txActiveIdx = Math.max(0, txActiveIdx - 1);
+            txRenderFontList();
+            var prev = txEl["tx-font-list"] && txEl["tx-font-list"].querySelector('[data-idx="' + txActiveIdx + '"]');
+            if (prev && prev.scrollIntoView) prev.scrollIntoView({ block: "nearest" });
+          }
+        } else if (ev.key === "Enter" && txMenuOpen && txActiveIdx >= 0 && txVisibleItems[txActiveIdx]) {
+          ev.preventDefault();
+          txSelectFontItem(txVisibleItems[txActiveIdx]);
+        } else if (ev.key === "Escape" && txMenuOpen) {
+          ev.preventDefault();
+          if (txExportMode) txSetExportMode(false);
+          txSetMenuOpen(false);
+        }
+      });
+    }
+
+    if (txEl["tx-font-combo"]) {
+      txEl["tx-font-combo"].addEventListener("dragover", function (ev) {
+        ev.preventDefault();
+        this.classList.add("drag-over");
+      });
+      txEl["tx-font-combo"].addEventListener("dragleave", function () {
+        this.classList.remove("drag-over");
+      });
+      txEl["tx-font-combo"].addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        this.classList.remove("drag-over");
+        if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+          txBatchImportFiles(ev.dataTransfer.files);
+        }
+      });
+    }
+
+    document.addEventListener("click", function (ev) {
+      if (!txMenuOpen) return;
+      var wrap = txEl["tx-font-wrap"];
+      if (wrap && wrap.contains(ev.target)) return;
+      if (txExportMode) txSetExportMode(false);
+      txSetMenuOpen(false);
+    });
+
+    window._txRefreshFonts = function (force) {
+      if (force || (!txFontsLoaded && !txFontsLoading)) txLoadFonts(!!force);
+    };
+
+    var textPanelEl = document.getElementById("tab-text");
+    if (textPanelEl && textPanelEl.classList.contains("active")) {
+      txLoadFonts(false);
     }
 
     txUpdatePreview();
@@ -8418,12 +10146,10 @@
 
     function syncBusyState() {
       var busy = coreState.running;
-      var hasInstalled = Boolean(getInstalledSourceDir());
       pathInput.disabled = busy;
       if (installBtn) installBtn.disabled = busy;
       openBtn.disabled = busy;
-      if (updateBtn) updateBtn.disabled = busy || !hasInstalled;
-      if (relocateBtn) relocateBtn.disabled = busy || !hasInstalled;
+      if (relocateBtn) relocateBtn.disabled = busy || !getInstalledSourceDir();
       reinstallBtn.disabled = busy;
       if (busy && confirmBar) confirmBar.style.display = "none";
     }
@@ -8448,7 +10174,7 @@
 
       var info = window.AetherCore.inspectCoreState(targetDir);
       var isSameAsActive = activeDir && targetDir && (activeDir.toLowerCase() === targetDir.toLowerCase());
-      var complete = Boolean(info.isInstalled && info.hasVenv && info.hasFfmpeg);
+      var complete = Boolean(info.isInstalled && info.hasVenv && info.hasFfmpeg && info.models.rifePro && info.models.rifeLite);
 
       if (coreState.running) {
         badgeEl.textContent = "INSTALLING";
@@ -8470,13 +10196,11 @@
         pyValEl.textContent = "Self-Contained Python (Not Installed)";
       }
 
-      var hasRife = Boolean(info.models.rifePro || info.models.rifeLite);
-      var hasVocal = Boolean(info.models.kimVocal || info.models.nsnet2);
       setPill("core-pill-venv", info.hasVenv, info.hasVenv ? "venv ✓" : "venv ✕");
       setPill("core-pill-ffmpeg", info.hasFfmpeg, info.hasFfmpeg ? "FFmpeg ✓" : "FFmpeg ✕");
-      setPill("core-pill-rife", hasRife || info.isInstalled, hasRife ? "RIFE AI ✓" : "RIFE · Auto");
-      setPill("core-pill-vocal", hasVocal || info.isInstalled, hasVocal ? "Audio AI ✓" : "Audio · Auto");
-      setPill("core-pill-tunnel", info.hasCloudflared || info.isInstalled, info.hasCloudflared ? "Tunnel ✓" : "Tunnel · Auto");
+      setPill("core-pill-rife", info.models.rifePro && info.models.rifeLite, (info.models.rifePro && info.models.rifeLite) ? "RIFE AI ✓" : "RIFE AI ✕");
+      setPill("core-pill-vocal", info.models.kimVocal && info.models.nsnet2, (info.models.kimVocal && info.models.nsnet2) ? "Audio AI ✓" : "Audio AI ✕");
+      setPill("core-pill-tunnel", info.hasCloudflared, info.hasCloudflared ? "Tunnel ✓" : "Tunnel ✕");
 
       if (!coreState.running) {
         if (!isSameAsActive && info.isInstalled) {
@@ -9497,6 +11221,17 @@
 
   // Boot
   initFlyoutMenu();
+  if (typeof window.initColorAI === "function") {
+    window.initColorAI({
+      runJSX: runJSX,
+      setStatus: setStatus,
+      copyText: copyTextToClipboard,
+      readStore: readStore,
+      writeStore: writeStore,
+      decodePngDataUrl: decodeCapturedPngDataUrl,
+      esc: esc
+    });
+  }
   applyPrefs();
   renderTabs();
   switchTab(state.activeTab);

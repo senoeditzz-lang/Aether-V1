@@ -118,6 +118,7 @@ def main():
         ("depth", "Generate AI Depth Map pass (forwards args to depth_normal_ai.py)"),
         ("normal", "Generate AI Normal Map pass (forwards args to depth_normal_ai.py)"),
         ("rife", "Run RIFE AI Frame Interpolation (forwards args to interp_ai.py)"),
+        ("roto", "Run Hybrid Smart Roto (forwards args to roto_ai.py)"),
         ("vocal", "Run Vocal / Noise isolation (forwards args to vocal_ai.py)"),
     ]:
         sub.add_parser(name, help=help_txt)
@@ -135,6 +136,8 @@ def main():
         return _run_py_script("depth_normal_ai.py", ["--task", "normal"] + rest)
     if known.cmd == "rife":
         return _run_py_script("interp_ai.py", rest)
+    if known.cmd == "roto":
+        return _run_py_script("roto_ai.py", rest)
     if known.cmd == "vocal":
         return _run_py_script("vocal_ai.py", rest)
     return 1

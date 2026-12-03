@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import imageio_ffmpeg
 import numpy as np
 from PIL import Image
 
@@ -29,19 +30,18 @@ from core_deps import ensure_model_file, ensure_onnxruntime, get_ffmpeg_exe
 ort = ensure_onnxruntime("RIFE AI")
 ort.set_default_logger_severity(3)
 
-# Default 4GB VRAM safe flow budget; dynamically scales with AETHER_VRAM_LIMIT_GB (4 / 6 / 8 / 0=No Limit)
+# Default 1080p native flow budget (GTX 1650 runs 1920x1088 natively with mem_pattern=False);
+# dynamically scales higher if AETHER_VRAM_LIMIT_GB is set higher or 0 (No Limit)
 def _resolve_dml_max_pixels():
     try:
-        v = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "8") or "8")
+        v = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "4") or "4")
     except ValueError:
-        v = 8
+        v = 4
     if v == 0:
-        return 2073600  # 1920x1080 native flow when No Limit
+        return 8294400  # 3840x2160 native when No Limit
     if v >= 8:
-        return 921600   # 1280x720 flow
-    if v >= 6:
-        return 640000
-    return 465000       # 4GB safe
+        return 3686400  # 2560x1440
+    return 2097152      # 1920x1088 native 1080p flow (preserves full source sharpness on GTX 1650!)
 
 
 DML_MAX_FLOW_PIXELS = _resolve_dml_max_pixels()
@@ -119,15 +119,16 @@ def probe_video(ffmpeg_exe, path):
     return w, h, fps, has_audio
 
 
-def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h):
+def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h, src_w=0, src_h=0):
     cmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error"]
     if start_s > 0.0:
         cmd += ["-ss", f"{start_s:.6f}"]
     cmd += ["-i", video_path]
     if dur_s > 0.0:
         cmd += ["-t", f"{dur_s:.6f}"]
+    if src_w != target_w or src_h != target_h:
+        cmd += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos"]
     cmd += [
-        "-vf", f"scale={target_w}:{target_h}:flags=bicubic",
         "-pix_fmt", "rgb24",
         "-f", "rawvideo",
         "pipe:1",
@@ -151,7 +152,7 @@ def load_frames_from_png_dir(ffmpeg_exe, frames_dir, target_w, target_h):
     cmd = [
         ffmpeg_exe, "-hide_banner", "-loglevel", "error",
         "-framerate", "24", "-start_number", "0", "-i", pattern,
-        "-vf", f"scale={target_w}:{target_h}:flags=bicubic",
+        "-vf", f"scale={target_w}:{target_h}:flags=lanczos",
         "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
     ]
     proc = subprocess.run(cmd, capture_output=True)
@@ -267,7 +268,7 @@ def build_key_schedule(frames, mult, use_dedup, scene_thresh):
         if b_idx in cuts:
             continue
         mad, p95, bfrac, _ = analyze_pair(frames[a_idx], frames[b_idx])
-        if mad >= 0.165 and bfrac >= 0.78 and p95 >= 0.42:
+        if mad >= 0.34 and bfrac >= 0.92 and p95 >= 0.55:
             hard_jumps.add(b_idx)
 
     schedule = []
@@ -281,13 +282,12 @@ def build_key_schedule(frames, mult, use_dedup, scene_thresh):
                 for _ in range(1, span_slots):
                     schedule.append(("copy", a_idx))
             elif b_idx in hard_jumps:
-                # Untrackable teleport motion: clean nearest/blend transition without torn smears
                 for s in range(1, span_slots):
                     schedule.append(("blend", a_idx, b_idx, float(s) / float(span_slots)))
             else:
-                # Check if nearly identical frames -> fast static copy instead of wasting GPU
+                # Copy only truly identical frames; interpolate all subtle motion cleanly
                 mad, p95, _, _ = analyze_pair(frames[a_idx], frames[b_idx])
-                if mad < 0.0016 and p95 < 0.006:
+                if mad < 0.0008 and p95 < 0.004:
                     for _ in range(1, span_slots):
                         schedule.append(("copy", a_idx))
                 else:
@@ -302,9 +302,9 @@ def build_key_schedule(frames, mult, use_dedup, scene_thresh):
 
 
 def prepare_flow_entry(rgb_u8, fw, fh, pw, ph):
-    """Returns (flow_u8 [fh,fw,3], tensor_f32 [1,3,ph,pw]) fast with zero fancy-indexing gather."""
+    """Returns (flow_u8 [fh,fw,3], tensor_f32 [1,3,ph,pw]) at full native crispness."""
     if rgb_u8.shape[1] != fw or rgb_u8.shape[0] != fh:
-        flow_u8 = np.asarray(Image.fromarray(rgb_u8).resize((fw, fh), Image.BILINEAR), dtype=np.uint8)
+        flow_u8 = np.asarray(Image.fromarray(rgb_u8).resize((fw, fh), Image.LANCZOS), dtype=np.uint8)
     else:
         flow_u8 = rgb_u8
     norm = flow_u8.astype(np.float32) * np.float32(1.0 / 255.0)
@@ -320,77 +320,24 @@ def prepare_flow_entry(rgb_u8, fw, fh, pw, ph):
     return flow_u8, ten
 
 
-def box_max_filter_2d(arr_u8, radius=8):
-    """Fast 2D separable sliding max filter on subsampled flow map (<0.3ms)."""
-    h, w = arr_u8.shape[:2]
-    if h == 0 or w == 0:
-        return arr_u8
-    sub = arr_u8[::2, ::2]
-    sh, sw = sub.shape[:2]
-    r = max(1, radius // 2)
-    p = np.pad(sub, ((r, r), (r, r)), mode="edge")
-    mx = sub.copy()
-    for dy in range(-r, r + 1):
-        for dx in range(-r, r + 1):
-            if dy == 0 and dx == 0:
-                continue
-            mx = np.maximum(mx, p[r + dy : r + dy + sh, r + dx : r + dx + sw])
-    return np.asarray(Image.fromarray(mx).resize((w, h), Image.BILINEAR), dtype=np.uint8)
-
-
 def anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, fw, fh, w, h):
     """
-    Ultra-fast GTX 1650 anti-warp compositor (~14ms at 1080p vs 876ms naive NumPy):
-    1) Extracts RIFE output at flow scale (fh x fw)
-    2) Clamps out-of-palette ringing using a 16x16 flow-space (~32px native) color envelope
-    3) Computes dilated active-motion alpha mask on compact flow scale (so moving sprites stay 1.0)
-    4) Composites native-resolution sharp backgrounds cleanly via Pillow C-SIMD AVX2 blend & composite
+    High-fidelity frame finalizer (ZERO Image.blend ghosting, ZERO 16x16 block clipping):
+    - Extracts crisp RIFE optical-flow output directly at flow dimensions (native 1080p for <=1080p clips)
+    - Upscales via LANCZOS only when source exceeds VRAM cap (e.g. 4K)
+    - Preserves strictly identical static pixels (<=2/255 delta) losslessly from source fa_u8
     """
     flow_u8 = np.clip(out_t[0, :, :fh, :fw].transpose(1, 2, 0) * np.float32(255.0) + np.float32(0.5), 0.0, 255.0).astype(np.uint8)
-
-    # Coarse 16x16 block neighborhood min/max envelope computed on flow scale (~4.5x fewer pixels)
-    block = 16
-    bh_n = (fh + block - 1) // block
-    bw_n = (fw + block - 1) // block
-    pad_b = bh_n * block - fh
-    pad_r = bw_n * block - fw
-    min_raw = np.minimum(fa_flow_u8, fb_flow_u8)
-    max_raw = np.maximum(fa_flow_u8, fb_flow_u8)
-    if pad_b or pad_r:
-        min_raw = np.pad(min_raw, ((0, pad_b), (0, pad_r), (0, 0)), mode="edge")
-        max_raw = np.pad(max_raw, ((0, pad_b), (0, pad_r), (0, 0)), mode="edge")
-    ab_min_c = min_raw.reshape(bh_n, block, bw_n, block, 3).min(axis=(1, 3))
-    ab_max_c = max_raw.reshape(bh_n, block, bw_n, block, 3).max(axis=(1, 3))
-    pmin_c = np.pad(ab_min_c, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    pmax_c = np.pad(ab_max_c, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    env_min = ab_min_c.copy()
-    env_max = ab_max_c.copy()
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            if dy == 0 and dx == 0:
-                continue
-            env_min = np.minimum(env_min, pmin_c[1 + dy : 1 + dy + bh_n, 1 + dx : 1 + dx + bw_n])
-            env_max = np.maximum(env_max, pmax_c[1 + dy : 1 + dy + bh_n, 1 + dx : 1 + dx + bw_n])
-    env_min_f = np.maximum(0, np.repeat(np.repeat(env_min, block, axis=0), block, axis=1)[:fh, :fw].astype(np.int16) - 18).astype(np.uint8)
-    env_max_f = np.minimum(255, np.repeat(np.repeat(env_max, block, axis=0), block, axis=1)[:fh, :fw].astype(np.int16) + 18).astype(np.uint8)
-    flow_u8 = np.clip(flow_u8, env_min_f, env_max_f)
-
-    # Compact flow-space motion + displacement check for stationary sharpness preservation
-    lin_flow_u8 = np.asarray(Image.blend(Image.fromarray(fa_flow_u8), Image.fromarray(fb_flow_u8), tf), dtype=np.uint8)
-    motion_ab = np.abs(fa_flow_u8.astype(np.int16) - fb_flow_u8.astype(np.int16)).max(axis=2)
-    motion_out = np.abs(flow_u8.astype(np.int16) - lin_flow_u8.astype(np.int16)).max(axis=2)
-    active_u8 = np.clip(np.maximum(motion_ab, motion_out), 0, 255).astype(np.uint8)
-    dilated_active = box_max_filter_2d(active_u8, radius=6)
-    alpha_flow_u8 = np.clip((dilated_active.astype(np.int16) - 5) * 21, 0, 255).astype(np.uint8)
-
-    # Upscale & composite natively via Pillow C-SIMD (bilinear + native static lines = crisp & fast)
-    im_flow = Image.fromarray(flow_u8)
-    im_alpha = Image.fromarray(alpha_flow_u8, mode="L")
     if fw != w or fh != h:
-        im_flow = im_flow.resize((w, h), Image.BILINEAR)
-        im_alpha = im_alpha.resize((w, h), Image.BILINEAR)
-    im_lin = Image.blend(Image.fromarray(fa_u8), Image.fromarray(fb_u8), tf)
-    return np.asarray(Image.composite(im_flow, im_lin, im_alpha), dtype=np.uint8)
+        flow_u8 = np.asarray(Image.fromarray(flow_u8).resize((w, h), Image.LANCZOS), dtype=np.uint8)
+
+    # Preserve strictly static background/HUD lines losslessly without blending moving characters
+    static_mask = np.abs(fa_u8.astype(np.int16) - fb_u8.astype(np.int16)).max(axis=2) <= 2
+    if np.any(static_mask):
+        out_u8 = flow_u8.copy()
+        out_u8[static_mask] = fa_u8[static_mask]
+        return out_u8
+    return flow_u8
 
 
 def main():
@@ -434,7 +381,7 @@ def main():
         src_fps = args.src_fps if args.src_fps > 0 else vfps
         has_audio = has_a
         progress(10, f"DECODING CLIP ({w}x{h})...")
-        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h)
+        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h, src_w=vw, src_h=vh)
 
     fw, fh, pw, ph = compute_flow_dims(w, h)
     model_path = get_model_path(args.model)
