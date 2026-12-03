@@ -21,7 +21,7 @@
     this.runJSX = opts.runJSX;
     this.setStatus = opts.setStatus;
     this.mult = 4;
-    this.model = "pro";
+    this.model = "rife_425";
     this.dedup = false;
     this.sceneCut = true;
     this.autoTR = false;

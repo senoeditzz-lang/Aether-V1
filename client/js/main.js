@@ -4533,9 +4533,13 @@
       badge: "SMALL",
       label: "Small · Fast / Low VRAM",
       items: [
-        { id: "vda_small", name: "Video Depth Anything Small", desc: "Video tuned · No flicker · ~3GB VRAM" },
-        { id: "da_v2_small", name: "Depth Anything V2 Small", desc: "5 to 10x faster · Per-frame · Lower detail" },
-        { id: "da3_small", name: "Depth Anything 3 Small", desc: "Fast 3D consistent · Streaming · Low VRAM" }
+        { id: "da_v2_small", engine: "onnx", name: "Depth Anything V2 Small", desc: "Fastest · Sharp 1080p · Works great on 4 GB VRAM" },
+        { id: "da3_small_onnx", engine: "onnx", name: "Depth Anything 3 Small", desc: "Steady 3D depth · Fast ONNX · 4 GB VRAM safe" },
+        { id: "metric3d_small", engine: "onnx", name: "Metric3D ViT-Small", desc: "True 3D distance · Fast · 4 GB VRAM safe" },
+        { id: "vda_small_onnx", engine: "onnx", name: "Video Depth Anything Small", desc: "Smooth video depth · Low flicker · 4 GB VRAM safe" },
+        { id: "ovda_small", engine: "torch", name: "Online Video Depth Anything (oVDA)", desc: "Streaming anime video depth · Low flicker" },
+        { id: "vda_small", engine: "torch", name: "Video Depth Anything Small", desc: "Smooth video depth · Original PyTorch build" },
+        { id: "da3_small", engine: "torch", name: "Depth Anything 3 Small", desc: "Steady 3D depth · Original PyTorch build" }
       ]
     },
     {
@@ -4543,9 +4547,12 @@
       badge: "MED",
       label: "Medium · Balanced / Daily Driver",
       items: [
-        { id: "vda_base", name: "Video Depth Anything Base", desc: "No flicker · Overlapping windows · Balanced detail" },
-        { id: "da3_base", name: "Depth Anything 3 Base", desc: "3D consistent · Sliding window · Sharp edges" },
-        { id: "moge2_base", name: "MoGe-2 Base", desc: "Ultra-sharp · Depth + Normal · Per-frame" }
+        { id: "da_v2_base", engine: "onnx", name: "Depth Anything V2 Base", desc: "Best everyday balance · Sharp 1080p edges & hair" },
+        { id: "da3_base_onnx", engine: "onnx", name: "Depth Anything 3 Base", desc: "Sharp 3D depth & silhouettes · Fast ONNX" },
+        { id: "moge2_base_onnx", engine: "onnx", name: "MoGe-2 Base", desc: "Sharpest lineart & hair · Fast ONNX" },
+        { id: "vda_base", engine: "torch", name: "Video Depth Anything Base", desc: "Smooth video · Great detail · Needs ~6 GB+ VRAM" },
+        { id: "da3_base", engine: "torch", name: "Depth Anything 3 Base", desc: "Sharp 3D depth · Original PyTorch build" },
+        { id: "moge2_base", engine: "torch", name: "MoGe-2 Base", desc: "Very sharp detail · Original PyTorch build" }
       ]
     },
     {
@@ -4553,10 +4560,13 @@
       badge: "BIG",
       label: "Big · Max Sharpness / Heavy",
       items: [
-        { id: "vda_large", name: "Video Depth Anything Large", desc: "Max video detail · No flicker · Slower" },
-        { id: "depth_pro", name: "Apple Depth Pro", desc: "Razor-sharp edges & hair · 2.25MP · Pair with VDPP" },
-        { id: "moge3_large", name: "MoGe-3 Large", desc: "Max fine detail · Depth + Normal · Pair with VDPP" },
-        { id: "depthcrafter", name: "DepthCrafter", desc: "Diffusion video depth · Ultra smooth · High VRAM" }
+        { id: "da_v2_large", engine: "onnx", name: "Depth Anything V2 Large", desc: "Maximum detail & sharp hair · Fast ONNX" },
+        { id: "da3mono_large_onnx", engine: "onnx", name: "Depth Anything 3 Mono-Large", desc: "Max 3D silhouette detail · ONNX" },
+        { id: "metric3d_large", engine: "onnx", name: "Metric3D ViT-Large", desc: "High-precision 3D depth · ONNX" },
+        { id: "vda_large", engine: "torch", name: "Video Depth Anything Large", desc: "Best PyTorch video smoothness · Heavy VRAM" },
+        { id: "depth_pro", engine: "torch", name: "Apple Depth Pro", desc: "Ultra-sharp hair & fine edges · Heavy VRAM" },
+        { id: "moge3_large", engine: "torch", name: "MoGe-3 Large", desc: "Maximum fine surface detail · Heavy VRAM" },
+        { id: "depthcrafter", engine: "torch", name: "DepthCrafter", desc: "Cinematic smooth video · Highest VRAM" }
       ]
     }
   ];
@@ -4567,9 +4577,12 @@
       badge: "SMALL",
       label: "Small · Fast / Low VRAM",
       items: [
-        { id: "dsine", name: "DSINE", desc: "Fastest normals · Lightweight · Per-frame" },
-        { id: "stablenormal_turbo", name: "StableNormal Turbo", desc: "10x faster diffusion · Sharp · Per-frame" },
-        { id: "normalcrafter_512", name: "NormalCrafter (512p)", desc: "No flicker · Overlapping windows · ~6GB VRAM" }
+        { id: "da_v2_small_nrm", engine: "onnx", name: "Depth-to-Normal (DA-V2 Small)", desc: "Fastest (~1s load) · Crisp 1080p · 4 GB safe" },
+        { id: "metric3d_small_nrm", engine: "onnx", name: "Metric3D ViT-Small (Normals)", desc: "True 3D surface angles · Fast · 4 GB safe" },
+        { id: "dsine", engine: "torch", name: "DSINE", desc: "Clean per-frame surface angles" },
+        { id: "marigold_normals_lcm", engine: "torch", name: "Marigold Normals LCM", desc: "Great 2D anime face & hair volume · ~4 GB VRAM" },
+        { id: "stablenormal_turbo", engine: "torch", name: "StableNormal Turbo", desc: "Fast AI surface shading" },
+        { id: "normalcrafter_512", engine: "torch", name: "NormalCrafter (512p)", desc: "Smooth video normals · ~6 GB VRAM" }
       ]
     },
     {
@@ -4577,9 +4590,11 @@
       badge: "MED",
       label: "Medium · Balanced / Daily Driver",
       items: [
-        { id: "normalcrafter_768", name: "NormalCrafter (768p Offload)", desc: "No flicker · Video diffusion · 12GB VRAM safe" },
-        { id: "moge2_base", name: "MoGe-2 Base", desc: "Crisp normals · Fast FP16 · Depth + Normal" },
-        { id: "lotus", name: "Lotus (Discriminative)", desc: "Fine surface detail · Fast · Per-frame" }
+        { id: "da_v2_base_nrm", engine: "onnx", name: "Depth-to-Normal (DA-V2 Base)", desc: "Best everyday balance · Sharp 1080p bevels" },
+        { id: "moge2_base_onnx_nrm", engine: "onnx", name: "MoGe-2 Base (Normals)", desc: "Sharpest 3D anime lineart normals · Fast ONNX" },
+        { id: "moge2_base", engine: "torch", name: "MoGe-2 Base", desc: "Crisp surface normals · Original PyTorch build" },
+        { id: "lotus", engine: "torch", name: "Lotus (Discriminative)", desc: "Fine surface texture · ~6 GB VRAM" },
+        { id: "normalcrafter_768", engine: "torch", name: "NormalCrafter (768p Offload)", desc: "Smooth HD video normals · Slow load" }
       ]
     },
     {
@@ -4587,9 +4602,11 @@
       badge: "BIG",
       label: "Big · Max Sharpness / Heavy",
       items: [
-        { id: "normalcrafter_1024", name: "NormalCrafter (1024p)", desc: "Best no-flicker video normals · Overlapping windows · High VRAM" },
-        { id: "moge3_large", name: "MoGe-3 Large", desc: "Razor-sharp surfaces · Depth + Normal · ~60ms per frame" },
-        { id: "stablenormal_full", name: "StableNormal (Full)", desc: "High-detail diffusion · Slow · Per-frame" }
+        { id: "da_v2_large_nrm", engine: "onnx", name: "Depth-to-Normal (DA-V2 Large)", desc: "Sharpest edges & bevels · Fast ONNX" },
+        { id: "metric3d_large_nrm", engine: "onnx", name: "Metric3D ViT-Large (Normals)", desc: "High-detail true 3D surface angles · ONNX" },
+        { id: "moge3_large", engine: "torch", name: "MoGe-3 Large", desc: "Razor-sharp surfaces · Heavy VRAM" },
+        { id: "normalcrafter_1024", engine: "torch", name: "NormalCrafter (1024p)", desc: "Best video smoothness · Heavy VRAM" },
+        { id: "stablenormal_full", engine: "torch", name: "StableNormal (Full)", desc: "Maximum AI surface detail · Slowest" }
       ]
     }
   ];
@@ -4702,6 +4719,10 @@
         title.textContent = it.name;
         var rightWrap = document.createElement("span");
         rightWrap.style.cssText = "display:inline-flex;align-items:center;gap:5px;flex-shrink:0;";
+        var engType = it.engine || "onnx";
+        var engBadge = document.createElement("span");
+        engBadge.className = "ai-dd-eng " + (engType === "torch" ? "is-torch" : "is-onnx");
+        engBadge.textContent = engType === "torch" ? "PyTorch" : "ONNX";
         var cBadge = document.createElement("span");
         cBadge.className = "ai-dd-cached";
         cBadge.textContent = "CACHED";
@@ -4709,6 +4730,7 @@
         var chk = document.createElement("span");
         chk.className = "ai-dd-opt-check";
         chk.textContent = "ACTIVE";
+        rightWrap.appendChild(engBadge);
         rightWrap.appendChild(cBadge);
         rightWrap.appendChild(chk);
         row.appendChild(title);
@@ -4789,10 +4811,44 @@
     selectModel(currentId, false);
   }
 
-  bindModelDropdown("depth-model-dd", "depth", DEPTH_MODEL_GROUPS, "depth-status-txt", "aether_depth_model_v1", depthUiState, "vda_base");
+  var RIFE_MODEL_GROUPS = [
+    {
+      tier: "big",
+      badge: "HQ",
+      label: "High Quality · Universal (ONNX DirectML)",
+      items: [
+        { id: "rife_425_heavy", name: "RIFE 4.25 Heavy", desc: "Universal · Highest quality, sharpest edges" },
+        { id: "rife_425", name: "RIFE 4.25", desc: "Universal · Balanced full-quality default" },
+        { id: "rife_422", name: "RIFE 4.22", desc: "Universal · Clean & reliable motion" }
+      ]
+    },
+    {
+      tier: "med",
+      badge: "ANIME",
+      label: "Anime & Big Motion (ONNX DirectML)",
+      items: [
+        { id: "rife_47_elexor", name: "RIFE 4.7 Elexor", desc: "Anime · RIFE fine-tune for big motion" },
+        { id: "distil_drba", name: "Distil DRBA", desc: "Anime · Large jumps & camera panning" },
+        { id: "distil_drba_lite", name: "Distil DRBA Lite", desc: "Anime · Large jumps & panning, faster" }
+      ]
+    },
+    {
+      tier: "small",
+      badge: "FAST",
+      label: "Fast · Low VRAM (ONNX DirectML)",
+      items: [
+        { id: "rife_425_lite", name: "RIFE 4.25 Lite", desc: "Universal · Faster, lighter detail" },
+        { id: "rife_46", name: "RIFE 4.6", desc: "Universal · Legacy ultra-light build" }
+      ]
+    }
+  ];
+
+  bindModelDropdown("interp-model-dd", "rife", RIFE_MODEL_GROUPS, "interp-status-txt", "aether_rife_model_v1", interp, "rife_425");
+
+  bindModelDropdown("depth-model-dd", "depth", DEPTH_MODEL_GROUPS, "depth-status-txt", "aether_depth_model_v1", depthUiState, "da_v2_base");
   bindStaticSeg("[data-dfmt]", function (b) { depthUiState.format = b.getAttribute("data-dfmt") || "16bit"; });
 
-  bindModelDropdown("normal-model-dd", "normal", NORMAL_MODEL_GROUPS, "normal-status-txt", "aether_normal_model_v1", normalUiState, "normalcrafter_768");
+  bindModelDropdown("normal-model-dd", "normal", NORMAL_MODEL_GROUPS, "normal-status-txt", "aether_normal_model_v1", normalUiState, "da_v2_base_nrm");
   bindStaticSeg("[data-nstr]", function (b) { normalUiState.strength = b.getAttribute("data-nstr") || "medium"; });
 
   function createAiMapRunner(cfg) {
@@ -4908,7 +4964,9 @@
 
           var spawnOpts = { windowsHide: true };
           if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
-            spawnOpts.env = window.AetherCore.getSpawnEnv();
+            spawnOpts.env = window.AetherCore.getSpawnEnv(
+              cfg.task === "normal" ? { AETHER_NORMAL_STRENGTH: st.strength || "medium" } : undefined
+            );
           }
           var child = cp.spawn(pyExe, args, spawnOpts);
           job.proc = child;
@@ -10572,6 +10630,154 @@
       });
     });
     syncVramSegUI();
+
+    var precBtns = document.querySelectorAll("#core-prec-seg .mode-opt");
+    function syncPrecSegUI() {
+      var cur = readStore("aether_ai_precision") || "fp16";
+      precBtns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-prec") === cur); });
+    }
+    precBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        var val = b.getAttribute("data-prec") || "fp16";
+        writeStore("aether_ai_precision", val);
+        syncPrecSegUI();
+        setStatus("AI Precision set to " + val.toUpperCase() + ".", "ok");
+      });
+    });
+    syncPrecSegUI();
+
+    var bitBtns = document.querySelectorAll("#core-bitdepth-seg .mode-opt");
+    function syncBitSegUI() {
+      var cur = readStore("aether_bit_depth") || "10";
+      bitBtns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-bpc") === cur); });
+    }
+    bitBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        var val = b.getAttribute("data-bpc") || "10";
+        writeStore("aether_bit_depth", val);
+        syncBitSegUI();
+        setStatus("Bit Depth set to " + val + "-bit.", "ok");
+      });
+    });
+    syncBitSegUI();
+
+    var decodeBtns = document.querySelectorAll("#core-decode-seg .mode-opt");
+    function syncDecodeSegUI() {
+      var cur = readStore("aether_decode_method") || "cpu";
+      decodeBtns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-decode") === cur); });
+    }
+    decodeBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (b.disabled || b.classList.contains("is-unsupported")) return;
+        var val = b.getAttribute("data-decode") || "cpu";
+        writeStore("aether_decode_method", val);
+        syncDecodeSegUI();
+        setStatus("Decode Method set to " + val.toUpperCase() + ".", "ok");
+      });
+    });
+    syncDecodeSegUI();
+
+    var codecBtns = document.querySelectorAll("#core-codec-seg .core-codec-btn");
+    function syncCodecSegUI() {
+      var cur = readStore("aether_encode_codec") || "x264";
+      codecBtns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-codec") === cur); });
+    }
+    codecBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (b.disabled || b.classList.contains("is-unsupported")) return;
+        var val = b.getAttribute("data-codec") || "x264";
+        writeStore("aether_encode_codec", val);
+        syncCodecSegUI();
+        setStatus("Encoding Codec set to " + b.textContent + ".", "ok");
+      });
+    });
+    syncCodecSegUI();
+
+    function probeHardwareCapabilities() {
+      if (!cp || !window.AetherCore) return;
+      var pyExe = window.AetherCore.findPythonExe();
+      var probeScript = window.AetherCore.findHostScript("hw_probe.py");
+      if (!pyExe || !probeScript) return;
+      try {
+        cp.execFile(pyExe, [probeScript], { windowsHide: true, timeout: 15000 }, function (err, stdout) {
+          if (err || !stdout) return;
+          try {
+            var hw = JSON.parse(String(stdout).trim());
+            // Auto-set recommended VRAM limit on first run if user hasn't explicitly chosen one
+            var savedVram = readStore("aether_vram_limit_gb");
+            if ((savedVram === null || savedVram === undefined || savedVram === "") && hw.recommendedVramLimitGb !== undefined) {
+              writeStore("aether_vram_limit_gb", String(hw.recommendedVramLimitGb));
+              syncVramSegUI();
+            }
+            if (hw.decode) {
+              decodeBtns.forEach(function (b) {
+                var key = b.getAttribute("data-decode");
+                var ok = Boolean(hw.decode[key]);
+                b.disabled = !ok;
+                b.classList.toggle("is-unsupported", !ok);
+                b.title = ok ? ("Decode with " + b.textContent) : "GPU not supported";
+              });
+              var curDec = readStore("aether_decode_method") || "cpu";
+              if (!hw.decode[curDec]) {
+                writeStore("aether_decode_method", "cpu");
+                syncDecodeSegUI();
+              }
+            }
+            if (hw.encode) {
+              codecBtns.forEach(function (b) {
+                var key = b.getAttribute("data-codec");
+                var ok = Boolean(hw.encode[key]);
+                b.disabled = !ok;
+                b.classList.toggle("is-unsupported", !ok);
+                b.title = ok ? ("Encode with " + b.textContent) : "GPU not supported";
+              });
+              var curCod = readStore("aether_encode_codec") || "x264";
+              if (!hw.encode[curCod]) {
+                writeStore("aether_encode_codec", "x264");
+                syncCodecSegUI();
+              }
+            }
+          } catch (eParse) {}
+        });
+      } catch (ePr) {}
+    }
+    probeHardwareCapabilities();
+
+    var cacheValEl = document.getElementById("core-cache-val");
+    var clearCacheBtn = document.getElementById("btn-core-clear-cache");
+    function refreshModelCacheStats() {
+      if (!cacheValEl || !cp || !window.AetherCore) return;
+      var pyExe = window.AetherCore.findPythonExe();
+      var mmScript = window.AetherCore.findHostScript("model_manager.py");
+      if (!pyExe || !mmScript) return;
+      try {
+        cp.execFile(pyExe, [mmScript, "stats"], { windowsHide: true, timeout: 8000 }, function (err, stdout) {
+          if (err || !stdout) return;
+          try {
+            var st = JSON.parse(String(stdout).trim());
+            cacheValEl.textContent = (st.mb || 0) + " MB (" + (st.count || 0) + ")";
+          } catch (eSt) {}
+        });
+      } catch (eC) {}
+    }
+    if (clearCacheBtn) {
+      clearCacheBtn.addEventListener("click", function () {
+        if (!cp || !window.AetherCore) return;
+        var pyExe = window.AetherCore.findPythonExe();
+        var mmScript = window.AetherCore.findHostScript("model_manager.py");
+        if (!pyExe || !mmScript) return;
+        cp.execFile(pyExe, [mmScript, "clear"], { windowsHide: true, timeout: 10000 }, function (err) {
+          if (!err) {
+            refreshModelCacheStats();
+            refreshAllAiModelCaches();
+            refresh(false);
+            setStatus("Cleared cached AI models.", "ok");
+          }
+        });
+      });
+    }
+    refreshModelCacheStats();
+
     refresh(true);
 
     // First-run Core Setup Popup when no installed Core exists on the machine

@@ -6,7 +6,7 @@ import urllib.request
 import numpy as np
 
 from aether_paths import find_core_file, get_writable_core_dir
-from core_deps import ensure_onnxruntime
+from model_manager import ensure_model as mm_ensure_model, ensure_onnxruntime
 
 ort = ensure_onnxruntime("VOCAL AI")
 
@@ -263,12 +263,12 @@ def main():
     orig_len = audio.shape[1]
 
     if args.mode == "noise":
-        model_path = ensure_model("nsnet2-20ms-48k-baseline.onnx", NSNET2_URL, "NSNET2 DENOISE")
+        model_path = mm_ensure_model("audio", "nsnet2", progress_cb=report)
         audio_48k = resample_2ch(audio, orig_sr, 48000)
         clean_48k = denoise_nsnet2_48k(audio_48k, model_path)
         vocals = resample_2ch(clean_48k, 48000, orig_sr)
     else:
-        model_path = ensure_model("Kim_Vocal_2.onnx", KIM_URL, "VOCAL AI")
+        model_path = mm_ensure_model("audio", "kim_vocal_2", progress_cb=report)
         audio_44k = resample_2ch(audio, orig_sr, 44100)
         vocals_44k = separate_mdx_vocals(audio_44k, model_path)
         vocals = resample_2ch(vocals_44k, 44100, orig_sr)

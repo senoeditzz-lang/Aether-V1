@@ -22,7 +22,7 @@ from PIL import Image
 
 from aether_paths import find_core_file, get_writable_core_dir
 try:
-    from core_deps import ensure_onnxruntime, get_ffmpeg_exe as _core_ffmpeg
+    from model_manager import ensure_onnxruntime, get_ffmpeg_exe as _core_ffmpeg
     ort = ensure_onnxruntime("SMART ROTO")
 except ImportError:
     import onnxruntime as ort

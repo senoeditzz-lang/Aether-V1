@@ -2632,6 +2632,28 @@ body.ce-dragging * {
   flex-shrink: 0;
 }
 
+.ai-dd-eng {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.ai-dd-eng.is-onnx {
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ai-dd-eng.is-torch {
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fcd34d;
+}
+
 .ai-dd-opt-desc {
   font-family: var(--font-mono);
   font-size: 9.5px;
@@ -6019,6 +6041,46 @@ body.ce-dragging * {
 .core-maint-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.core-codec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.core-codec-btn {
+  padding: 6px 4px;
+  border-radius: var(--r-btn);
+  background: var(--well);
+  border: 1px solid var(--border);
+  color: var(--ivory-dim);
+  font-size: calc(10px * var(--ui-scale));
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 140ms ease;
+}
+
+.core-codec-btn:hover:not(:disabled):not(.is-unsupported) {
+  border-color: var(--border-hi);
+  color: var(--ivory);
+}
+
+.core-codec-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.core-codec-btn.is-unsupported,
+.mode-opt.is-unsupported {
+  opacity: 0.35;
+  cursor: not-allowed;
+  filter: grayscale(1);
 }
 
 .core-confirm-bar {

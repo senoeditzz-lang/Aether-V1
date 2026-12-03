@@ -351,10 +351,18 @@
     }
 
     info.hasCloudflared = fileExistsMin(nodePath.join(dir, "bin", "cloudflared.exe"), 1000000);
-    info.models.rifePro = fileExistsMin(nodePath.join(dir, "models", "rife49_ens.onnx"), 100000);
-    info.models.rifeLite = fileExistsMin(nodePath.join(dir, "models", "rife_v425lite.onnx"), 100000);
-    info.models.kimVocal = fileExistsMin(nodePath.join(dir, "models", "Kim_Vocal_2.onnx"), 100000);
-    info.models.nsnet2 = fileExistsMin(nodePath.join(dir, "models", "nsnet2-20ms-48k-baseline.onnx"), 100000);
+    info.models.rifePro =
+      fileExistsMin(nodePath.join(dir, "models", "rife", "rife_425", "model.onnx"), 100000) ||
+      fileExistsMin(nodePath.join(dir, "models", "rife49_ens.onnx"), 100000);
+    info.models.rifeLite =
+      fileExistsMin(nodePath.join(dir, "models", "rife", "rife_425_lite", "model.onnx"), 100000) ||
+      fileExistsMin(nodePath.join(dir, "models", "rife_v425lite.onnx"), 100000);
+    info.models.kimVocal =
+      fileExistsMin(nodePath.join(dir, "models", "audio", "kim_vocal_2", "model.onnx"), 100000) ||
+      fileExistsMin(nodePath.join(dir, "models", "Kim_Vocal_2.onnx"), 100000);
+    info.models.nsnet2 =
+      fileExistsMin(nodePath.join(dir, "models", "audio", "nsnet2", "model.onnx"), 100000) ||
+      fileExistsMin(nodePath.join(dir, "models", "nsnet2-20ms-48k-baseline.onnx"), 100000);
     return info;
   }
 
@@ -363,6 +371,25 @@
     if (raw === null || raw === undefined || raw === "") return 8;
     var n = parseInt(raw, 10);
     return isNaN(n) ? 8 : n;
+  }
+
+  function getAiPrecision() {
+    var raw = String(storeGet("aether_ai_precision") || "fp16").toLowerCase();
+    return raw === "fp32" ? "fp32" : "fp16";
+  }
+
+  function getBitDepth() {
+    var raw = parseInt(storeGet("aether_bit_depth") || "10", 10);
+    return (raw === 8 || raw === 10 || raw === 16) ? raw : 10;
+  }
+
+  function getDecodeMethod() {
+    var raw = String(storeGet("aether_decode_method") || "cpu").toLowerCase();
+    return raw === "nvdec" ? "nvdec" : "cpu";
+  }
+
+  function getEncodeCodec() {
+    return String(storeGet("aether_encode_codec") || "x264").toLowerCase();
   }
 
   function getSpawnEnv(extraEnv) {
@@ -383,6 +410,10 @@
       base.PIP_CACHE_DIR = nodePath.join(cacheRoot, "pip");
     }
     base.AETHER_VRAM_LIMIT_GB = String(getVramLimitGb());
+    base.AETHER_AI_PRECISION = getAiPrecision();
+    base.AETHER_BIT_DEPTH = String(getBitDepth());
+    base.AETHER_DECODE_METHOD = getDecodeMethod();
+    base.AETHER_ENCODE_CODEC = getEncodeCodec();
     if (extraEnv && typeof extraEnv === "object") {
       Object.assign(base, extraEnv);
     }
@@ -608,6 +639,10 @@
     getWritableSubdir: getWritableSubdir,
     inspectCoreState: inspectCoreState,
     getVramLimitGb: getVramLimitGb,
+    getAiPrecision: getAiPrecision,
+    getBitDepth: getBitDepth,
+    getDecodeMethod: getDecodeMethod,
+    getEncodeCodec: getEncodeCodec,
     getSpawnEnv: getSpawnEnv,
     ensureProjectOutputDirs: ensureProjectOutputDirs
   };

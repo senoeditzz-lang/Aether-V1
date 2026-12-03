@@ -401,7 +401,7 @@ def main():
     ap.add_argument("--src-h", type=int, default=0)
     args = ap.parse_args()
 
-    from core_deps import get_ffmpeg_exe
+    from model_manager import get_ffmpeg_exe
     ff = get_ffmpeg_exe()
 
     if args.daemon:

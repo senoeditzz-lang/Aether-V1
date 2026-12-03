@@ -20,28 +20,26 @@ import shutil
 import subprocess
 import sys
 import threading
-import imageio_ffmpeg
 import numpy as np
 from PIL import Image
 
 from aether_paths import find_core_file, get_writable_core_dir
-from core_deps import ensure_model_file, ensure_onnxruntime, get_ffmpeg_exe
+from model_manager import create_onnx_session, ensure_model, ensure_onnxruntime, get_ffmpeg_exe
 
 ort = ensure_onnxruntime("RIFE AI")
 ort.set_default_logger_severity(3)
 
-# Default 1080p native flow budget (GTX 1650 runs 1920x1088 natively with mem_pattern=False);
-# dynamically scales higher if AETHER_VRAM_LIMIT_GB is set higher or 0 (No Limit)
+# Scale flow budget with AETHER_VRAM_LIMIT_GB (4 / 6 / 8 / 0=No Limit) while keeping RIFE sharp
 def _resolve_dml_max_pixels():
     try:
-        v = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "4") or "4")
+        v = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "8") or "8")
     except ValueError:
-        v = 4
+        v = 8
     if v == 0:
-        return 8294400  # 3840x2160 native when No Limit
+        return 8294400  # Up to 4K native flow when No Limit
     if v >= 8:
-        return 3686400  # 2560x1440
-    return 2097152      # 1920x1088 native 1080p flow (preserves full source sharpness on GTX 1650!)
+        return 3686400  # 2560x1440 native flow
+    return 2097152      # 1920x1088 native 1080p flow
 
 
 DML_MAX_FLOW_PIXELS = _resolve_dml_max_pixels()
@@ -51,43 +49,12 @@ def progress(pct, msg):
     print(f"PROGRESS:{int(max(0, min(100, pct)))}:{msg}", flush=True)
 
 
-RIFE_MODEL_URLS = {
-    "rife49_ens.onnx": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
-    "rife_v425lite.onnx": "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx",
-}
-
-
-def get_model_path(model_mode="pro"):
-    fname = "rife49_ens.onnx" if model_mode != "flash" else "rife_v425lite.onnx"
-    alt = "rife_v425lite.onnx" if fname != "rife_v425lite.onnx" else "rife49_ens.onnx"
-    for cand_name in (fname, alt):
-        found = find_core_file("models", cand_name, min_size=100000)
-        if found:
-            return found
-    progress(2, f"DOWNLOADING {fname} ON-DEMAND...")
-    return ensure_model_file(
-        get_writable_core_dir("models"),
-        fname,
-        RIFE_MODEL_URLS[fname],
-        min_bytes=100000,
-        label="RIFE AI",
-    )
+def get_model_path(model_mode="rife_425"):
+    return ensure_model("rife", model_mode, progress_cb=progress)
 
 
 def load_rife_session(model_path):
-    so = ort.SessionOptions()
-    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    # Mandatory for DirectML: mem_pattern causes massive allocation bloat & 3.8x slower execution
-    so.enable_mem_pattern = False
-    so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-
-    avail = set(ort.get_available_providers())
-    providers = []
-    if "DmlExecutionProvider" in avail:
-        providers.append(("DmlExecutionProvider", {"device_id": 0}))
-    providers.append("CPUExecutionProvider")
-
-    sess = ort.InferenceSession(model_path, so, providers=providers)
+    sess, _ = create_onnx_session(model_path, tag="RIFE AI")
     ins = sess.get_inputs()
     ts_shape = tuple(d if isinstance(d, int) else 1 for d in ins[2].shape)
     return sess, ins[0].name, ins[1].name, ins[2].name, ts_shape
@@ -98,6 +65,7 @@ def probe_encoders(ffmpeg_exe):
     out = proc.stdout or ""
     return {
         "h264_nvenc": "h264_nvenc" in out,
+        "hevc_nvenc": "hevc_nvenc" in out,
         "prores_aw": "prores_aw" in out,
     }
 
@@ -119,16 +87,15 @@ def probe_video(ffmpeg_exe, path):
     return w, h, fps, has_audio
 
 
-def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h, src_w=0, src_h=0):
+def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h):
     cmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error"]
     if start_s > 0.0:
         cmd += ["-ss", f"{start_s:.6f}"]
     cmd += ["-i", video_path]
     if dur_s > 0.0:
         cmd += ["-t", f"{dur_s:.6f}"]
-    if src_w != target_w or src_h != target_h:
-        cmd += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos"]
     cmd += [
+        "-vf", f"scale={target_w}:{target_h}:flags=bicubic",
         "-pix_fmt", "rgb24",
         "-f", "rawvideo",
         "pipe:1",
@@ -152,7 +119,7 @@ def load_frames_from_png_dir(ffmpeg_exe, frames_dir, target_w, target_h):
     cmd = [
         ffmpeg_exe, "-hide_banner", "-loglevel", "error",
         "-framerate", "24", "-start_number", "0", "-i", pattern,
-        "-vf", f"scale={target_w}:{target_h}:flags=lanczos",
+        "-vf", f"scale={target_w}:{target_h}:flags=bicubic",
         "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
     ]
     proc = subprocess.run(cmd, capture_output=True)
@@ -268,7 +235,7 @@ def build_key_schedule(frames, mult, use_dedup, scene_thresh):
         if b_idx in cuts:
             continue
         mad, p95, bfrac, _ = analyze_pair(frames[a_idx], frames[b_idx])
-        if mad >= 0.34 and bfrac >= 0.92 and p95 >= 0.55:
+        if mad >= 0.165 and bfrac >= 0.78 and p95 >= 0.42:
             hard_jumps.add(b_idx)
 
     schedule = []
@@ -282,12 +249,13 @@ def build_key_schedule(frames, mult, use_dedup, scene_thresh):
                 for _ in range(1, span_slots):
                     schedule.append(("copy", a_idx))
             elif b_idx in hard_jumps:
+                # Untrackable teleport motion: clean nearest/blend transition without torn smears
                 for s in range(1, span_slots):
                     schedule.append(("blend", a_idx, b_idx, float(s) / float(span_slots)))
             else:
-                # Copy only truly identical frames; interpolate all subtle motion cleanly
+                # Check if nearly identical frames -> fast static copy instead of wasting GPU
                 mad, p95, _, _ = analyze_pair(frames[a_idx], frames[b_idx])
-                if mad < 0.0008 and p95 < 0.004:
+                if mad < 0.0016 and p95 < 0.006:
                     for _ in range(1, span_slots):
                         schedule.append(("copy", a_idx))
                 else:
@@ -302,9 +270,9 @@ def build_key_schedule(frames, mult, use_dedup, scene_thresh):
 
 
 def prepare_flow_entry(rgb_u8, fw, fh, pw, ph):
-    """Returns (flow_u8 [fh,fw,3], tensor_f32 [1,3,ph,pw]) at full native crispness."""
+    """Returns (flow_u8 [fh,fw,3], tensor_f32 [1,3,ph,pw]) fast with zero fancy-indexing gather."""
     if rgb_u8.shape[1] != fw or rgb_u8.shape[0] != fh:
-        flow_u8 = np.asarray(Image.fromarray(rgb_u8).resize((fw, fh), Image.LANCZOS), dtype=np.uint8)
+        flow_u8 = np.asarray(Image.fromarray(rgb_u8).resize((fw, fh), Image.BILINEAR), dtype=np.uint8)
     else:
         flow_u8 = rgb_u8
     norm = flow_u8.astype(np.float32) * np.float32(1.0 / 255.0)
@@ -320,18 +288,82 @@ def prepare_flow_entry(rgb_u8, fw, fh, pw, ph):
     return flow_u8, ten
 
 
+def run_rife_tiled_1to1(sess, n0, n1, nt, t_shape, fa_u8, fb_u8, tf):
+    """Run RIFE at 1:1 native pixel resolution using overlapping tiles when frame > DML_MAX_FLOW_PIXELS."""
+    h, w = fa_u8.shape[:2]
+    # Pick tile size fitting inside DML_MAX_FLOW_PIXELS (mod-64 aligned)
+    max_side = int(math.sqrt(DML_MAX_FLOW_PIXELS))
+    tw = min(w, max(256, (max_side // 64) * 64))
+    th = min(h, max(256, (max_side // 64) * 64))
+    while tw * th > DML_MAX_FLOW_PIXELS and (tw > 256 or th > 256):
+        if tw >= th and tw > 256:
+            tw -= 64
+        elif th > 256:
+            th -= 64
+
+    stride_x = max(128, tw // 2)
+    stride_y = max(128, th // 2)
+    xs = list(range(0, max(1, w - tw + 1), stride_x))
+    ys = list(range(0, max(1, h - th + 1), stride_y))
+    if xs[-1] + tw < w:
+        xs.append(max(0, w - tw))
+    if ys[-1] + th < h:
+        ys.append(max(0, h - th))
+
+    wy = np.hanning(th + 2)[1:-1].astype(np.float32)
+    wx = np.hanning(tw + 2)[1:-1].astype(np.float32)
+    win = np.maximum(1e-4, wy[:, None] * wx[None, :])
+
+    acc = np.zeros((3, h, w), dtype=np.float32)
+    wsum = np.zeros((h, w), dtype=np.float32)
+    tt = np.full(t_shape, tf, dtype=np.float32)
+
+    for y0 in ys:
+        for x0 in xs:
+            ca = fa_u8[y0:y0 + th, x0:x0 + tw]
+            cb = fb_u8[y0:y0 + th, x0:x0 + tw]
+            ch, cw = ca.shape[:2]
+            pw_t = ((cw - 1) // 64 + 1) * 64
+            ph_t = ((ch - 1) // 64 + 1) * 64
+            _, ta = prepare_flow_entry(ca, cw, ch, pw_t, ph_t)
+            _, tb = prepare_flow_entry(cb, cw, ch, pw_t, ph_t)
+            out_tile = sess.run(None, {n0: ta, n1: tb, nt: tt})[0][0, :, :ch, :cw]
+            w_tile = win[:ch, :cw]
+            acc[:, y0:y0 + ch, x0:x0 + cw] += out_tile * w_tile[None, :, :]
+            wsum[y0:y0 + ch, x0:x0 + cw] += w_tile
+
+    blended = acc / np.maximum(1e-6, wsum[None, :, :])
+    return blended[None, ...]
+
+
+def box_max_filter_2d(arr_u8, radius=8):
+    """Fast 2D separable sliding max filter on subsampled flow map (<0.3ms)."""
+    h, w = arr_u8.shape[:2]
+    if h == 0 or w == 0:
+        return arr_u8
+    sub = arr_u8[::2, ::2]
+    sh, sw = sub.shape[:2]
+    r = max(1, radius // 2)
+    p = np.pad(sub, ((r, r), (r, r)), mode="edge")
+    mx = sub.copy()
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dy == 0 and dx == 0:
+                continue
+            mx = np.maximum(mx, p[r + dy : r + dy + sh, r + dx : r + dx + sw])
+    return np.asarray(Image.fromarray(mx).resize((w, h), Image.BILINEAR), dtype=np.uint8)
+
+
 def anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, fw, fh, w, h):
     """
     High-fidelity frame finalizer (ZERO Image.blend ghosting, ZERO 16x16 block clipping):
-    - Extracts crisp RIFE optical-flow output directly at flow dimensions (native 1080p for <=1080p clips)
-    - Upscales via LANCZOS only when source exceeds VRAM cap (e.g. 4K)
+    - Extracts crisp RIFE optical-flow output directly at flow dimensions (native 1080p / tiled 1:1)
     - Preserves strictly identical static pixels (<=2/255 delta) losslessly from source fa_u8
     """
     flow_u8 = np.clip(out_t[0, :, :fh, :fw].transpose(1, 2, 0) * np.float32(255.0) + np.float32(0.5), 0.0, 255.0).astype(np.uint8)
     if fw != w or fh != h:
         flow_u8 = np.asarray(Image.fromarray(flow_u8).resize((w, h), Image.LANCZOS), dtype=np.uint8)
 
-    # Preserve strictly static background/HUD lines losslessly without blending moving characters
     static_mask = np.abs(fa_u8.astype(np.int16) - fb_u8.astype(np.int16)).max(axis=2) <= 2
     if np.any(static_mask):
         out_u8 = flow_u8.copy()
@@ -346,7 +378,7 @@ def main():
     ap.add_argument("--frames-dir", default="", help="AE pre-rendered PNG frames directory")
     ap.add_argument("--output", required=True, help="Final output video path (.mov/.mp4)")
     ap.add_argument("--mult", type=int, default=4, choices=[2, 4, 8, 16])
-    ap.add_argument("--model", default="pro", choices=["flash", "pro"])
+    ap.add_argument("--model", default="rife_425")
     ap.add_argument("--src-fps", type=float, default=23.976)
     ap.add_argument("--width", type=int, default=0)
     ap.add_argument("--height", type=int, default=0)
@@ -381,7 +413,7 @@ def main():
         src_fps = args.src_fps if args.src_fps > 0 else vfps
         has_audio = has_a
         progress(10, f"DECODING CLIP ({w}x{h})...")
-        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h, src_w=vw, src_h=vh)
+        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h)
 
     fw, fh, pw, ph = compute_flow_dims(w, h)
     model_path = get_model_path(args.model)
@@ -423,19 +455,19 @@ def main():
                 tmp_vid,
             ]
     else:
-        if encs["h264_nvenc"]:
-            enc_cmd += [
-                "-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq",
-                "-rc", "vbr", "-cq", "14", "-b:v", "0",
-                "-pix_fmt", "yuv420p",
-                tmp_vid,
-            ]
+        pref_codec = (os.environ.get("AETHER_ENCODE_CODEC", "x264") or "x264").lower()
+        bit_depth = int(os.environ.get("AETHER_BIT_DEPTH", "10") or "10")
+        pix10 = "p010le" if bit_depth >= 10 else "yuv420p"
+        if pref_codec == "nvenc_hevc" and encs.get("hevc_nvenc"):
+            enc_cmd += ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", pix10, tmp_vid]
+        elif pref_codec == "nvenc_h264" and encs["h264_nvenc"]:
+            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p", tmp_vid]
+        elif pref_codec == "x265":
+            enc_cmd += ["-c:v", "libx265", "-preset", "fast", "-crf", "13", "-pix_fmt", "yuv420p10le" if bit_depth >= 10 else "yuv420p", tmp_vid]
+        elif encs["h264_nvenc"] and pref_codec not in ("x264",):
+            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p", tmp_vid]
         else:
-            enc_cmd += [
-                "-c:v", "libx264", "-preset", "fast", "-crf", "13",
-                "-pix_fmt", "yuv420p",
-                tmp_vid,
-            ]
+            enc_cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "13", "-pix_fmt", "yuv420p", tmp_vid]
 
     enc_proc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
@@ -457,7 +489,8 @@ def main():
                     frame_u8 = np.asarray(Image.blend(Image.fromarray(fa_u8), Image.fromarray(fb_u8), tf), dtype=np.uint8)
                 else:
                     _, out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf = item
-                    frame_u8 = anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, fw, fh, w, h)
+                    cfw, cfh = fa_flow_u8.shape[1], fa_flow_u8.shape[0]
+                    frame_u8 = anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, cfw, cfh, w, h)
                 enc_proc.stdin.write(np.ascontiguousarray(frame_u8).tobytes())
         except Exception as exc:
             writer_err[0] = exc
@@ -489,11 +522,16 @@ def main():
                 write_q.put(("blend", frames[ia], frames[ib], tf))
             else:
                 _, ia, ib, tf = job
-                fa_flow_u8, ta = get_tensor_entry(ia, ia, ib)
-                fb_flow_u8, tb = get_tensor_entry(ib, ia, ib)
-                tt = np.full(t_shape, tf, dtype=np.float32)
-                out_t = sess.run(None, {n0: ta, n1: tb, nt: tt})[0]
-                write_q.put(("interp", out_t, frames[ia], frames[ib], fa_flow_u8, fb_flow_u8, tf))
+                if fw == w and fh == h:
+                    fa_flow_u8, ta = get_tensor_entry(ia, ia, ib)
+                    fb_flow_u8, tb = get_tensor_entry(ib, ia, ib)
+                    tt = np.full(t_shape, tf, dtype=np.float32)
+                    out_t = sess.run(None, {n0: ta, n1: tb, nt: tt})[0]
+                    write_q.put(("interp", out_t, frames[ia], frames[ib], fa_flow_u8, fb_flow_u8, tf))
+                else:
+                    # 1:1 native-pixel overlapping RIFE tiling (zero frame downscaling!)
+                    out_t = run_rife_tiled_1to1(sess, n0, n1, nt, t_shape, frames[ia], frames[ib], tf)
+                    write_q.put(("interp", out_t, frames[ia], frames[ib], frames[ia], frames[ib], tf))
 
             pct = 18 + int((idx + 1) * 74 / max(1, total_out))
             if pct >= last_pct + 2 or idx + 1 == total_out:

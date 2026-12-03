@@ -57,6 +57,60 @@ DEPTH_MODELS = {
         "backend": "onnx_da2",
         "repo": "onnx-community/depth-anything-v2-small",
         "onnx_url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx",
+        "onnx_fp16_url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_fp16.onnx",
+    },
+    "da_v2_base": {
+        "name": "Depth Anything V2 Base",
+        "backend": "onnx_da2",
+        "repo": "onnx-community/depth-anything-v2-base",
+        "onnx_url": "https://huggingface.co/onnx-community/depth-anything-v2-base/resolve/main/onnx/model.onnx",
+        "onnx_fp16_url": "https://huggingface.co/onnx-community/depth-anything-v2-base/resolve/main/onnx/model_fp16.onnx",
+    },
+    "da_v2_large": {
+        "name": "Depth Anything V2 Large",
+        "backend": "onnx_da2",
+        "repo": "onnx-community/depth-anything-v2-large",
+        "onnx_url": "https://huggingface.co/onnx-community/depth-anything-v2-large/resolve/main/onnx/model.onnx",
+        "onnx_fp16_url": "https://huggingface.co/onnx-community/depth-anything-v2-large/resolve/main/onnx/model_fp16.onnx",
+    },
+    "metric3d_small": {
+        "name": "Metric3D ViT-Small",
+        "backend": "onnx_metric3d",
+        "repo": "onnx-community/metric3d-vit-small",
+    },
+    "metric3d_large": {
+        "name": "Metric3D ViT-Large",
+        "backend": "onnx_metric3d",
+        "repo": "onnx-community/metric3d-vit-large",
+    },
+    "vda_small_onnx": {
+        "name": "Video Depth Anything Small (ONNX)",
+        "backend": "onnx_vda",
+    },
+    "da3_small_onnx": {
+        "name": "Depth Anything 3 Small (ONNX)",
+        "backend": "onnx_da3",
+    },
+    "da3_base_onnx": {
+        "name": "Depth Anything 3 Base (ONNX)",
+        "backend": "onnx_da3",
+    },
+    "da3mono_large_onnx": {
+        "name": "Depth Anything 3 Mono-Large (ONNX)",
+        "backend": "onnx_da3",
+    },
+    "moge2_base_onnx": {
+        "name": "MoGe-2 Base (ONNX)",
+        "backend": "onnx_moge2",
+    },
+    "ovda_small": {
+        "name": "Online Video Depth Anything (oVDA)",
+        "backend": "vda",
+        "repo": "depth-anything/Video-Depth-Anything-Small",
+        "code_zip": "https://github.com/FriedFeid/OnlineVideoDepthAnything/archive/refs/heads/main.zip",
+        "code_name": "OnlineVideoDepthAnything",
+        "encoder": "vits",
+        "ckpt": "video_depth_anything_vits.pth",
     },
     "da3_small": {
         "name": "Depth Anything 3 Small",
@@ -123,6 +177,35 @@ DEPTH_MODELS = {
 }
 
 NORMAL_MODELS = {
+    "da_v2_small_nrm": {
+        "name": "Depth-to-Normal (DA-V2 Small)",
+        "backend": "onnx_da2_normal",
+    },
+    "da_v2_base_nrm": {
+        "name": "Depth-to-Normal (DA-V2 Base)",
+        "backend": "onnx_da2_normal",
+    },
+    "da_v2_large_nrm": {
+        "name": "Depth-to-Normal (DA-V2 Large)",
+        "backend": "onnx_da2_normal",
+    },
+    "metric3d_small_nrm": {
+        "name": "Metric3D ViT-Small (Normals)",
+        "backend": "onnx_metric3d",
+    },
+    "metric3d_large_nrm": {
+        "name": "Metric3D ViT-Large (Normals)",
+        "backend": "onnx_metric3d",
+    },
+    "moge2_base_onnx_nrm": {
+        "name": "MoGe-2 Base (ONNX Normals)",
+        "backend": "onnx_moge2",
+    },
+    "marigold_normals_lcm": {
+        "name": "Marigold Normals LCM",
+        "backend": "marigold_normals",
+        "repo": "prs-eth/marigold-normals-lcm-v0-1",
+    },
     "dsine": {
         "name": "DSINE",
         "backend": "dsine",
@@ -370,15 +453,9 @@ def ensure_model_downloaded(task, model_id, spec):
     ready_file = os.path.join(model_dir, ".ready.json")
     backend = spec["backend"]
 
-    if backend == "onnx_da2":
-        onnx_path = os.path.join(model_dir, "model.onnx")
-        if not (os.path.exists(ready_file) and os.path.exists(onnx_path) and os.path.getsize(onnx_path) > 1000000):
-            progress(6, f"DOWNLOADING {spec['name'].upper()}...")
-            download_file_stream(spec["onnx_url"], onnx_path, spec["name"], base_pct=6, span_pct=22)
-            with open(ready_file, "w", encoding="utf-8") as fh:
-                json.dump({"id": model_id, "task": task, "backend": backend, "deps_ok": True}, fh)
-        else:
-            progress(12, f"USING CACHED {spec['name'].upper()}...")
+    if backend in ("onnx_da2", "onnx_da2_normal", "onnx_metric3d", "onnx_vda", "onnx_moge2", "onnx_da3"):
+        from model_manager import ensure_model as mm_ensure_model
+        mm_ensure_model(task, model_id, progress_cb=progress)
         return model_dir, ""
 
     needs_diffusers = backend in ("depthcrafter", "stablenormal", "normalcrafter", "lotus")
@@ -594,30 +671,335 @@ def _cuda_amp_ctx():
     return nullcontext()
 
 
+def _make_tile_grid_and_window(h, w, tile_sz):
+    """50%-overlap tile grid with true zero-edge raised-cosine window (no box seams)."""
+    stride = max(64, tile_sz // 2)
+    ys = list(range(0, max(1, h - tile_sz + 1), stride))
+    xs = list(range(0, max(1, w - tile_sz + 1), stride))
+    if ys[-1] + tile_sz < h:
+        ys.append(max(0, h - tile_sz))
+    if xs[-1] + tile_sz < w:
+        xs.append(max(0, w - tile_sz))
+    wy = np.hanning(tile_sz + 2)[1:-1].astype(np.float32)
+    wx = np.hanning(tile_sz + 2)[1:-1].astype(np.float32)
+    win = np.maximum(1e-4, wy[:, None] * wx[None, :])
+    return ys, xs, win
+
+
+def _align_tile_to_global(t_map, g_slice):
+    """Clamped least-squares alignment so flat background tiles never amplify noise."""
+    tm = float(t_map.mean())
+    gm = float(g_slice.mean())
+    dt = t_map - tm
+    dg = g_slice - gm
+    denom = float(np.mean(dt * dt))
+    scale = float(np.clip(np.mean(dt * dg) / (denom + 1e-6), 0.65, 1.55)) if denom > 1e-5 else 1.0
+    return dt * scale + gm
+
+
+def _run_tiled_generic(rgb_u8, single_fn, tile_sz=518, out_w=0, out_h=0):
+    """Universal 1:1 native-pixel overlapping tiling for any single-frame model."""
+    h, w = rgb_u8.shape[:2]
+    g_map = resize_map(single_fn(rgb_u8), out_w, out_h)
+    if max(w, h) <= tile_sz + 64:
+        return g_map
+
+    ys, xs, win = _make_tile_grid_and_window(h, w, tile_sz)
+    is_3d = (g_map.ndim == 3)
+    acc = np.zeros_like(g_map, dtype=np.float32)
+    wsum = np.zeros((h, w), dtype=np.float32)
+    for y0 in ys:
+        for x0 in xs:
+            crop = rgb_u8[y0:y0 + tile_sz, x0:x0 + tile_sz]
+            ch, cw = crop.shape[:2]
+            t_map = resize_map(single_fn(crop), cw, ch)
+            g_slice = g_map[y0:y0 + ch, x0:x0 + cw]
+            if is_3d:
+                t_aligned = t_map
+                w_tile = win[:ch, :cw, None]
+            else:
+                t_aligned = _align_tile_to_global(t_map, g_slice)
+                w_tile = win[:ch, :cw]
+            acc[y0:y0 + ch, x0:x0 + cw] += t_aligned * w_tile
+            wsum[y0:y0 + ch, x0:x0 + cw] += win[:ch, :cw]
+
+    denom = wsum[..., None] if is_3d else wsum
+    blended = acc / np.maximum(1e-6, denom)
+    return 0.78 * blended + 0.22 * g_map
+
+
+def _run_tiled_video_chunk(chunk, chunk_fn, tile_sz=518, out_w=0, out_h=0):
+    """1:1 native-pixel overlapping spatial tiling across an entire video chunk [T, H, W, 3]."""
+    t_n, h, w = chunk.shape[:3]
+    g_outs = chunk_fn(chunk)
+    g_maps = [resize_map(g_outs[i], out_w, out_h) for i in range(t_n)]
+    if max(w, h) <= tile_sz + 64:
+        return g_maps
+
+    ys, xs, win = _make_tile_grid_and_window(h, w, tile_sz)
+    is_3d = (g_maps[0].ndim == 3)
+    accs = [np.zeros_like(g_maps[i], dtype=np.float32) for i in range(t_n)]
+    wsum = np.zeros((h, w), dtype=np.float32)
+
+    for y0 in ys:
+        for x0 in xs:
+            sub_chunk = chunk[:, y0:y0 + tile_sz, x0:x0 + tile_sz, :]
+            ch, cw = sub_chunk.shape[1:3]
+            t_outs = chunk_fn(sub_chunk)
+            w_tile = win[:ch, :cw]
+            wsum[y0:y0 + ch, x0:x0 + cw] += w_tile
+            for i in range(t_n):
+                t_map = resize_map(t_outs[i], cw, ch)
+                g_slice = g_maps[i][y0:y0 + ch, x0:x0 + cw]
+                if is_3d:
+                    accs[i][y0:y0 + ch, x0:x0 + cw] += t_map * w_tile[:, :, None]
+                else:
+                    accs[i][y0:y0 + ch, x0:x0 + cw] += _align_tile_to_global(t_map, g_slice) * w_tile
+
+    denom = wsum[..., None] if is_3d else wsum
+    res = []
+    for i in range(t_n):
+        blended = accs[i] / np.maximum(1e-6, denom)
+        res.append(0.78 * blended + 0.22 * g_maps[i])
+    return res
+
+
+def _depth_to_normal(d_map, out_w, out_h, bevel_gain):
+    d_min, d_max = float(d_map.min()), float(d_map.max())
+    d_norm = (d_map - d_min) / max(1e-6, d_max - d_min)
+    gy, gx = np.gradient(d_norm)
+    nx = -gx * bevel_gain * max(out_w, out_h) * 0.15
+    ny = -gy * bevel_gain * max(out_w, out_h) * 0.15
+    nz = np.ones_like(d_norm, dtype=np.float32)
+    mag = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-8
+    return np.stack([nx / mag, ny / mag, nz / mag], axis=-1)
+
+
+def _run_da2_single(rgb_u8, tw, th, sess, in_name, in_dtype, mean, std):
+    im = Image.fromarray(rgb_u8).resize((tw, th), Image.BICUBIC)
+    x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
+    x = np.transpose(x, (2, 0, 1))[None, ...].astype(in_dtype)
+    return sess.run(None, {in_name: x})[0].squeeze().astype(np.float32)
+
+
+def _run_da2_tiled(rgb_u8, sess, in_name, in_dtype, mean, std, tile_sz=518, out_w=0, out_h=0):
+    """Native-pixel overlapping tiling (no downscaling) + global anchor for 4GB GPUs."""
+    h, w = rgb_u8.shape[:2]
+    g_pred = _run_da2_single(rgb_u8, tile_sz, tile_sz, sess, in_name, in_dtype, mean, std)
+    g_map = resize_map(g_pred, out_w, out_h)
+    if max(w, h) <= tile_sz + 64:
+        return g_map
+
+    ys, xs, win = _make_tile_grid_and_window(h, w, tile_sz)
+
+    acc = np.zeros((h, w), dtype=np.float32)
+    wsum = np.zeros((h, w), dtype=np.float32)
+    for y0 in ys:
+        for x0 in xs:
+            crop = rgb_u8[y0:y0 + tile_sz, x0:x0 + tile_sz]
+            ch, cw = crop.shape[:2]
+            t_pred = _run_da2_single(crop, tile_sz, tile_sz, sess, in_name, in_dtype, mean, std)
+            t_map = resize_map(t_pred, cw, ch)
+            g_slice = g_map[y0:y0 + ch, x0:x0 + cw]
+            t_aligned = _align_tile_to_global(t_map, g_slice)
+            w_tile = win[:ch, :cw]
+            acc[y0:y0 + ch, x0:x0 + cw] += t_aligned * w_tile
+            wsum[y0:y0 + ch, x0:x0 + cw] += w_tile
+
+    blended = acc / np.maximum(1e-6, wsum)
+    return 0.78 * blended + 0.22 * g_map
+
+
 def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram_cfg):
     backend = spec["backend"]
-    if backend == "onnx_da2":
-        from core_deps import ensure_onnxruntime
-        ort = ensure_onnxruntime("DEPTH AI")
-        ort.set_default_logger_severity(3)
-        so = ort.SessionOptions()
-        so.enable_mem_pattern = False
-        avail = set(ort.get_available_providers())
-        providers = [p for p in ("CUDAExecutionProvider", "DmlExecutionProvider", "CPUExecutionProvider") if p in avail]
-        sess = ort.InferenceSession(os.path.join(model_dir, "model.onnx"), sess_options=so, providers=providers)
+    if backend in ("onnx_da2", "onnx_da2_normal"):
+        from model_manager import create_onnx_session
+        vram_gb = vram_cfg.get("limit_gb", 8)
+        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="DEPTH/NORMAL AI")
         in_name = sess.get_inputs()[0].name
+        in_dtype = np.float16 if ("float16" in str(sess.get_inputs()[0].type).lower()) else np.float32
         mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        strength_env = (os.environ.get("AETHER_NORMAL_STRENGTH", "medium") or "medium").lower()
+        bevel_gain = 1.6 if strength_env == "soft" else (4.2 if strength_env == "sharp" else 2.6)
+
+        use_tiling = (max(out_w, out_h) > 580)
+        hi_w = max(518, (out_w // 14) * 14)
+        hi_h = max(518, (out_h // 14) * 14)
 
         def infer(chunk):
             res = []
             for i in range(chunk.shape[0]):
-                im = Image.fromarray(chunk[i]).resize((518, 518), Image.BICUBIC)
-                x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
-                x = np.transpose(x, (2, 0, 1))[None, ...].astype(np.float32)
-                pred = sess.run(None, {in_name: x})[0].squeeze()
-                res.append(resize_map(pred, out_w, out_h))
+                rgb = chunk[i]
+                if use_tiling:
+                    d_map = _run_da2_tiled(rgb, sess, in_name, in_dtype, mean, std, tile_sz=518, out_w=out_w, out_h=out_h)
+                else:
+                    pred = _run_da2_single(rgb, hi_w, hi_h, sess, in_name, in_dtype, mean, std)
+                    d_map = resize_map(pred, out_w, out_h)
+                if backend == "onnx_da2_normal":
+                    res.append(_depth_to_normal(d_map, out_w, out_h, bevel_gain))
+                else:
+                    res.append(d_map)
             return res
+
+        return 1, infer
+
+    if backend == "onnx_metric3d":
+        from model_manager import create_onnx_session
+        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="METRIC3D ONNX")
+        in_meta = sess.get_inputs()[0]
+        in_name = in_meta.name
+        in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
+        in_shape = in_meta.shape
+        vram_gb = vram_cfg.get("limit_gb", 8)
+        def_h, def_w = (518, 910) if (vram_gb > 0 and vram_gb <= 6) else (616, 1064)
+        ih = int(in_shape[2]) if (len(in_shape) >= 4 and isinstance(in_shape[2], int)) else def_h
+        iw = int(in_shape[3]) if (len(in_shape) >= 4 and isinstance(in_shape[3], int)) else def_w
+        out_names = [o.name for o in sess.get_outputs()]
+        mean = np.array([123.675, 116.28, 103.53], dtype=np.float32)
+        std = np.array([58.395, 57.12, 57.375], dtype=np.float32)
+
+        def run_metric3d_single(rgb):
+            ch, cw = rgb.shape[:2]
+            tw = iw if isinstance(in_shape[3], int) else max(518, (cw // 14) * 14)
+            th = ih if isinstance(in_shape[2], int) else max(518, (ch // 14) * 14)
+            im = Image.fromarray(rgb).resize((tw, th), Image.BICUBIC)
+            x = (np.asarray(im, dtype=np.float32) - mean) / std
+            x = np.transpose(x, (2, 0, 1))[None, ...].astype(in_dtype)
+            outs = sess.run(None, {in_name: x})
+            if task == "normal":
+                nrm_arr = None
+                for idx_o, oname in enumerate(out_names):
+                    if "normal" in oname.lower():
+                        nrm_arr = outs[idx_o]
+                        break
+                if nrm_arr is None and len(outs) > 1:
+                    nrm_arr = outs[1]
+                if nrm_arr is not None and nrm_arr.ndim >= 3:
+                    arr = nrm_arr[0].astype(np.float32)
+                    if arr.shape[0] == 3 and arr.ndim == 3:
+                        arr = np.transpose(arr, (1, 2, 0))
+                    return resize_map(arr, cw, ch)
+                d_pred = outs[0].squeeze().astype(np.float32)
+                d_map = resize_map(d_pred, cw, ch)
+                return _depth_to_normal(d_map, cw, ch, 2.6)
+            d_pred = outs[0].squeeze().astype(np.float32)
+            return resize_map(d_pred, cw, ch)
+
+        def infer(chunk):
+            if max(out_w, out_h) > 580 and not (isinstance(in_shape[2], int) or isinstance(in_shape[3], int)):
+                return [_run_tiled_generic(chunk[i], run_metric3d_single, tile_sz=518, out_w=out_w, out_h=out_h) for i in range(chunk.shape[0])]
+            return [resize_map(run_metric3d_single(chunk[i]), out_w, out_h) for i in range(chunk.shape[0])]
+
+        return 1, infer
+
+    if backend == "onnx_vda":
+        from model_manager import create_onnx_session
+        vram_gb = vram_cfg.get("limit_gb", 8)
+        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="VDA ONNX")
+        in_meta = sess.get_inputs()[0]
+        in_name = in_meta.name
+        in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        req_t = int(in_meta.shape[1]) if (len(in_meta.shape) == 5 and isinstance(in_meta.shape[1], int)) else 32
+        side = 392 if (vram_gb > 0 and vram_gb <= 4) else (518 if vram_gb <= 8 else 644)
+
+        def infer(chunk):
+            n_real = chunk.shape[0]
+            imgs = []
+            for i in range(n_real):
+                im = Image.fromarray(chunk[i]).resize((side, side), Image.BICUBIC)
+                x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
+                imgs.append(np.transpose(x, (2, 0, 1)))
+            while len(imgs) < req_t:
+                imgs.append(imgs[-1])
+            arr = np.stack(imgs[:req_t], axis=0)
+            if len(in_meta.shape) == 5:
+                arr = arr[None, ...]
+            preds = sess.run(None, {in_name: arr.astype(in_dtype)})[0]
+            if preds.ndim == 4:
+                preds = preds[0]
+            return [resize_map(preds[i].astype(np.float32), out_w, out_h) for i in range(n_real)]
+
+        return req_t, infer
+
+    if backend == "onnx_da3":
+        from model_manager import create_onnx_session
+        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="DA3 ONNX")
+        in_meta = sess.get_inputs()[0]
+        in_name = in_meta.name
+        in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+
+        def run_da3_single(rgb):
+            ch, cw = rgb.shape[:2]
+            tw = max(280, (min(518, cw) // 14) * 14)
+            th = max(280, (min(518, ch) // 14) * 14)
+            im = Image.fromarray(rgb).resize((tw, th), Image.BICUBIC)
+            x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
+            x = np.transpose(x, (2, 0, 1))
+            if len(in_meta.shape) == 5:
+                x = x[None, None, ...].astype(in_dtype)
+            else:
+                x = x[None, ...].astype(in_dtype)
+            pred = sess.run(None, {in_name: x})[0].squeeze().astype(np.float32)
+            return resize_map(pred, cw, ch)
+
+        def infer(chunk):
+            if max(out_w, out_h) > 580:
+                return [_run_tiled_generic(chunk[i], run_da3_single, tile_sz=518, out_w=out_w, out_h=out_h) for i in range(chunk.shape[0])]
+            return [resize_map(run_da3_single(chunk[i]), out_w, out_h) for i in range(chunk.shape[0])]
+
+        return 1, infer
+
+    if backend == "onnx_moge2":
+        from model_manager import create_onnx_session
+        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="MOGE2 ONNX")
+        in_meta = sess.get_inputs()[0]
+        in_name = in_meta.name
+        in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
+        out_names = [o.name for o in sess.get_outputs()]
+
+        def run_moge2_single(rgb):
+            ch, cw = rgb.shape[:2]
+            tw = max(280, (min(518, cw) // 14) * 14)
+            th = max(280, (min(518, ch) // 14) * 14)
+            im = Image.fromarray(rgb).resize((tw, th), Image.BICUBIC)
+            x = (np.asarray(im, dtype=np.float32) / 255.0).transpose(2, 0, 1)[None, ...].astype(in_dtype)
+            feed = {in_name: x}
+            for extra_in in sess.get_inputs()[1:]:
+                feed[extra_in.name] = np.array([1], dtype=np.int64)
+            outs = sess.run(None, feed)
+            if task == "normal":
+                nrm_arr = None
+                for idx_o, oname in enumerate(out_names):
+                    if "normal" in oname.lower():
+                        nrm_arr = outs[idx_o]
+                        break
+                if nrm_arr is None and len(outs) > 1:
+                    nrm_arr = outs[1]
+                if nrm_arr is not None and nrm_arr.ndim >= 3:
+                    arr = nrm_arr[0].astype(np.float32)
+                    if arr.shape[0] == 3 and arr.ndim == 3:
+                        arr = np.transpose(arr, (1, 2, 0))
+                    return resize_map(arr, cw, ch)
+                d_map = resize_map(outs[0].squeeze().astype(np.float32), cw, ch)
+                return _depth_to_normal(d_map, cw, ch, 2.6)
+            d_arr = None
+            for idx_o, oname in enumerate(out_names):
+                if "depth" in oname.lower():
+                    d_arr = outs[idx_o]
+                    break
+            if d_arr is None:
+                d_arr = outs[0]
+            return resize_map(d_arr.squeeze().astype(np.float32), cw, ch)
+
+        def infer(chunk):
+            if max(out_w, out_h) > 580:
+                return [_run_tiled_generic(chunk[i], run_moge2_single, tile_sz=518, out_w=out_w, out_h=out_h) for i in range(chunk.shape[0])]
+            return [resize_map(run_moge2_single(chunk[i]), out_w, out_h) for i in range(chunk.shape[0])]
 
         return 1, infer
 
@@ -846,9 +1228,35 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
 
     if backend == "stablenormal":
         sys.path.insert(0, code_dir)
+        try:
+            __import__("diffusers.models.controlnet")
+        except ImportError:
+            try:
+                import diffusers.models.controlnets.controlnet as _cn_mod
+                sys.modules["diffusers.models.controlnet"] = _cn_mod
+            except Exception:
+                pass
         from stablenormal.pipeline_yoso_normal import YOSONormalsPipeline
         dtype = torch.float16 if device.type == "cuda" else torch.float32
-        pipe = YOSONormalsPipeline.from_pretrained(model_dir, torch_dtype=dtype).to(device)
+        _sn_kw = dict(
+            torch_dtype=dtype,
+            trust_remote_code=True,
+            feature_extractor=None,
+            image_encoder=None,
+            safety_checker=None,
+            scheduler=None,
+            text_encoder=None,
+            tokenizer=None,
+        )
+        try:
+            pipe = YOSONormalsPipeline.from_pretrained(model_dir, variant="fp16", **_sn_kw).to(device)
+        except Exception:
+            pipe = YOSONormalsPipeline.from_pretrained(model_dir, **_sn_kw).to(device)
+        _ca_dim = getattr(getattr(pipe.unet, "config", None), "cross_attention_dim", 1024) or 1024
+        if getattr(pipe, "empty_text_embedding", None) is None:
+            pipe.empty_text_embedding = torch.zeros((1, 2, _ca_dim), dtype=dtype, device=device)
+        if getattr(pipe, "prompt_embeds", None) is None:
+            pipe.prompt_embeds = torch.zeros((1, 77, _ca_dim), dtype=dtype, device=device)
 
         def infer(chunk):
             res_list = []
@@ -862,17 +1270,38 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
 
         return 1, infer
 
+    if backend == "marigold_normals":
+        from diffusers import MarigoldNormalsPipeline
+        dtype = torch.float16 if device.type == "cuda" else torch.float32
+        pipe = MarigoldNormalsPipeline.from_pretrained(model_dir, torch_dtype=dtype).to(device)
+
+        def infer(chunk):
+            res_list = []
+            with torch.inference_mode():
+                for i in range(chunk.shape[0]):
+                    im = Image.fromarray(chunk[i])
+                    res_im = pipe(im, num_inference_steps=1, ensemble_size=1).prediction[0]
+                    arr = np.asarray(res_im, dtype=np.float32)
+                    if arr.max() > 1.05:
+                        arr = arr / 127.5 - 1.0
+                    elif arr.min() >= 0.0:
+                        arr = arr * 2.0 - 1.0
+                    res_list.append(resize_map(arr, out_w, out_h))
+            return res_list
+
+        return 1, infer
+
     if backend == "normalcrafter":
         sys.path.insert(0, code_dir)
         from diffusers import AutoencoderKLTemporalDecoder
         from normalcrafter.normal_crafter_ppl import NormalCrafterPipeline
         from normalcrafter.unet import DiffusersUNetSpatioTemporalConditionModelNormalCrafter
         unet = DiffusersUNetSpatioTemporalConditionModelNormalCrafter.from_pretrained(
-            model_dir, subfolder="unet", low_cpu_mem_usage=True
-        ).to(dtype=torch.float16)
+            model_dir, subfolder="unet", torch_dtype=torch.float16, low_cpu_mem_usage=True
+        )
         vae = AutoencoderKLTemporalDecoder.from_pretrained(
-            model_dir, subfolder="vae"
-        ).to(dtype=torch.float16)
+            model_dir, subfolder="vae", torch_dtype=torch.float16
+        )
         pipe = NormalCrafterPipeline.from_pretrained(
             model_dir, unet=unet, vae=vae, torch_dtype=torch.float16, variant="fp16"
         )
@@ -914,18 +1343,37 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         return vram_cfg["window"], infer
 
     if backend == "lotus":
+        import importlib.machinery
+        import types
         sys.path.insert(0, code_dir)
-        from diffusers import DiffusionPipeline
-        pipe = DiffusionPipeline.from_pretrained(
-            model_dir, torch_dtype=torch.float16 if device.type == "cuda" else torch.float32, trust_remote_code=True
-        ).to(device)
+        if "tensorboard" not in sys.modules:
+            _tb = types.ModuleType("tensorboard")
+            _tb.__spec__ = importlib.machinery.ModuleSpec("tensorboard", None)
+            sys.modules["tensorboard"] = _tb
+        from pipeline import LotusDPipeline
+        dtype = torch.float16 if device.type == "cuda" else torch.float32
+        pipe = LotusDPipeline.from_pretrained(model_dir, torch_dtype=dtype).to(device)
+        t_raw = torch.tensor([1, 0], device=device, dtype=dtype).unsqueeze(0)
+        task_emb = torch.cat([torch.sin(t_raw), torch.cos(t_raw)], dim=-1)
 
         def infer(chunk):
             res_list = []
             with torch.inference_mode():
                 for i in range(chunk.shape[0]):
-                    im = Image.fromarray(chunk[i])
-                    res = pipe(im, task_name="normal", num_inference_steps=1, output_type="np").images[0]
+                    rgb_in = (
+                        torch.from_numpy(chunk[i].astype(np.float32) / 127.5 - 1.0)
+                        .permute(2, 0, 1)
+                        .unsqueeze(0)
+                        .to(device=device, dtype=dtype)
+                    )
+                    res = pipe(
+                        rgb_in=rgb_in,
+                        prompt="",
+                        num_inference_steps=1,
+                        output_type="np",
+                        timesteps=[999],
+                        task_emb=task_emb,
+                    ).images[0]
                     res_list.append(resize_map(res * 2.0 - 1.0, out_w, out_h))
             return res_list
 
@@ -967,9 +1415,11 @@ def resolve_missing_package(exc):
 def load_backend_with_auto_deps(task, model_dir, code_dir, spec, fps, w, h, vram_cfg):
     import importlib
     tried = set()
+    res = None
     for _ in range(6):
         try:
-            return load_backend_runner(task, model_dir, code_dir, spec, fps, w, h, vram_cfg)
+            res = load_backend_runner(task, model_dir, code_dir, spec, fps, w, h, vram_cfg)
+            break
         except ModuleNotFoundError as exc:
             mod_key, pkg = resolve_missing_package(exc)
             if not pkg or pkg in tried:
@@ -977,7 +1427,26 @@ def load_backend_with_auto_deps(task, model_dir, code_dir, spec, fps, w, h, vram
             tried.add(pkg)
             pip_install([pkg], f"AUTO-INSTALLING {mod_key.upper()}...")
             importlib.invalidate_caches()
-    return load_backend_runner(task, model_dir, code_dir, spec, fps, w, h, vram_cfg)
+    if res is None:
+        res = load_backend_runner(task, model_dir, code_dir, spec, fps, w, h, vram_cfg)
+
+    win_n, base_infer = res
+    backend = spec.get("backend", "")
+    if backend in ("da3", "moge", "depth_pro", "dsine", "stablenormal", "lotus", "marigold_normals"):
+        def single_fn(rgb_crop):
+            return base_infer(rgb_crop[None, ...])[0]
+        def wrapped_infer(chunk):
+            if max(w, h) > 580:
+                return [_run_tiled_generic(chunk[i], single_fn, tile_sz=518, out_w=w, out_h=h) for i in range(chunk.shape[0])]
+            return base_infer(chunk)
+        return 1, wrapped_infer
+    if backend in ("onnx_vda", "vda", "depthcrafter", "normalcrafter"):
+        def wrapped_vid_infer(chunk):
+            if max(w, h) > 580:
+                return _run_tiled_video_chunk(chunk, base_infer, tile_sz=518, out_w=w, out_h=h)
+            return base_infer(chunk)
+        return win_n, wrapped_vid_infer
+    return win_n, base_infer
 
 
 def main():
