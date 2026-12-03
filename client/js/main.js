@@ -4729,6 +4729,77 @@
     });
   }
 
+  function downloadRotoModel(modelId, onDone, onError) {
+    if (!window.AetherCore) {
+      if (typeof setStatus === "function") setStatus("Cannot download model: Aether Core unavailable.", "error");
+      if (onError) onError();
+      return;
+    }
+    var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+    var cp = req ? req("child_process") : null;
+    var pyExe = window.AetherCore.findPythonExe();
+    var rotoScript = window.AetherCore.findHostScript("roto_ai.py");
+    if (!cp || !pyExe || !rotoScript) {
+      if (typeof setStatus === "function") setStatus("Cannot download model: Python / roto_ai.py not found.", "error");
+      if (onError) onError();
+      return;
+    }
+
+    var dlModal = document.getElementById("roto-dl-modal");
+    var dlTitle = document.getElementById("roto-dl-title");
+    var dlStatus = document.getElementById("roto-dl-status");
+    var dlPct = document.getElementById("roto-dl-pct");
+    var dlFill = document.getElementById("roto-dl-fill");
+    var dlActions = document.getElementById("roto-dl-actions");
+    var showDl = function (pct, msg) {
+      if (!dlModal) return;
+      if (dlTitle) dlTitle.textContent = "DOWNLOADING ROTO MODEL";
+      if (dlActions) dlActions.style.display = "none";
+      if (dlStatus) dlStatus.textContent = String(msg || "DOWNLOADING...").toUpperCase();
+      var p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+      if (dlPct) dlPct.textContent = p + "%";
+      if (dlFill) dlFill.style.width = p + "%";
+      dlModal.classList.add("open");
+    };
+    showDl(4, "PREPARING DOWNLOAD...");
+
+    var spawnOpts = { windowsHide: true };
+    if (typeof window.AetherCore.getSpawnEnv === "function") {
+      spawnOpts.env = window.AetherCore.getSpawnEnv();
+    }
+    var proc = cp.spawn(pyExe, [rotoScript, "--op", "download", "--model", modelId], spawnOpts);
+    var buf = "", errLog = "";
+    proc.stdout.on("data", function (chunk) {
+      buf += chunk.toString("utf8");
+      var lines = buf.split(/\r?\n/);
+      buf = lines.pop();
+      for (var i = 0; i < lines.length; i++) {
+        var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
+        if (m) showDl(parseInt(m[1], 10), m[2]);
+      }
+    });
+    proc.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
+    proc.on("close", function (code) {
+      if (code === 0) {
+        if (dlModal) dlModal.classList.remove("open");
+        refreshAllAiModelCaches();
+        if (typeof setStatus === "function") setStatus("Downloaded Smart Roto model: " + modelId, "ok");
+        if (onDone) onDone();
+      } else {
+        var lastErr = (errLog || "").trim().split(/\r?\n/).slice(-1)[0] || ("Download failed (exit " + code + ")");
+        if (dlModal) {
+          if (dlTitle) dlTitle.textContent = "ROTO MODEL DOWNLOAD FAILED";
+          if (dlStatus) dlStatus.textContent = lastErr.slice(0, 110);
+          if (dlPct) dlPct.textContent = "ERR";
+          if (dlActions) dlActions.style.display = "flex";
+          dlModal.classList.add("open");
+        }
+        if (typeof setStatus === "function") setStatus(lastErr, "error");
+        if (onError) onError(lastErr);
+      }
+    });
+  }
+
   function bindModelDropdown(ddId, taskName, groups, statusId, storeKey, stateObj, defaultId, onSelect) {
     var root = document.getElementById(ddId);
     var statEl = document.getElementById(statusId);
@@ -4838,8 +4909,9 @@
           row.appendChild(title);
           row.appendChild(engBadge);
 
+          var showMeta = isCached || isSel || taskName === "roto";
           var metaRow = null;
-          if (isCached || isSel) {
+          if (showMeta) {
             metaRow = document.createElement("span");
             metaRow.className = "ai-dd-opt-meta";
             if (isCached) {
@@ -4848,6 +4920,25 @@
               cBadge.className = "ai-dd-cached";
               cBadge.textContent = (cachedMb !== null && cachedMb > 0) ? ("CACHED · " + cachedMb + " MB") : "CACHED";
               metaRow.appendChild(cBadge);
+            } else if (taskName === "roto") {
+              var dlBtn = document.createElement("button");
+              dlBtn.type = "button";
+              dlBtn.className = "ai-dd-dl";
+              dlBtn.textContent = "Download";
+              dlBtn.title = "Download " + it.name + " before using Smart Brush";
+              dlBtn.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                if (dlBtn.disabled) return;
+                dlBtn.disabled = true;
+                dlBtn.textContent = "Downloading...";
+                downloadRotoModel(it.id, function () {
+                  renderModalList();
+                }, function () {
+                  dlBtn.disabled = false;
+                  dlBtn.textContent = "Download";
+                });
+              });
+              metaRow.appendChild(dlBtn);
             }
             if (isSel) {
               var chk = document.createElement("span");

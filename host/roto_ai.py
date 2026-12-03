@@ -1135,9 +1135,23 @@ def run_server(args):
                 print(json.dumps({"event": "result", "reqId": req_id, "frameIdx": fidx, "ok": False, "error": str(exc)}), flush=True)
 
 
+def run_download(args):
+    model_id = str(getattr(args, "model", "isnet_anime") or "isnet_anime").strip().lower()
+    enc_p, dec_p = ensure_edgetam_dml()
+    if not enc_p or not dec_p:
+        raise RuntimeError("Failed downloading EdgeTAM ONNX model.")
+    if model_id == "isnet_anime":
+        isnet_p = ensure_isnet_anime()
+        if not isnet_p:
+            raise RuntimeError("Failed downloading ISNet-Anime 1024P model.")
+    progress(100, "ROTO MODEL READY")
+    print("DONE_DOWNLOAD", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Aether Hybrid Smart Roto AI Engine")
-    ap.add_argument("--op", default="video", choices=["video", "preview", "server"])
+    ap.add_argument("--op", default="video", choices=["video", "preview", "server", "download"])
+    ap.add_argument("--model", default="isnet_anime")
     ap.add_argument("--mode", default="fast", choices=["fast", "brush"])
     ap.add_argument("--precision", default="fast", choices=["fast", "anime"])
     ap.add_argument("--format", default="rgba", choices=["rgba", "luma"])
@@ -1157,7 +1171,9 @@ def main():
     ap.add_argument("--height", type=int, default=0)
     args = ap.parse_args()
 
-    if args.op == "server":
+    if args.op == "download":
+        run_download(args)
+    elif args.op == "server":
         run_server(args)
     elif args.op == "preview":
         run_preview(args)
