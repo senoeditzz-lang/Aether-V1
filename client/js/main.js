@@ -4729,7 +4729,7 @@
     });
   }
 
-  function bindModelDropdown(ddId, taskName, groups, statusId, storeKey, stateObj, defaultId) {
+  function bindModelDropdown(ddId, taskName, groups, statusId, storeKey, stateObj, defaultId, onSelect) {
     var root = document.getElementById(ddId);
     var statEl = document.getElementById(statusId);
     if (!root) return;
@@ -4794,6 +4794,7 @@
       if (statEl) statEl.textContent = "READY · " + info.name.toUpperCase();
       syncCachedBadges();
       if (persist) writeStore(storeKey, info.id);
+      if (onSelect) onSelect(info, persist);
     }
 
     function renderModalList() {
@@ -4802,7 +4803,7 @@
       var listEl = document.getElementById("ai-model-list");
       if (!modal || !listEl) return;
 
-      var taskTitle = taskName === "rife" ? "INTERPOLATION" : (taskName === "normal" ? "NORMAL MAP" : "DEPTH MAP");
+      var taskTitle = taskName === "rife" ? "INTERPOLATION" : (taskName === "normal" ? "NORMAL MAP" : (taskName === "roto" ? "SMART ROTO" : "DEPTH MAP"));
       if (titleEl) titleEl.textContent = "SELECT " + taskTitle + " MODEL";
       listEl.innerHTML = "";
 
@@ -5227,14 +5228,30 @@
   });
 
   // ==================== 05 SMART ROTO (HYBRID RVM + EDGETAM / GPU-BASELINE) ====================
+  var ROTO_MODEL_GROUPS = [
+    {
+      tier: "med",
+      badge: "ANIME",
+      label: "Anime & Sharp Hair (1024px ONNX)",
+      items: [
+        { id: "isnet_anime", name: "ISNet-Anime 1024P", desc: "EdgeTAM tracks character + 1024p anime hair precision" }
+      ]
+    },
+    {
+      tier: "fast",
+      badge: "FAST",
+      label: "Fast Interactive (EdgeTAM ONNX)",
+      items: [
+        { id: "edgetam_dml", name: "EdgeTAM (Fast)", desc: "Fast rough mask & quick subject tracking" }
+      ]
+    }
+  ];
+
   (function initSmartRoto() {
-    var rotoModeSeg = document.getElementById("roto-mode-seg");
-    var rotoPrecSeg = document.getElementById("roto-prec-seg");
     var rotoDevSeg = document.getElementById("roto-dev-seg");
     var rotoFmtSeg = document.getElementById("roto-fmt-seg");
     var rotoPolSeg = document.getElementById("roto-pol-seg");
     var rotoBrushPanel = document.getElementById("roto-brush-panel");
-    var rotoBadge = document.getElementById("roto-engine-badge");
     var rotoTmBtn = document.getElementById("btn-roto-trackmatte");
     var rotoCapBtn = document.getElementById("btn-roto-capture");
     var rotoCapLbl = document.getElementById("roto-cap-lbl");
@@ -5263,10 +5280,11 @@
     if (!rotoRunBtn) return;
 
     var savedDev = readStore("aether_roto_dev_v1");
-    var savedPrec = readStore("aether_roto_prec_v1");
+    var savedRotoModel = readStore("aether_roto_model_v1") || "isnet_anime";
     var rotoState = {
-      mode: "fast",       // fast | brush
-      precision: (savedPrec === "anime") ? "anime" : "fast",
+      mode: "brush",
+      model: savedRotoModel,
+      precision: (savedRotoModel === "isnet_anime") ? "anime" : "fast",
       device: (savedDev === "cpu") ? "cpu" : "gpu",
       format: "rgba",     // rgba | luma
       autoTrackMatte: true,
@@ -5356,15 +5374,61 @@
       return base;
     }
 
+    var rotoDlModal = document.getElementById("roto-dl-modal");
+    var rotoDlTitle = document.getElementById("roto-dl-title");
+    var rotoDlStatus = document.getElementById("roto-dl-status");
+    var rotoDlPct = document.getElementById("roto-dl-pct");
+    var rotoDlFill = document.getElementById("roto-dl-fill");
+    var rotoDlActions = document.getElementById("roto-dl-actions");
+    var rotoDlClose = document.getElementById("btn-roto-dl-close");
+    var rotoDlHide = document.getElementById("btn-roto-dl-hide");
+    var rotoDlRetry = document.getElementById("btn-roto-dl-retry");
+    var rotoDlDismissed = false;
+    var rotoDlLastRetry = null;
+
+    function showRotoDlProgress(pct, msg) {
+      if (!rotoDlModal || rotoDlDismissed) return;
+      if (rotoDlTitle) rotoDlTitle.textContent = "DOWNLOADING ROTO MODEL";
+      if (rotoDlActions) rotoDlActions.style.display = "none";
+      if (rotoDlStatus) rotoDlStatus.textContent = String(msg || "DOWNLOADING...").toUpperCase();
+      var p = Math.max(0, Math.min(100, Math.round(pct || 0)));
+      if (rotoDlPct) rotoDlPct.textContent = p + "%";
+      if (rotoDlFill) rotoDlFill.style.width = p + "%";
+      rotoDlModal.classList.add("open");
+    }
+
+    function hideRotoDlModal() {
+      if (rotoDlModal) rotoDlModal.classList.remove("open");
+    }
+
+    function showRotoDlError(errMsg, retryFn) {
+      if (!rotoDlModal) return;
+      rotoDlDismissed = false;
+      rotoDlLastRetry = retryFn || null;
+      if (rotoDlTitle) rotoDlTitle.textContent = "ROTO MODEL DOWNLOAD FAILED";
+      if (rotoDlStatus) rotoDlStatus.textContent = String(errMsg || "Download failed").slice(0, 110);
+      if (rotoDlPct) rotoDlPct.textContent = "ERR";
+      if (rotoDlActions) rotoDlActions.style.display = "flex";
+      rotoDlModal.classList.add("open");
+    }
+
+    if (rotoDlClose) rotoDlClose.addEventListener("click", function () { rotoDlDismissed = true; hideRotoDlModal(); });
+    if (rotoDlHide) rotoDlHide.addEventListener("click", function () { rotoDlDismissed = true; hideRotoDlModal(); });
+    if (rotoDlRetry) {
+      rotoDlRetry.addEventListener("click", function () {
+        hideRotoDlModal();
+        rotoDlDismissed = false;
+        if (typeof rotoDlLastRetry === "function") rotoDlLastRetry();
+      });
+    }
+
     function setRotoRunning(active) {
       rotoState.running = active;
       rotoRunBtn.classList.toggle("is-stop", active);
       if (rotoRunLbl) {
         rotoRunLbl.textContent = active
           ? "STOP SMART ROTO"
-          : (rotoState.mode === "fast"
-            ? "ROTO CLIP · FAST AUTO"
-            : (rotoState.hasActiveLayer ? "UPDATE ROTO · SMART BRUSH" : "ROTO CLIP · SMART BRUSH"));
+          : (rotoState.hasActiveLayer ? "UPDATE ROTO · SMART BRUSH" : "ROTO CLIP · SMART BRUSH");
       }
     }
 
@@ -5376,19 +5440,12 @@
     }
 
     function syncRotoModeUI() {
-      var isBrush = rotoState.mode === "brush";
-      var devTag = rotoState.device === "cpu" ? "CPU" : "GPU";
-      var precTag = rotoState.precision === "anime" ? "ANIME HQ" : (isBrush ? "EDGETAM" : "RVM FP16");
-      if (rotoBrushPanel) rotoBrushPanel.hidden = !isBrush;
-      if (rotoBadge) rotoBadge.textContent = precTag + " · " + devTag;
-      if (rotoPrecSeg) {
-        rotoPrecSeg.querySelectorAll(".band-btn").forEach(function (b) {
-          b.classList.toggle("active", b.getAttribute("data-rprec") === rotoState.precision);
-        });
-      }
+      if (rotoBrushPanel) rotoBrushPanel.hidden = false;
       if (!rotoState.running) {
         setRotoRunning(false);
-        setRotoProg(0, "READY · " + precTag + " " + devTag);
+        var mName = rotoState.precision === "anime" ? "ISNET-ANIME 1024P" : "EDGETAM (FAST)";
+        var devTag = rotoState.device === "cpu" ? "CPU" : "GPU";
+        setRotoProg(0, "READY · " + mName + " " + devTag);
       }
       drawRotoCanvas();
     }
@@ -5526,7 +5583,7 @@
       rotoState.srvProc = proc;
       rotoState.srvReady = false;
 
-      var buf = "";
+      var buf = "", srvErr = "";
       proc.stdout.on("data", function (chunk) {
         buf += chunk.toString("utf8");
         var lines = buf.split(/\r?\n/);
@@ -5534,15 +5591,29 @@
         for (var i = 0; i < lines.length; i++) {
           var ln = lines[i].trim();
           if (!ln) continue;
+          var pm = /^PROGRESS:(\d+):(.+)$/.exec(ln);
+          if (pm) {
+            var pVal = parseInt(pm[1], 10);
+            var pMsg = pm[2];
+            setRotoProg(pVal, pMsg);
+            if (/DOWNLOADING/i.test(pMsg)) {
+              showRotoDlProgress(pVal, pMsg);
+            }
+            continue;
+          }
           try {
             var ev = JSON.parse(ln);
             if (ev.event === "ready") {
               rotoState.srvReady = true;
+              hideRotoDlModal();
+              refreshAllAiModelCaches();
               while (rotoState.srvQueue.length) {
                 var q = rotoState.srvQueue.shift();
                 try { proc.stdin.write(JSON.stringify(q) + "\n"); } catch (eQ) {}
               }
             } else if (ev.event === "result" && typeof ev.reqId === "number") {
+              hideRotoDlModal();
+              refreshAllAiModelCaches();
               var cb = rotoState.srvCallbacks[ev.reqId];
               delete rotoState.srvCallbacks[ev.reqId];
               if (cb) cb(ev);
@@ -5550,10 +5621,16 @@
           } catch (eP) {}
         }
       });
-      proc.on("close", function () {
+      proc.stderr.on("data", function (chunk) { srvErr += chunk.toString("utf8"); });
+      proc.on("close", function (code) {
         if (rotoState.srvProc === proc) {
           rotoState.srvProc = null;
           rotoState.srvReady = false;
+        }
+        if (code && code !== 0 && srvErr.trim()) {
+          var lastLine = srvErr.trim().split(/\r?\n/).slice(-1)[0];
+          setStatus("Smart Roto error: " + lastLine, "error");
+          showRotoDlError(lastLine, function () { runBrushMaskPreview(); });
         }
       });
       return true;
@@ -5604,6 +5681,13 @@
         userPts: direct.map(function (s) { return { x: s.x, y: s.y, label: s.label }; })
       }, function (res) {
         if (!res || !res.ok || !fs.existsSync(maskOut)) {
+          if (res && res.error) {
+            setStatus("Smart Roto: " + res.error, "error");
+            setRotoProg(0, String(res.error).slice(0, 60).toUpperCase());
+            if (/download|model|http|url|onnx/i.test(res.error)) {
+              showRotoDlError(res.error, function () { runBrushMaskPreview(); });
+            }
+          }
           if (onDone) onDone();
           return;
         }
@@ -5738,16 +5822,26 @@
       }, 75);
     }
 
-    if (rotoModeSeg) {
-      rotoModeSeg.querySelectorAll(".band-btn").forEach(function (b) {
-        b.addEventListener("click", function () {
-          if (rotoState.running) return;
-          rotoState.mode = b.getAttribute("data-rmode") || "fast";
-          rotoModeSeg.querySelectorAll(".band-btn").forEach(function (x) { x.classList.toggle("active", x === b); });
-          syncRotoModeUI();
-        });
-      });
-    }
+    bindModelDropdown(
+      "roto-model-dd",
+      "roto",
+      ROTO_MODEL_GROUPS,
+      "roto-status-txt",
+      "aether_roto_model_v1",
+      rotoState,
+      "isnet_anime",
+      function (info, persist) {
+        rotoState.precision = (info.id === "isnet_anime") ? "anime" : "fast";
+        if (persist) {
+          rotoState.masksByFrame = {};
+          rotoState.maskImg = null;
+          drawRotoCanvas();
+          if (rotoState.frameTmpPath && getTotalPointsCount() > 0) {
+            runBrushMaskPreview();
+          }
+        }
+      }
+    );
 
     if (rotoDevSeg) {
       syncRotoDeviceSeg();
@@ -5768,21 +5862,6 @@
           if (rotoState.running) return;
           rotoState.format = b.getAttribute("data-rfmt") || "rgba";
           rotoFmtSeg.querySelectorAll(".band-btn").forEach(function (x) { x.classList.toggle("active", x === b); });
-        });
-      });
-    }
-
-    if (rotoPrecSeg) {
-      rotoPrecSeg.querySelectorAll(".band-btn").forEach(function (b) {
-        b.addEventListener("click", function () {
-          if (rotoState.running) return;
-          rotoState.precision = (b.getAttribute("data-rprec") === "anime") ? "anime" : "fast";
-          writeStore("aether_roto_prec_v1", rotoState.precision);
-          rotoState.masksByFrame = {};
-          syncRotoModeUI();
-          if (rotoState.mode === "brush" && rotoState.frameTmpPath && getTotalPointsCount() > 0) {
-            runBrushMaskPreview();
-          }
         });
       });
     }
@@ -6043,6 +6122,11 @@
               if (m) {
                 var p = parseInt(m[1], 10);
                 setRotoProg(Math.min(97, Math.round(18 + p * 0.79)), m[2]);
+                if (/DOWNLOADING/i.test(m[2])) {
+                  showRotoDlProgress(p, m[2]);
+                } else {
+                  hideRotoDlModal();
+                }
               }
             }
           });

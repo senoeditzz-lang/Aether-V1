@@ -635,27 +635,17 @@
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">05</span> SMART ROTO</span>
             <div class="head-chips">
-              <span class="badge-tag badge-accent" id="roto-engine-badge">RVM FP16</span>
+              <div class="band-seg roto-dev-seg" id="roto-dev-seg" title="Select AI Processor (GPU DirectML recommended for GTX 1650+)">
+                <button type="button" class="band-btn active" data-rdev="gpu">GPU</button>
+                <button type="button" class="band-btn" data-rdev="cpu">CPU</button>
+              </div>
               <button type="button" class="chip-toggle is-on" id="btn-roto-trackmatte" title="Auto-import and apply as Track Matte in After Effects">AUTO MATTE</button>
             </div>
           </div>
 
-          <div class="roto-top-opts">
-            <div class="band-seg roto-mode-seg" id="roto-mode-seg" title="Select Roto Engine Mode">
-              <button type="button" class="band-btn active" data-rmode="fast">FAST / AUTO</button>
-              <button type="button" class="band-btn" data-rmode="brush">SMART BRUSH</button>
-            </div>
-            <div class="band-seg roto-dev-seg" id="roto-prec-seg" title="FAST = quick RVM/EdgeTAM mask; ANIME HQ = 1024p ISNet-Anime spiky hair &amp; lineart precision">
-              <button type="button" class="band-btn active" data-rprec="fast">FAST</button>
-              <button type="button" class="band-btn" data-rprec="anime">ANIME HQ</button>
-            </div>
-            <div class="band-seg roto-dev-seg" id="roto-dev-seg" title="Select AI Processor (GPU DirectML recommended for GTX 1650+)">
-              <button type="button" class="band-btn active" data-rdev="gpu">GPU</button>
-              <button type="button" class="band-btn" data-rdev="cpu">CPU</button>
-            </div>
-          </div>
+          <div class="ai-dd" id="roto-model-dd"></div>
 
-          <div class="roto-brush-panel" id="roto-brush-panel" hidden>
+          <div class="roto-brush-panel" id="roto-brush-panel">
             <div class="df-roi-row">
               <button type="button" class="btn-dark df-subj-btn" id="btn-roto-capture" title="Load AE layer frame &amp; timeline scrubber to paint Keep (+) / Remove (-) strokes">
                 <span class="dot-icon dot-icon-sm" data-icon="target"></span>
@@ -2050,6 +2040,27 @@
           <button type="button" class="icon-sq modal-close" id="btn-ai-model-close" title="Close">&#10005;</button>
         </div>
         <div class="ai-model-list" id="ai-model-list"></div>
+      </div>
+    </div>
+
+    <!-- Roto Model Download Modal -->
+    <div class="modal-backdrop" id="roto-dl-modal" aria-hidden="true">
+      <div class="modal-box ai-model-modal-card" style="width:min(320px,92vw);">
+        <div class="modal-head">
+          <span class="modal-title" id="roto-dl-title">DOWNLOADING ROTO MODEL</span>
+          <button type="button" class="icon-sq modal-close" id="btn-roto-dl-close" title="Hide">&#10005;</button>
+        </div>
+        <div class="prog-meta" style="margin-top:2px;">
+          <span id="roto-dl-status">PREPARING DOWNLOAD...</span>
+          <span class="mono-accent" id="roto-dl-pct">0%</span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-fill" id="roto-dl-fill"></div>
+        </div>
+        <div class="modal-actions" id="roto-dl-actions" style="display:none;margin-top:6px;">
+          <button type="button" class="btn-dark flex-1" id="btn-roto-dl-hide">Close</button>
+          <button type="button" class="btn-accent flex-1" id="btn-roto-dl-retry">Retry</button>
+        </div>
       </div>
     </div>
 

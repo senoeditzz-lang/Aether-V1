@@ -94,23 +94,39 @@ def active_ep_label(sess):
 def download_file_stream(url, dest_path, label, base_pct=5, span_pct=20):
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
     part = dest_path + ".part"
-    req = urllib.request.Request(url, headers={"User-Agent": "Aether-Core/2.0"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        total = int(resp.headers.get("Content-Length") or 0)
-        done = 0
-        with open(part, "wb") as out:
-            while True:
-                chunk = resp.read(262144)
-                if not chunk:
-                    break
-                out.write(chunk)
-                done += len(chunk)
-                if total > 0:
-                    pct = base_pct + int(span_pct * min(1.0, done / float(total)))
-                    progress(pct, f"DOWNLOADING {label} ({done // (1024 * 1024)}/{max(1, total // (1024 * 1024))} MB)...")
-    if os.path.exists(dest_path):
-        os.remove(dest_path)
-    os.replace(part, dest_path)
+    urls = [url]
+    if "huggingface.co/" in url:
+        urls.append(url.replace("huggingface.co/", "hf-mirror.com/"))
+    last_err = None
+    for try_url in urls:
+        for attempt in range(2):
+            try:
+                req = urllib.request.Request(try_url, headers={"User-Agent": "Aether-Core/2.0"})
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    total = int(resp.headers.get("Content-Length") or 0)
+                    done = 0
+                    with open(part, "wb") as out:
+                        while True:
+                            chunk = resp.read(262144)
+                            if not chunk:
+                                break
+                            out.write(chunk)
+                            done += len(chunk)
+                            if total > 0:
+                                pct = base_pct + int(span_pct * min(1.0, done / float(total)))
+                                progress(pct, f"DOWNLOADING {label} ({done // (1024 * 1024)}/{max(1, total // (1024 * 1024))} MB)...")
+                if os.path.exists(dest_path):
+                    os.remove(dest_path)
+                os.replace(part, dest_path)
+                return
+            except Exception as exc:
+                last_err = exc
+                try:
+                    if os.path.exists(part):
+                        os.remove(part)
+                except Exception:
+                    pass
+    raise RuntimeError(f"Failed downloading {label}: {last_err}")
 
 
 def ensure_rvm_model():
@@ -124,12 +140,25 @@ def ensure_rvm_model():
 
 
 def ensure_isnet_anime():
-    existing = find_core_file("models", "roto", "isnetis.onnx", min_size=50000000)
+    existing = find_core_file("models", "roto", "isnet_anime", "isnetis.onnx", min_size=50000000)
+    if not existing:
+        existing = find_core_file("models", "roto", "isnetis.onnx", min_size=50000000)
     if existing:
+        model_dir = os.path.dirname(existing)
+        ready = os.path.join(model_dir, ".ready.json")
+        if not os.path.exists(ready) and os.path.basename(model_dir) == "isnet_anime":
+            try:
+                with open(ready, "w", encoding="utf-8") as fh:
+                    json.dump({"id": "isnet_anime", "task": "roto", "deps_ok": True}, fh)
+            except Exception:
+                pass
         return existing
-    dest = os.path.join(get_writable_core_dir("models", "roto"), "isnetis.onnx")
+    model_dir = get_writable_core_dir("models", "roto", "isnet_anime")
+    dest = os.path.join(model_dir, "isnetis.onnx")
     progress(6, "DOWNLOADING ISNET-ANIME 1024P...")
-    download_file_stream(ISNET_ANIME_URL, dest, "ISNET-ANIME", base_pct=6, span_pct=20)
+    download_file_stream(ISNET_ANIME_URL, dest, "ISNET-ANIME 1024P", base_pct=6, span_pct=20)
+    with open(os.path.join(model_dir, ".ready.json"), "w", encoding="utf-8") as fh:
+        json.dump({"id": "isnet_anime", "task": "roto", "deps_ok": True}, fh)
     return dest
 
 
@@ -137,7 +166,11 @@ class IsnetAnimeRunner:
     """1024x1024 ISNet-Anime ONNX high-precision character & spiky-hair matter (DirectML GPU / CPU)."""
 
     def __init__(self, model_path, device="gpu"):
-        self.sess = make_ort_session(model_path, device=device)
+        self.model_path = model_path
+        try:
+            self.sess = make_ort_session(model_path, device=device)
+        except Exception:
+            self.sess = make_ort_session(model_path, device="cpu")
         self.ep_label = active_ep_label(self.sess)
         self.in_name = self.sess.get_inputs()[0].name
         self.out_name = self.sess.get_outputs()[0].name
@@ -153,7 +186,12 @@ class IsnetAnimeRunner:
         x0 = (1024 - nw) // 2
         canvas[y0 : y0 + nh, x0 : x0 + nw] = resized
         inp = np.transpose(canvas, (2, 0, 1))[None, ...].astype(np.float32)
-        out = self.sess.run([self.out_name], {self.in_name: inp})[0]
+        try:
+            out = self.sess.run([self.out_name], {self.in_name: inp})[0]
+        except Exception:
+            self.sess = make_ort_session(self.model_path, device="cpu")
+            self.ep_label = active_ep_label(self.sess)
+            out = self.sess.run([self.out_name], {self.in_name: inp})[0]
         pred = np.squeeze(out).astype(np.float32)
         if pred.min() < 0.0 or pred.max() > 1.0:
             pred = 1.0 / (1.0 + np.exp(-np.clip(pred, -12.0, 12.0)))
