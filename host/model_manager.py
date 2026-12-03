@@ -380,9 +380,34 @@ def clear_model_cache():
     return get_cache_stats()
 
 
+def delete_model(task, model_id):
+    if not task or not model_id:
+        raise ValueError("Missing task or model_id")
+    safe_task = os.path.basename(str(task).strip())
+    safe_id = os.path.basename(str(model_id).strip())
+    if safe_task == "rife":
+        safe_id = RIFE_ALIASES.get(safe_id, safe_id)
+    models_root = get_writable_core_dir("models")
+    target_dir = os.path.join(models_root, safe_task, safe_id)
+    if os.path.isdir(target_dir):
+        shutil.rmtree(target_dir, ignore_errors=True)
+    # Also remove legacy loose file if present
+    spec = MODEL_CATALOG.get(safe_task, {}).get(safe_id, {})
+    for leg in spec.get("legacy", []):
+        lp = os.path.join(models_root, leg)
+        if os.path.isfile(lp):
+            try:
+                os.remove(lp)
+            except OSError:
+                pass
+    return get_cache_stats()
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "stats"
     if cmd == "clear":
         print(json.dumps(clear_model_cache()))
+    elif cmd == "delete" and len(sys.argv) >= 4:
+        print(json.dumps(delete_model(sys.argv[2], sys.argv[3])))
     else:
         print(json.dumps(get_cache_stats()))
