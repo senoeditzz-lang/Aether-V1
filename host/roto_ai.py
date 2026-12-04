@@ -1023,9 +1023,14 @@ def run_video(args):
                     cur_low, cur_log = seg.segment_logits(frame, cur_pts, prev_logits=use_prior)
                 prev_small = cur_small
 
-                alpha = refine_matte_fullres(frame, cur_log)
                 if isnet is not None:
-                    alpha = isnet.infer_crop(frame, alpha)
+                    coarse_full = np.asarray(
+                        Image.fromarray(cur_low.astype(np.float32), mode="F").resize((w, h), Image.BILINEAR),
+                        dtype=np.float32,
+                    )
+                    alpha = isnet.infer_crop(frame, coarse_full)
+                else:
+                    alpha = refine_matte_fullres(frame, cur_log)
                 writer.write_frame(frame, alpha)
                 done += 1
                 if est_total > 0 and ((done % 2) == 0 or done == est_total):
@@ -1042,14 +1047,35 @@ def run_video(args):
 
 
 def run_server(args):
-    """Stateful interactive Roto Brush worker: keeps EdgeTAM hot in GPU & propagates seamlessly frame-to-frame."""
+    """Stateful interactive Roto Brush worker: keeps EdgeTAM hot in GPU & auto-exits after 65s idle or stdin EOF."""
+    import queue
+    import threading
+
     enc_p, dec_p = ensure_edgetam_dml()
     seg = EdgeTamSegmenter(enc_p, dec_p, device=args.device)
     isnet_cache = {"runner": None}
     tracked = {}  # frameIdx -> {"low": float32[256,256], "log": float16[256,256], "pts": [(x,y,lbl),...]}
     print(json.dumps({"event": "ready", "backend": seg.backend_name}), flush=True)
 
-    for raw_line in sys.stdin:
+    q_in = queue.Queue()
+
+    def _reader():
+        try:
+            for raw in sys.stdin:
+                q_in.put(raw)
+        except Exception:
+            pass
+        q_in.put(None)
+
+    threading.Thread(target=_reader, daemon=True).start()
+
+    while True:
+        try:
+            raw_line = q_in.get(timeout=65.0)
+        except queue.Empty:
+            break
+        if raw_line is None:
+            break
         line = raw_line.strip()
         if not line:
             continue
@@ -1111,11 +1137,16 @@ def run_server(args):
                     continue
 
                 tracked[fidx] = {"low": low.astype(np.float32), "log": log.astype(np.float16), "pts": eff_pts}
-                alpha = refine_matte_fullres(rgb, log)
                 if str(msg.get("precision", "fast")).lower() == "anime":
                     if isnet_cache["runner"] is None:
                         isnet_cache["runner"] = IsnetAnimeRunner(ensure_isnet_anime(), device=args.device)
-                    alpha = isnet_cache["runner"].infer_crop(rgb, alpha)
+                    coarse_full = np.asarray(
+                        Image.fromarray(low.astype(np.float32), mode="F").resize((rgb.shape[1], rgb.shape[0]), Image.BILINEAR),
+                        dtype=np.float32,
+                    )
+                    alpha = isnet_cache["runner"].infer_crop(rgb, coarse_full)
+                else:
+                    alpha = refine_matte_fullres(rgb, log)
                 clean_rgb = decontaminate_rgba_edges(rgb, alpha)
                 cutout = np.empty((alpha.shape[0], alpha.shape[1], 4), dtype=np.uint8)
                 cutout[..., :3] = clean_rgb

@@ -432,7 +432,7 @@
     modalEditIndex: -1,
     modalTargetLibId: "",
     modalEditCurveId: "",
-    dfSmallMov: false,
+    dfSmallMov: true,
     dfSubjectROI: null, // null | { x0, y0, x1, y1 } normalized 0..1 comp space
     dfRunning: false,
     dfAbort: false,
@@ -1565,7 +1565,8 @@
   document.querySelectorAll("[data-create]").forEach(function (btn) {
     btn.addEventListener("click", function (e) {
       var type = btn.getAttribute("data-create");
-      var parentMode = !isShiftActive(e);
+      var shift = isShiftActive(e);
+      var parentMode = (type === "null") ? !shift : shift;
       runJSX('Aether.createLayer("' + type + '", true, ' + parentMode + ")");
     });
   });
@@ -2047,9 +2048,13 @@
     setStatus("Subject box cleared.", "ok");
   });
 
+  var savedSmall = readStore("aether_df_small_v1");
+  state.dfSmallMov = (savedSmall === null || savedSmall === undefined || savedSmall === "") ? true : (savedSmall === "1");
+  if (dfSmallBtn) dfSmallBtn.classList.toggle("is-on", state.dfSmallMov);
   dfSmallBtn.addEventListener("click", function () {
     state.dfSmallMov = !state.dfSmallMov;
     dfSmallBtn.classList.toggle("is-on", state.dfSmallMov);
+    writeStore("aether_df_small_v1", state.dfSmallMov ? "1" : "0");
   });
 
   dfSubjBtn.addEventListener("click", function () {
@@ -2121,7 +2126,16 @@
     waitReady: []
   };
 
+  var dfIdleTimer = 0;
+  function bumpDFIdleTimer() {
+    clearTimeout(dfIdleTimer);
+    dfIdleTimer = setTimeout(function () {
+      if (!state.dfRunning) killDFDaemon();
+    }, 120000);
+  }
+
   function killDFDaemon() {
+    clearTimeout(dfIdleTimer);
     if (dfDaemon.proc) {
       try { dfDaemon.proc.kill(); } catch (e) {}
     }
@@ -2140,6 +2154,9 @@
   }
 
   window.addEventListener("beforeunload", killDFDaemon);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && !state.dfRunning) killDFDaemon();
+  });
 
   function startDFDaemon(cbReady) {
     var pyTool = findDFPython();
@@ -2197,6 +2214,7 @@
         return;
       }
       dfDaemon.pending = onResult;
+      bumpDFIdleTimer();
       try {
         dfDaemon.proc.stdin.write(JSON.stringify(job) + "\n");
       } catch (eW) {
@@ -2302,10 +2320,8 @@
             ? "[" + [roi.x0, roi.y0, roi.x1, roi.y1].map(function (n) { return n.toFixed(4); }).join(",") + "]"
             : "null";
 
-          if (!pyTool || !clip.usePython) {
-            runJSXFallback(clip, roiArg);
-            return;
-          }
+          runJSXFallback(clip, roiArg);
+          return;
 
           runJSX(
             "Aether.dfPrepareClip(" + clip.index + ", " + roiArg + ")",
@@ -2327,6 +2343,8 @@
                   src_h: prep.srcHeight || 0,
                   roi: lRoi,
                   small: state.dfSmallMov ? 1 : 0,
+                  ai: state.dfAiMode ? 1 : 0,
+                  subj_pt: (state.dfAiMode && state.dfSubjectPt) ? [state.dfSubjectPt.x, state.dfSubjectPt.y] : null,
                   stretch: prep.stretchFactor || 1
                 },
                 function (parsed) {
@@ -4909,9 +4927,8 @@
           row.appendChild(title);
           row.appendChild(engBadge);
 
-          var showMeta = isCached || isSel || taskName === "roto";
           var metaRow = null;
-          if (showMeta) {
+          if (isCached || isSel) {
             metaRow = document.createElement("span");
             metaRow.className = "ai-dd-opt-meta";
             if (isCached) {
@@ -4920,25 +4937,6 @@
               cBadge.className = "ai-dd-cached";
               cBadge.textContent = (cachedMb !== null && cachedMb > 0) ? ("CACHED · " + cachedMb + " MB") : "CACHED";
               metaRow.appendChild(cBadge);
-            } else if (taskName === "roto") {
-              var dlBtn = document.createElement("button");
-              dlBtn.type = "button";
-              dlBtn.className = "ai-dd-dl";
-              dlBtn.textContent = "Download";
-              dlBtn.title = "Download " + it.name + " before using Smart Brush";
-              dlBtn.addEventListener("click", function (ev) {
-                ev.stopPropagation();
-                if (dlBtn.disabled) return;
-                dlBtn.disabled = true;
-                dlBtn.textContent = "Downloading...";
-                downloadRotoModel(it.id, function () {
-                  renderModalList();
-                }, function () {
-                  dlBtn.disabled = false;
-                  dlBtn.textContent = "Download";
-                });
-              });
-              metaRow.appendChild(dlBtn);
             }
             if (isSel) {
               var chk = document.createElement("span");
@@ -5727,8 +5725,28 @@
       return true;
     }
 
+    var rotoIdleTimer = 0;
+    function bumpRotoIdleTimer() {
+      clearTimeout(rotoIdleTimer);
+      rotoIdleTimer = setTimeout(function () {
+        if (!rotoState.running && !rotoState.propagating) stopPreviewServer();
+      }, 60000);
+    }
+
+    document.querySelectorAll(".main-tab").forEach(function (tabBtn) {
+      tabBtn.addEventListener("click", function () {
+        if (tabBtn.getAttribute("data-main") !== "ai" && !rotoState.running) {
+          stopPreviewServer();
+        }
+      });
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden && !rotoState.running) stopPreviewServer();
+    });
+
     function sendServerCmd(obj, onResult) {
       if (!ensurePreviewServer()) return false;
+      bumpRotoIdleTimer();
       if (onResult) {
         var reqId = ++rotoState.srvReqSeq;
         obj.reqId = reqId;
@@ -5759,6 +5777,17 @@
       var fs = req("fs"), path = req("path"), os = req("os");
       if (!rotoState.frameTmpPath || !fs.existsSync(rotoState.frameTmpPath)) { if (onDone) onDone(); return; }
 
+      var needEdgeTam = !isAiModelCached("roto", "edgetam_dml");
+      var needIsnet = (rotoState.precision === "anime") && !isAiModelCached("roto", "isnet_anime");
+      if (needEdgeTam || needIsnet) {
+        downloadRotoModel(rotoState.model, function () {
+          runBrushMaskPreview(onDone);
+        }, function () {
+          if (onDone) onDone();
+        });
+        return;
+      }
+
       var frameAtRun = rotoState.refFrame;
       var direct = getCurrentStrokes();
       var maskOut = path.join(os.tmpdir(), "aether_roto_mask_" + Date.now() + "_" + frameAtRun + ".png");
@@ -5788,6 +5817,14 @@
           var mImg = new Image();
           mImg.onload = function () {
             rotoState.masksByFrame[frameAtRun] = mImg;
+            var mKeys = Object.keys(rotoState.masksByFrame);
+            if (mKeys.length > 15) {
+              for (var kIdx = 0; kIdx < mKeys.length - 15; kIdx++) {
+                if (Number(mKeys[kIdx]) !== rotoState.refFrame) {
+                  delete rotoState.masksByFrame[mKeys[kIdx]];
+                }
+              }
+            }
             if (frameAtRun === rotoState.refFrame) {
               rotoState.maskImg = mImg;
               drawRotoCanvas();
@@ -5844,6 +5881,9 @@
           rotoState.previewAspect = (data.width && data.height) ? (data.width / data.height) : (img.width / img.height || (16 / 9));
           syncBrushFrameUI();
           drawRotoCanvas();
+          if (isAiModelCached("roto", "edgetam_dml") && (rotoState.precision !== "anime" || isAiModelCached("roto", "isnet_anime"))) {
+            ensurePreviewServer();
+          }
           if (getTotalPointsCount() > 0 && !rotoState.masksByFrame[rotoState.refFrame]) {
             runBrushMaskPreview(function () { if (onPreviewReady) onPreviewReady(true); });
           } else {
@@ -5934,13 +5974,37 @@
       }
     );
 
+    function resetRotoPreview() {
+      clearTimeout(rotoState.propTimer);
+      clearTimeout(rotoState.seekTimer);
+      clearTimeout(rotoState.previewTimer);
+      rotoState.propagating = false;
+      if (rotoPropBtn) {
+        rotoPropBtn.classList.remove("is-on");
+        rotoPropBtn.textContent = "▶ TRACK";
+      }
+      rotoState.keyframes = {};
+      rotoState.masksByFrame = {};
+      rotoState.previewImg = null;
+      rotoState.maskImg = null;
+      rotoState.hasActiveLayer = false;
+      stopPreviewServer();
+      cleanupTempPreviewFiles();
+      syncBrushFrameUI();
+      drawRotoCanvas();
+    }
+
     if (rotoDevSeg) {
       syncRotoDeviceSeg();
       rotoDevSeg.querySelectorAll(".band-btn").forEach(function (b) {
         b.addEventListener("click", function () {
           if (rotoState.running) return;
-          rotoState.device = (b.getAttribute("data-rdev") === "cpu") ? "cpu" : "gpu";
-          writeStore("aether_roto_dev_v1", rotoState.device);
+          var nextDev = (b.getAttribute("data-rdev") === "cpu") ? "cpu" : "gpu";
+          if (nextDev !== rotoState.device) {
+            rotoState.device = nextDev;
+            writeStore("aether_roto_dev_v1", rotoState.device);
+            stopPreviewServer();
+          }
           syncRotoDeviceSeg();
           syncRotoModeUI();
         });
@@ -5998,18 +6062,10 @@
     if (rotoRefBtn) rotoRefBtn.addEventListener("click", function () { captureRotoFrame(-1, true); });
 
     if (rotoClrBtn) {
-      rotoClrBtn.addEventListener("click", function (e) {
-        if (isShiftActive(e)) {
-          rotoState.keyframes = {};
-          rotoState.masksByFrame = {};
-          sendServerCmd({ cmd: "reset" });
-        } else {
-          setCurrentStrokes([]);
-          delete rotoState.masksByFrame[rotoState.refFrame];
-        }
-        rotoState.maskImg = null;
-        syncBrushFrameUI();
-        drawRotoCanvas();
+      rotoClrBtn.title = "Reset preview & free GPU memory";
+      rotoClrBtn.addEventListener("click", function () {
+        resetRotoPreview();
+        syncRotoModeUI();
       });
     }
 
@@ -6245,7 +6301,7 @@
             runJSX(
               'Aether.importRotoClip("' + escPath + '", ' + info.layerIndex + ', "' + rotoState.format + '", ' + rotoState.autoTrackMatte + ')',
               function (impRes) {
-                rotoState.hasActiveLayer = true;
+                resetRotoPreview();
                 setRotoRunning(false);
                 var updated = Boolean(impRes && impRes.updated);
                 setRotoProg(100, updated

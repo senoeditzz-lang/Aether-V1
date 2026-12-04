@@ -846,6 +846,16 @@ var Aether = (function () {
     } catch (eShift) {}
   }
 
+  var AETHER_LAYER_LABELS = {
+    "null": 1,
+    "solid": 1,
+    "camera": 1,
+    "light": 6,
+    "adjustment": 7,
+    "shape": 8,
+    "text": 14
+  };
+
   function createSingleMatchedLayer(ctx, type, src, matchSel, parentMode) {
     var comp = ctx.comp;
     var fd = ctx.fd;
@@ -856,12 +866,15 @@ var Aether = (function () {
     var compTime = ctx.time;
 
     var doMatch = Boolean(matchSel && src);
-    var srcIn = doMatch ? src.inPoint : 0;
-    var srcOut = doMatch ? src.outPoint : compDur;
+    var workStart = comp.workAreaStart;
+    var workEnd = Math.min(compDur, workStart + comp.workAreaDuration);
+    if (workEnd <= workStart) { workStart = 0; workEnd = compDur; }
+    var srcIn = doMatch ? src.inPoint : workStart;
+    var srcOut = doMatch ? src.outPoint : workEnd;
     if (srcOut <= srcIn) srcOut = srcIn + fd;
     // Ensure solid/null source duration covers up to srcOut without shifting startTime
-    var reqDur = doMatch ? Math.max(compDur, srcOut + fd) : compDur;
-    var sz = (doMatch && (type === "solid" || type === "adjustment")) ? resolveLayerSize(src, compW, compH, compTime) : { width: compW, height: compH };
+    var reqDur = Math.max(compDur, srcOut + fd);
+    var sz = { width: compW, height: compH };
 
     // Walk up to top-most parent so new layers & Null controllers sit cleanly above the rig
     var topTarget = src;
@@ -882,16 +895,7 @@ var Aether = (function () {
         if (is3D) newLayer.threeDLayer = true;
         var ntf = newLayer.property("ADBE Transform Group");
         ntf.property("ADBE Anchor Point").setValue(is3D ? [50, 50, 0] : [50, 50]);
-        if (refFor3D && parentMode) {
-          var p = null;
-          if (refFor3D instanceof CameraLayer) {
-            try { p = refFor3D.property("ADBE Transform Group").property("ADBE Anchor Point").valueAtTime(compTime, false); } catch (ePoi) {}
-          }
-          if (!p) p = getLayerPos(refFor3D, compTime);
-          if (p && p.length >= 2) {
-            ntf.property("ADBE Position").setValue(is3D ? [p[0], p[1], p.length >= 3 ? p[2] : 0] : [p[0], p[1]]);
-          }
-        }
+        ntf.property("ADBE Position").setValue(is3D ? [compW / 2, compH / 2, 0] : [compW / 2, compH / 2]);
       } catch (eN) {}
     } else if (type === "text") {
       newLayer = comp.layers.addText("Text");
@@ -917,16 +921,21 @@ var Aether = (function () {
       newLayer = comp.layers.addCamera("Camera", [compW / 2, compH / 2]);
       try {
         var camTf = newLayer.property("ADBE Transform Group");
-        var camPos = camTf.property("ADBE Position").value;
-        camTf.property("ADBE Position").setValue([compW / 2, compH / 2, camPos && camPos.length >= 3 ? camPos[2] : -2666.67]);
+        var camZoomProp = newLayer.property("ADBE Camera Options Group").property("ADBE Camera Zoom");
+        var camZ = camZoomProp ? -camZoomProp.value : -2666.67;
+        camTf.property("ADBE Position").setValue([compW / 2, compH / 2, camZ]);
       } catch (eCam) {}
     } else {
       return null;
     }
 
-    if (doMatch) {
-      applyLayerTimingBounds(newLayer, srcIn, srcOut);
-    }
+    try {
+      if (AETHER_LAYER_LABELS[type] !== undefined) {
+        newLayer.label = AETHER_LAYER_LABELS[type];
+      }
+    } catch (eLbl) {}
+
+    applyLayerTimingBounds(newLayer, srcIn, srcOut);
 
     if (src && src !== newLayer) {
       var placeRef = topTarget || src;
@@ -973,22 +982,26 @@ var Aether = (function () {
                 var p0 = ctf.property("ADBE Position_0");
                 var p1 = ctf.property("ADBE Position_1");
                 var p2 = placeRef.threeDLayer ? ctf.property("ADBE Position_2") : null;
-                if (p0.numKeys === 0 && p1.numKeys === 0 && (!p2 || p2.numKeys === 0)) {
-                  p0.setValue(ax);
-                  p1.setValue(ay);
-                  if (p2) p2.setValue(az);
+                if (p0.numKeys === 0 && p1.numKeys === 0 && (!p2 || p2.numKeys === 0) && prePos && prePos.length >= 2) {
+                  p0.setValue(ax + (prePos[0] - nx));
+                  p1.setValue(ay + (prePos[1] - ny));
+                  if (p2) p2.setValue(az + ((prePos.length >= 3 ? prePos[2] : 0) - nz));
                 } else {
                   shiftLayerPosAfterNullParent(placeRef, ax - nx, ay - ny, az - nz);
                 }
-              } else if (cPos.numKeys === 0) {
-                cPos.setValue(placeRef.threeDLayer ? [ax, ay, az] : [ax, ay]);
+              } else if (cPos.numKeys === 0 && prePos && prePos.length >= 2) {
+                cPos.setValue(
+                  placeRef.threeDLayer
+                    ? [ax + (prePos[0] - nx), ay + (prePos[1] - ny), az + ((prePos.length >= 3 ? prePos[2] : 0) - nz)]
+                    : [ax + (prePos[0] - nx), ay + (prePos[1] - ny)]
+                );
               } else {
                 shiftLayerPosAfterNullParent(placeRef, ax - nx, ay - ny, az - nz);
               }
             } catch (eNP) {}
           }
-        } else if (type !== "camera" && type !== "light") {
-          safeSetParentKeepXform(newLayer, src, compTime);
+        } else if (!src.locked) {
+          safeSetParentKeepXform(src, newLayer, compTime);
         }
       }
     }
@@ -1191,9 +1204,19 @@ var Aether = (function () {
     }
     var nfd = newComp.frameDuration > 0 ? newComp.frameDuration : fd;
     var frameCount = Math.max(1, Math.round(rawDur / nfd));
-    newComp.duration = frameCount * nfd + nfd * 0.001;
-    if (newComp.duration + 1e-5 < rawDur) {
-      newComp.duration = newComp.duration + nfd;
+    newComp.duration = frameCount * nfd;
+    // Never leave an empty tail frame beyond the inner footage's actual content
+    if (newComp.numLayers === 1) {
+      var onlyLyr = newComp.layer(1);
+      try {
+        if (onlyLyr.inPoint > 0 && onlyLyr.inPoint < nfd * 0.99) {
+          onlyLyr.inPoint = 0;
+        }
+        var maxContentFrames = Math.max(1, Math.floor((onlyLyr.outPoint + nfd * 0.05) / nfd));
+        if (maxContentFrames * nfd < newComp.duration - nfd * 0.1) {
+          newComp.duration = maxContentFrames * nfd;
+        }
+      } catch (eEdge) {}
     }
     newComp.workAreaStart = 0;
     newComp.workAreaDuration = newComp.duration;
@@ -2058,158 +2081,173 @@ var Aether = (function () {
     if (!layer.width || !layer.height) return fail("Layer has zero dimensions.");
 
     var fd = comp.frameDuration;
+    var startT = layer.inPoint;
+    var endT = layer.outPoint;
+    var totalFrames = Math.floor((endT - startT) / fd + 1e-6);
+    if (totalFrames < 2) return ok("Clip too short.", { removed: 0 });
 
-    app.beginUndoGroup("Aether: Dead Frame Remover");
-    try {
-      // Reset existing time remap before capturing source span
-      if (layer.timeRemapEnabled) layer.timeRemapEnabled = false;
-      removeEffectByName(layer, "__AetherDFProbe");
-      removeEffectByName(layer, "__AetherDFRef");
+    var stretchFactor = (Math.abs(layer.stretch) > 0.01) ? (100.0 / layer.stretch) : 1.0;
+    var hasROI = Boolean((roiBox && roiBox.length === 4));
+    var subjMaskInfo = !hasROI ? findSubjectMask(layer) : null;
+    var useMaskROI = Boolean(!hasROI && subjMaskInfo && subjMaskInfo.mask.name === "__AetherSubject");
+    var firstThresh = (startT + fd * 0.5).toFixed(6);
 
-      var startT = layer.inPoint;
-      var endT = layer.outPoint;
-      var totalFrames = Math.floor((endT - startT) / fd + 0.0001);
-      if (totalFrames < 2) return ok("Clip too short.", { removed: 0 });
-
-      var stretchFactor = (Math.abs(layer.stretch) > 0.01) ? (100.0 / layer.stretch) : 1.0;
-
-      var hasROI = Boolean((roiBox && roiBox.length === 4));
-      var subjMaskInfo = !hasROI ? findSubjectMask(layer) : null;
-      var useMaskROI = Boolean(!hasROI && subjMaskInfo && subjMaskInfo.mask.name === "__AetherSubject");
-      var scopedROI = hasROI || useMaskROI;
-
-      var cols = scopedROI ? 8 : 9;
-      var rows = scopedROI ? 6 : 7;
-      var radDivX = "22.0";
-      var radDivY = "18.0";
-      var meanGate = smallMov ? "0.0085" : "0.013";
-      var cellGate = smallMov ? "0.013" : "0.020";
-      var firstThresh = (startT + fd * 0.5).toFixed(6);
-
-      var roiHeader = "";
-      var roiPointFilter = "";
-      if (hasROI) {
-        var nx0 = clamp(Number(roiBox[0]), 0, 1);
-        var ny0 = clamp(Number(roiBox[1]), 0, 1);
-        var nx1 = clamp(Number(roiBox[2]), 0, 1);
-        var ny1 = clamp(Number(roiBox[3]), 0, 1);
-        var cw = comp.width;
-        var ch = comp.height;
-        var cx0 = (nx0 * cw).toFixed(2);
-        var cy0 = (ny0 * ch).toFixed(2);
-        var cx1 = (nx1 * cw).toFixed(2);
-        var cy1 = (ny1 * ch).toFixed(2);
-
-        roiHeader =
-          "  var q0 = fromComp([" + cx0 + "," + cy0 + "]);\n" +
-          "  var q1 = fromComp([" + cx1 + "," + cy0 + "]);\n" +
-          "  var q2 = fromComp([" + cx1 + "," + cy1 + "]);\n" +
-          "  var q3 = fromComp([" + cx0 + "," + cy1 + "]);\n" +
-          "  var mPts = [[q0[0],q0[1]],[q1[0],q1[1]],[q2[0],q2[1]],[q3[0],q3[1]]];\n" +
-          "  var bx0 = w, bx1 = 0, by0 = h, by1 = 0;\n" +
-          "  for (var mi = 0; mi < 4; mi++) {\n" +
-          "    if (mPts[mi][0] < bx0) bx0 = mPts[mi][0];\n" +
-          "    if (mPts[mi][0] > bx1) bx1 = mPts[mi][0];\n" +
-          "    if (mPts[mi][1] < by0) by0 = mPts[mi][1];\n" +
-          "    if (mPts[mi][1] > by1) by1 = mPts[mi][1];\n" +
-          "  }\n" +
-          "  bx0 = Math.max(0, bx0); bx1 = Math.min(w, bx1);\n" +
-          "  by0 = Math.max(0, by0); by1 = Math.min(h, by1);\n" +
-          "  var bw = Math.max(4, bx1 - bx0), bh = Math.max(4, by1 - by0);\n" +
-          "  var ecx = bx0 + bw * 0.5, ecy = by0 + bh * 0.5, erx = Math.max(2, bw * 0.42), ery = Math.max(2, bh * 0.42);\n";
-        roiPointFilter =
-          "      var eu = (x - ecx) / erx, ev = (y - ecy) / ery;\n" +
-          "      if (eu * eu + ev * ev > 1.0) continue;\n";
-      } else if (useMaskROI) {
-        var mProp = subjMaskInfo.mask.property("ADBE Mask Shape");
-        var verts = mProp.value.vertices;
-        var bx0 = layer.width, bx1 = 0, by0 = layer.height, by1 = 0;
-        var vertStrs = [];
-        for (var vi = 0; vi < verts.length; vi++) {
-          var vx = verts[vi][0], vy = verts[vi][1];
-          if (vx < bx0) bx0 = vx; if (vx > bx1) bx1 = vx;
-          if (vy < by0) by0 = vy; if (vy > by1) by1 = vy;
-          vertStrs.push("[" + vx.toFixed(2) + "," + vy.toFixed(2) + "]");
-        }
-        bx0 = clamp(bx0, 0, layer.width); bx1 = clamp(bx1, 0, layer.width);
-        by0 = clamp(by0, 0, layer.height); by1 = clamp(by1, 0, layer.height);
-        roiHeader =
-          "  var mPts = [" + vertStrs.join(",") + "];\n" +
-          "  var bx0 = " + bx0.toFixed(2) + ", bw = " + Math.max(4, bx1 - bx0).toFixed(2) + ";\n" +
-          "  var by0 = " + by0.toFixed(2) + ", bh = " + Math.max(4, by1 - by0).toFixed(2) + ";\n";
-      } else {
-        roiHeader = "  var bx0 = 0, by0 = 0, bw = w, bh = h;\n";
+    var roiHeader = "";
+    if (hasROI) {
+      var nx0 = clamp(Number(roiBox[0]), 0, 1);
+      var ny0 = clamp(Number(roiBox[1]), 0, 1);
+      var nx1 = clamp(Number(roiBox[2]), 0, 1);
+      var ny1 = clamp(Number(roiBox[3]), 0, 1);
+      var cw = comp.width;
+      var ch = comp.height;
+      var cx0 = (nx0 * cw).toFixed(2);
+      var cy0 = (ny0 * ch).toFixed(2);
+      var cx1 = (nx1 * cw).toFixed(2);
+      var cy1 = (ny1 * ch).toFixed(2);
+      roiHeader =
+        "  var q0 = target.fromComp([" + cx0 + "," + cy0 + "]);\n" +
+        "  var q1 = target.fromComp([" + cx1 + "," + cy0 + "]);\n" +
+        "  var q2 = target.fromComp([" + cx1 + "," + cy1 + "]);\n" +
+        "  var q3 = target.fromComp([" + cx0 + "," + cy1 + "]);\n" +
+        "  var mPts = [[q0[0],q0[1]],[q1[0],q1[1]],[q2[0],q2[1]],[q3[0],q3[1]]];\n" +
+        "  var bx0 = w, bx1 = 0, by0 = h, by1 = 0;\n" +
+        "  for (var mi = 0; mi < 4; mi++) {\n" +
+        "    if (mPts[mi][0] < bx0) bx0 = mPts[mi][0];\n" +
+        "    if (mPts[mi][0] > bx1) bx1 = mPts[mi][0];\n" +
+        "    if (mPts[mi][1] < by0) by0 = mPts[mi][1];\n" +
+        "    if (mPts[mi][1] > by1) by1 = mPts[mi][1];\n" +
+        "  }\n" +
+        "  bx0 = Math.max(0, bx0); bx1 = Math.min(w, bx1);\n" +
+        "  by0 = Math.max(0, by0); by1 = Math.min(h, by1);\n" +
+        "  var bw = Math.max(4, bx1 - bx0), bh = Math.max(4, by1 - by0);\n";
+    } else if (useMaskROI) {
+      var mProp = subjMaskInfo.mask.property("ADBE Mask Shape");
+      var verts = mProp.value.vertices;
+      var bx0 = layer.width, bx1 = 0, by0 = layer.height, by1 = 0;
+      for (var vi = 0; vi < verts.length; vi++) {
+        var vx = verts[vi][0], vy = verts[vi][1];
+        if (vx < bx0) bx0 = vx; if (vx > bx1) bx1 = vx;
+        if (vy < by0) by0 = vy; if (vy > by1) by1 = vy;
       }
+      bx0 = clamp(bx0, 0, layer.width); bx1 = clamp(bx1, 0, layer.width);
+      by0 = clamp(by0, 0, layer.height); by1 = clamp(by1, 0, layer.height);
+      roiHeader =
+        "  var bx0 = " + bx0.toFixed(2) + ", bw = " + Math.max(4, bx1 - bx0).toFixed(2) + ";\n" +
+        "  var by0 = " + by0.toFixed(2) + ", bh = " + Math.max(4, by1 - by0).toFixed(2) + ";\n";
+    } else {
+      roiHeader = "  var bx0 = 0, by0 = 0, bw = w, bh = h;\n";
+    }
 
-      var fxParade = layer.property("ADBE Effect Parade");
-      var probeFx = fxParade.addProperty("ADBE Slider Control");
-      probeFx.name = "__AetherDFProbe";
-      var diffSlider = probeFx.property("ADBE Slider Control-0001");
+    // Evaluate sampleImage on a temporary text layer OUTSIDE the undo group
+    // so layer's Effects group is never mutated and Ctrl+Z never hits {invalid index in indexed group}.
+    var uniqueTimes = [];
+    var probeLyr = null;
+    try {
+      if (layer.timeRemapEnabled) layer.timeRemapEnabled = false;
+      layer.timeRemapEnabled = true;
+      var trInit = layer.property("ADBE Time Remapping");
+      var lastFrameT = startT + (totalFrames - 1) * fd;
+      if (lastFrameT + fd * 0.5 >= endT && totalFrames >= 2) {
+        lastFrameT = startT + (totalFrames - 2) * fd;
+      }
+      var startLockedVal = trInit.valueAtTime(startT, false);
+      var endLockedVal = trInit.valueAtTime(lastFrameT, false);
+      layer.timeRemapEnabled = false;
 
-      diffSlider.expression =
-        "var dt = thisComp.frameDuration;\n" +
-        "var res = 0;\n" +
-        "if (time > " + firstThresh + ") {\n" +
-        "  var w = width, h = height;\n" +
+      probeLyr = comp.layers.addText("");
+      probeLyr.enabled = false;
+      var targetIdx = layer.index; // layer shifted +1 when probeLyr was added at index 1
+      var diffSrc = probeLyr.property("Source Text");
+      var cols = smallMov ? 6 : 4;
+      var rows = smallMov ? 4 : 2;
+      var maxCellThr = smallMov ? 2.4 : 3.8;
+
+      diffSrc.expression =
+        "var target = thisComp.layer(" + targetIdx + ");\n" +
+        "var w = target.width, h = target.height;\n" +
         roiHeader +
-        "  var cols = " + cols + ", rows = " + rows + ";\n" +
-        "  var rad = [Math.max(1, bw / " + radDivX + "), Math.max(1, bh / " + radDivY + ")];\n" +
-        "  var cellGate = " + cellGate + ";\n" +
-        "  var vals = [], sumS = 0;\n" +
-        "  for (var r = 0; r < rows; r++) {\n" +
-        "    var y = by0 + bh * (r + 0.5) / rows;\n" +
-        "    for (var c = 0; c < cols; c++) {\n" +
-        "      var x = bx0 + bw * (c + 0.5) / cols;\n" +
-        roiPointFilter +
-        "      var c1 = sampleImage([x, y], rad, false, time);\n" +
-        "      var c2 = sampleImage([x, y], rad, false, time - dt);\n" +
-        "      var sd = ((c1[0]-c2[0])*0.299 + (c1[1]-c2[1])*0.587 + (c1[2]-c2[2])*0.114);\n" +
-        "      var dcol = (Math.abs(c1[0]-c2[0]) + Math.abs(c1[1]-c2[1]) + Math.abs(c1[2]-c2[2])) / 3 + Math.abs(c1[3]-c2[3]) * 0.5;\n" +
-        "      sumS += sd;\n" +
-        "      vals.push([sd, dcol]);\n" +
-        "    }\n" +
+        "var cols = " + cols + ", rows = " + rows + ";\n" +
+        "var stepX = bw / cols, stepY = bh / rows;\n" +
+        "var rad = [Math.max(1, stepX * 0.5), Math.max(1, stepY * 0.5)];\n" +
+        "var out = [];\n" +
+        "for (var r = 0; r < rows; r++) {\n" +
+        "  var posY = by0 + stepY * 0.5 + r * stepY;\n" +
+        "  for (var c = 0; c < cols; c++) {\n" +
+        "    var posX = bx0 + stepX * 0.5 + c * stepX;\n" +
+        "    var c1 = target.sampleImage([posX, posY], rad, false, time);\n" +
+        "    out.push((c1[0] * 255).toFixed(2));\n" +
+        "    out.push((c1[1] * 255).toFixed(2));\n" +
+        "    out.push((c1[2] * 255).toFixed(2));\n" +
         "  }\n" +
-        "  var tested = vals.length;\n" +
-        "  var meanShift = tested > 0 ? (sumS / tested) : 0;\n" +
-        "  var sumD = 0, hits = 0;\n" +
-        "  for (var vi = 0; vi < tested; vi++) {\n" +
-        "    var adj = Math.max(Math.abs(vals[vi][0] - meanShift), vals[vi][1] * 0.72);\n" +
-        "    sumD += adj;\n" +
-        "    if (adj >= cellGate) hits++;\n" +
-        "  }\n" +
-        "  var meanD = tested > 0 ? (sumD / tested) : 0;\n" +
-        "  var reqHits = tested > 0 ? Math.max(2, Math.floor(tested * 0.08)) : 3;\n" +
-        "  if (meanD >= " + meanGate + " || hits >= reqHits || Math.abs(meanShift) >= 0.085) res = 1;\n" +
         "}\n" +
-        "res;";
+        "out.join(',');";
 
-      var uniqueTimes = [];
+      var prevSamples = null;
       for (var f = 0; f < totalFrames; f++) {
         var t = startT + f * fd;
+        if (t + fd * 0.5 >= endT) break;
         var tSample = t + fd * 0.25;
-        var srcT = (t - layer.startTime) * stretchFactor + 0.0005;
+        var srcT = (t - layer.startTime) * stretchFactor + fd * 0.25;
+        if (srcT < startLockedVal) srcT = startLockedVal;
+        if (srcT > endLockedVal + fd * 0.05) srcT = endLockedVal + fd * 0.05;
 
-        if (f === 0) {
+        var rawStr = String(diffSrc.valueAtTime(tSample, false));
+        if (f === 0 && diffSrc.expressionError && diffSrc.expressionError.length > 0) {
+          throw new Error("Expression error: " + diffSrc.expressionError);
+        }
+        if (f === 0 && rawStr.indexOf(",") === -1) {
+          try { comp.time = tSample; } catch (eTm0) {}
+          rawStr = String(diffSrc.valueAtTime(tSample, false));
+        }
+        var parts = rawStr.split(",");
+        var curSamples = [];
+        for (var p = 0; p < parts.length; p++) {
+          curSamples.push(parseFloat(parts[p]) || 0);
+        }
+
+        if (f === 0 || prevSamples === null) {
           uniqueTimes.push(srcT);
+          prevSamples = curSamples;
           continue;
         }
 
-        var isUnique = diffSlider.valueAtTime(tSample, false);
-        if (f === 1 && diffSlider.expressionError && diffSlider.expressionError.length > 0) {
-          throw new Error("Expression error: " + diffSlider.expressionError);
+        var lenS = Math.min(curSamples.length, prevSamples.length);
+        var cellCnt = Math.floor(lenS / 3);
+        var meanShift = 0;
+        if (cellCnt > 0) {
+          var sumS = 0;
+          for (var s0 = 0; s0 + 2 < lenS; s0 += 3) {
+            sumS += ((curSamples[s0] - prevSamples[s0]) + (curSamples[s0 + 1] - prevSamples[s0 + 1]) + (curSamples[s0 + 2] - prevSamples[s0 + 2])) / 3.0;
+          }
+          meanShift = sumS / cellCnt;
         }
-        if (isUnique >= 0.5) {
+
+        var maxCellDiff = 0;
+        for (var s = 0; s + 2 < lenS; s += 3) {
+          var cd =
+            Math.abs((curSamples[s] - prevSamples[s]) - meanShift) +
+            Math.abs((curSamples[s + 1] - prevSamples[s + 1]) - meanShift) +
+            Math.abs((curSamples[s + 2] - prevSamples[s + 2]) - meanShift);
+          if (cd > maxCellDiff) maxCellDiff = cd;
+        }
+        if (maxCellDiff >= maxCellThr) {
           uniqueTimes.push(srcT);
+          prevSamples = curSamples;
         }
       }
-
-      removeEffectByName(layer, "__AetherDFProbe");
-
-      var removedCount = totalFrames - uniqueTimes.length;
-      if (removedCount <= 0) {
-        return ok("No dead frames in " + layer.name, { removed: 0 });
+    } finally {
+      if (probeLyr) {
+        try { probeLyr.remove(); } catch (eRmProbe) {}
       }
+    }
 
+    var removedCount = totalFrames - uniqueTimes.length;
+    if (removedCount <= 0) {
+      return ok("No dead frames in " + layer.name, { removed: 0 });
+    }
+
+    app.beginUndoGroup("Aether: Dead Frame Remover");
+    try {
       var keyTimes = [];
       for (var u = 0; u < uniqueTimes.length; u++) {
         keyTimes.push(startT + u * fd);
@@ -2221,13 +2259,14 @@ var Aether = (function () {
         tr.setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR);
       }
 
-      var newOut = startT + uniqueTimes.length * fd;
+      var rawOut = keyTimes[keyTimes.length - 1] + fd;
+      var snappedOut = Math.round(rawOut / fd) * fd;
+      var newOut = (Math.abs(rawOut - snappedOut) < fd * 0.1) ? snappedOut : rawOut;
       if (startT > layer.outPoint) layer.outPoint = newOut;
       layer.inPoint = startT;
       layer.outPoint = newOut;
       return ok("Removed " + removedCount + " dead frames from " + layer.name, { removed: removedCount });
     } catch (err) {
-      removeEffectByName(layer, "__AetherDFProbe");
       return fail("DF error: " + err.toString());
     } finally {
       app.endUndoGroup();

@@ -10,11 +10,14 @@ Aether Ultra-Fast Subject-Locked Dead Frame Engine v3 (Python + FFmpeg + NumPy)
   eliminate H.264/HEVC mosquito noise while catching 1-2px eye, mouth, hair, and late pose changes
 """
 import argparse
+import gc
 import json
 import math
+import queue
 import re
 import subprocess
 import sys
+import threading
 import imageio_ffmpeg
 import numpy as np
 
@@ -68,10 +71,10 @@ def decode_fast(ffmpeg_exe, video_path, start_s, n_frames, eff_fps, roi, src_w, 
         cw = max(16, (min(src_w - cx, int(math.ceil(src_w * (roi[2] - roi[0])))) // 2) * 2)
         ch = max(16, (min(src_h - cy, int(math.ceil(src_h * (roi[3] - roi[1])))) // 2) * 2)
         if cw >= ch:
-            target_w = max(144, (min(cw, 304) // 2) * 2)
+            target_w = max(144, (min(cw, 448) // 2) * 2)
             target_h = max(88, (int(round(target_w * (ch / max(1, cw)))) // 2) * 2)
         else:
-            target_h = max(144, (min(ch, 304) // 2) * 2)
+            target_h = max(144, (min(ch, 448) // 2) * 2)
             target_w = max(88, (int(round(target_h * (cw / max(1, ch)))) // 2) * 2)
         vf_parts.append(f"crop={cw}:{ch}:{cx}:{cy}")
         vf_parts.append(f"scale={target_w}:{target_h}:flags=bilinear")
@@ -84,7 +87,7 @@ def decode_fast(ffmpeg_exe, video_path, start_s, n_frames, eff_fps, roi, src_w, 
     cmd += [
         "-vf", ",".join(vf_parts),
         "-frames:v", str(n_frames),
-        "-pix_fmt", "gray",
+        "-pix_fmt", "rgb24",
         "-f", "rawvideo",
         "pipe:1",
     ]
@@ -93,14 +96,14 @@ def decode_fast(ffmpeg_exe, video_path, start_s, n_frames, eff_fps, roi, src_w, 
         err = proc.stderr.decode(errors="ignore").strip()
         raise RuntimeError(err or "FFmpeg decode failed")
 
-    frame_bytes = target_w * target_h
+    frame_bytes = target_w * target_h * 3
     raw = proc.stdout
     count = len(raw) // frame_bytes
     if count < 1:
         raise RuntimeError("No video frames decoded.")
 
     arr = np.frombuffer(raw[: count * frame_bytes], dtype=np.uint8).reshape(
-        (count, target_h, target_w)
+        (count, target_h, target_w, 3)
     )
     return arr, (not full_mode)
 
@@ -260,7 +263,7 @@ def _cluster3x3_abs(s, pad_m, Wc_in, inv9):
     return cl * Wc_in
 
 
-def analyze_dead_frames(frames_u8, n_frames, use_roi, small_mov):
+def analyze_dead_frames(frames_u8, n_frames, use_roi, small_mov, mask_seq=None, ai_sensitive=False):
     if len(frames_u8) < n_frames:
         pad_n = n_frames - len(frames_u8)
         frames_u8 = np.concatenate([frames_u8, np.repeat(frames_u8[-1:], pad_n, axis=0)], axis=0)
@@ -271,13 +274,32 @@ def analyze_dead_frames(frames_u8, n_frames, use_roi, small_mov):
         return list(range(n_frames))
 
     n, H, W_dim = frames_u8.shape[0], frames_u8.shape[1], frames_u8.shape[2]
-    luma = frames_u8.astype(np.float32) * np.float32(1.0 / 255.0)
-    if luma.ndim == 4:
-        luma = np.float32(0.299) * luma[..., 0] + np.float32(0.587) * luma[..., 1] + np.float32(0.114) * luma[..., 2]
+    rgb_f = frames_u8.astype(np.float32) * np.float32(1.0 / 255.0)
+    if rgb_f.ndim == 4:
+        luma = np.float32(0.299) * rgb_f[..., 0] + np.float32(0.587) * rgb_f[..., 1] + np.float32(0.114) * rgb_f[..., 2]
+        # 3x3 smoothed chroma suppresses H.264 4:2:0 subsampling block flicker
+        chr_rg = box_blur_cumsum(rgb_f[..., 0] - rgb_f[..., 1], 1)
+        chr_bg = box_blur_cumsum(rgb_f[..., 2] - rgb_f[..., 1], 1)
+    else:
+        luma = rgb_f
+        chr_rg = chr_bg = None
 
     # Smooth illumination/glow estimation (~15px effective span)
     low_y = box_blur_cumsum(box_blur_cumsum(luma, 5), 3)
     hp_y = luma - low_y
+
+    # Adaptive compression/grain noise floor ONLY from genuinely quiet diffs (< 0.004)
+    noise_pad = 0.0
+    if not ai_sensitive and n >= 4:
+        step = max(1, (n - 1) // 24)
+        quiet_diffs = []
+        for k in range(0, n - 1, step):
+            d_k = float(np.abs(hp_y[k + 1, ::4, ::4] - hp_y[k, ::4, ::4]).mean())
+            if 0.0002 < d_k < 0.0040:
+                quiet_diffs.append(d_k)
+        if quiet_diffs:
+            q25 = float(np.percentile(quiet_diffs, 25))
+            noise_pad = max(0.0, min(0.0020, (q25 - 0.0008) * 0.5))
 
     if use_roi:
         yy, xx = np.mgrid[0:H, 0:W_dim]
@@ -295,55 +317,85 @@ def analyze_dead_frames(frames_u8, n_frames, use_roi, small_mov):
     Wsum = float(Wc_in.sum()) + 1e-6
     pix_cnt = float(Wc_in.size)
     inv9 = np.float32(1.0 / 9.0)
-    k_p995 = min(Wc_in.size, max(8, int(pix_cnt * 0.005)))
-    k_p998 = min(k_p995, max(6, int(pix_cnt * 0.0012)))
 
-    if small_mov:
-        cl_m_gate, p995_gate, p998_gate, cl_thr, cl_f_gate = 0.0038, 0.028, 0.050, 0.017, 0.008
+    if ai_sensitive:
+        cl_m_gate = 0.0022 if small_mov else 0.0036
+        p995_gate = 0.018 if small_mov else 0.028
+        p998_gate = 0.032 if small_mov else 0.048
+        cl_thr = 0.014 if small_mov else 0.018
+        cl_f_gate = 0.004 if small_mov else 0.007
+        chr_gate = 0.012 if small_mov else 0.018
+    elif small_mov:
+        cl_m_gate, p995_gate, p998_gate, cl_thr, cl_f_gate = 0.0038 + noise_pad, 0.028 + noise_pad * 2.0, 0.050 + noise_pad * 2.0, 0.017, 0.008
+        chr_gate = 0.016 + noise_pad
     else:
-        cl_m_gate, p995_gate, p998_gate, cl_thr, cl_f_gate = 0.0052, 0.038, 0.060, 0.020, 0.011
+        cl_m_gate, p995_gate, p998_gate, cl_thr, cl_f_gate = 0.0062 + noise_pad, 0.042 + noise_pad * 2.0, 0.066 + noise_pad * 2.0, 0.022, 0.012
+        chr_gate = 0.024 + noise_pad
 
     kept = [0]
     anchor = 0
     pred_dx = pred_dy = 0.0
 
     for i in range(1, n):
+        # Optional EdgeTAM character mask (when AI Subject Focus is active)
+        m_w = Wc_in
+        m_sum = Wsum
+        m_cnt = pix_cnt
+        if mask_seq is not None and mask_seq[i] is not None and mask_seq[anchor] is not None:
+            m_union = mask_seq[anchor] | mask_seq[i]
+            m_in = m_union[in_off:-in_off, in_off:-in_off] if (H > in_off * 2 + 2 and W_dim > in_off * 2 + 2) else m_union[1:-1, 1:-1]
+            nz_m = int(np.count_nonzero(m_in))
+            if nz_m >= 32:
+                m_w = Wc_in * m_in.astype(np.float32)
+                m_sum = float(m_w.sum()) + 1e-6
+                m_cnt = float(nz_m)
+        k_p995 = min(Wc_in.size, max(8, int(m_cnt * 0.005)))
+        k_p998 = min(k_p995, max(6, int(m_cnt * 0.0012)))
+
         # 1. Exact/near-exact repeat fast-path
         s0 = hp_y[anchor] - hp_y[i]
-        cl0 = _cluster3x3_abs(s0, pad_m, Wc_in, inv9)
-        m0 = float(cl0.sum()) / Wsum
-        if m0 < 0.0012 and float(cl0.max()) < 0.018:
+        cl0 = _cluster3x3_abs(s0, pad_m, m_w, inv9)
+        m0 = float(cl0.sum()) / m_sum
+        chr_m = 0.0
+        if chr_rg is not None:
+            chr_m = max(
+                float(np.abs(chr_rg[anchor, ::2, ::2] - chr_rg[i, ::2, ::2]).mean()),
+                float(np.abs(chr_bg[anchor, ::2, ::2] - chr_bg[i, ::2, ::2]).mean()),
+            )
+        if m0 < 0.0014 and float(cl0.max()) < 0.020 and chr_m < chr_gate:
             pred_dx = pred_dy = 0.0
             continue
 
-        # 2. Hard cut fast-path
-        if float(np.abs(luma[i, ::2, ::2] - luma[anchor, ::2, ::2]).mean()) >= 0.16:
+        # 2. Hard cut / color-FX fast-path
+        if float(np.abs(luma[i, ::2, ::2] - luma[anchor, ::2, ::2]).mean()) >= 0.16 or chr_m >= chr_gate:
             kept.append(i)
             anchor = i
             pred_dx = pred_dy = 0.0
             continue
 
-        # 3. Compensate global camera pan + smooth illumination gain alpha
-        dx, dy = estimate_pan_ultra(luma[anchor], luma[i], pred_dx, pred_dy)
-        hb = bilinear_sample(hp_y[i], dx, dy)
-        ha_in = hp_y[anchor, in_off:-in_off, in_off:-in_off]
-        hb_in = hb[in_off:-in_off, in_off:-in_off]
-        alpha = float(np.clip((ha_in * hb_in).sum() / (float((hb_in * hb_in).sum()) + 1e-6), 0.65, 1.50))
+        # 3. Compensate global camera pan only on full-frame (never cancel out picked subject motion)
+        if not use_roi and mask_seq is None:
+            dx, dy = estimate_pan_ultra(luma[anchor], luma[i], pred_dx, pred_dy)
+            hb = bilinear_sample(hp_y[i], dx, dy)
+            ha_in = hp_y[anchor, in_off:-in_off, in_off:-in_off]
+            hb_in = hb[in_off:-in_off, in_off:-in_off]
+            alpha = float(np.clip((ha_in * hb_in).sum() / (float((hb_in * hb_in).sum()) + 1e-6), 0.65, 1.50))
 
-        cl_c = _cluster3x3_abs(hp_y[anchor] - np.float32(alpha) * hb, pad_m, Wc_in, inv9)
-        mc = float(cl_c.sum()) / Wsum
+            cl_c = _cluster3x3_abs(hp_y[anchor] - np.float32(alpha) * hb, pad_m, Wc_in, inv9)
+            mc = float(cl_c.sum()) / Wsum
 
-        # Check static-camera illumination scaling as well
-        hb0_in = hp_y[i, in_off:-in_off, in_off:-in_off]
-        alpha0 = float(np.clip((ha_in * hb0_in).sum() / (float((hb0_in * hb0_in).sum()) + 1e-6), 0.65, 1.50))
-        if abs(alpha0 - 1.0) > 0.03:
-            cl0 = _cluster3x3_abs(hp_y[anchor] - np.float32(alpha0) * hp_y[i], pad_m, Wc_in, inv9)
-            m0 = float(cl0.sum()) / Wsum
+            hb0_in = hp_y[i, in_off:-in_off, in_off:-in_off]
+            alpha0 = float(np.clip((ha_in * hb0_in).sum() / (float((hb0_in * hb0_in).sum()) + 1e-6), 0.65, 1.50))
+            if abs(alpha0 - 1.0) > 0.03:
+                cl0 = _cluster3x3_abs(hp_y[anchor] - np.float32(alpha0) * hp_y[i], pad_m, Wc_in, inv9)
+                m0 = float(cl0.sum()) / Wsum
 
-        # Only adopt pan compensation when it measurably explains global translation
-        if m0 > mc * 1.15 and abs(dx) + abs(dy) > 0.08:
-            use_cl, use_m = cl_c, mc
-            pred_dx, pred_dy = dx, dy
+            if m0 > mc * 1.25 and abs(dx) + abs(dy) > 0.08:
+                use_cl, use_m = cl_c, mc
+                pred_dx, pred_dy = dx, dy
+            else:
+                use_cl, use_m = cl0, m0
+                pred_dx = pred_dy = 0.0
         else:
             use_cl, use_m = cl0, m0
             pred_dx = pred_dy = 0.0
@@ -353,7 +405,7 @@ def analyze_dead_frames(frames_u8, n_frames, use_roi, small_mov):
         top_vals = np.partition(flat, -k_p995)[-k_p995:]
         p995 = float(top_vals.min())
         p998 = float(np.partition(top_vals, -k_p998)[-k_p998:].min())
-        frac = float(np.count_nonzero(flat >= cl_thr)) / pix_cnt
+        frac = float(np.count_nonzero(flat >= cl_thr)) / m_cnt
 
         if (use_m >= cl_m_gate) or (p995 >= p995_gate) or (p998 >= p998_gate) or (frac >= cl_f_gate):
             kept.append(i)
@@ -363,6 +415,56 @@ def analyze_dead_frames(frames_u8, n_frames, use_roi, small_mov):
     return kept
 
 
+def analyze_dead_frames_ai(frames_u8, n_frames, use_roi, small_mov, subj_pt=None):
+    """
+    AI Mode: Uses fast low-precision EdgeTAM (256px) to track the selected character
+    mask across frames (ignoring moving backgrounds), then runs full-res 448px
+    structural + chroma motion detection strictly inside that character mask.
+    Frees ONNX session & VRAM immediately after finishing.
+    """
+    if len(frames_u8) < n_frames:
+        pad_n = n_frames - len(frames_u8)
+        frames_u8 = np.concatenate([frames_u8, np.repeat(frames_u8[-1:], pad_n, axis=0)], axis=0)
+    elif len(frames_u8) > n_frames:
+        frames_u8 = frames_u8[:n_frames]
+    if n_frames < 2:
+        return list(range(n_frames))
+
+    if not use_roi and subj_pt is None:
+        return analyze_dead_frames(frames_u8, n_frames, False, small_mov, ai_sensitive=True)
+
+    seg = None
+    mask_seq = None
+    try:
+        from PIL import Image
+        from roto_ai import ensure_edgetam_dml, EdgeTamSegmenter, propagate_points_from_mask
+
+        enc_p, dec_p = ensure_edgetam_dml()
+        if enc_p and dec_p:
+            seg = EdgeTamSegmenter(enc_p, dec_p, device="gpu")
+            if not seg.backend_name.startswith("AFFINITY"):
+                H, W_dim = frames_u8.shape[1], frames_u8.shape[2]
+                cur_pts = [(float(subj_pt[0]), float(subj_pt[1]), 1)] if subj_pt else [(0.5, 0.5, 1)]
+                prev_log = None
+                mask_seq = []
+                for i in range(n_frames):
+                    low_256, prev_log = seg.segment_logits(frames_u8[i], cur_pts, prev_logits=prev_log)
+                    cur_pts = propagate_points_from_mask(low_256, cur_pts)
+                    m_full = np.asarray(
+                        Image.fromarray(low_256.astype(np.float32), mode="F").resize((W_dim, H), Image.BILINEAR),
+                        dtype=np.float32,
+                    ) > 0.35
+                    mask_seq.append(m_full if np.any(m_full) else None)
+    except Exception:
+        mask_seq = None
+    finally:
+        if seg is not None:
+            del seg
+        gc.collect()
+
+    return analyze_dead_frames(frames_u8, n_frames, use_roi, small_mov, mask_seq=mask_seq, ai_sensitive=True)
+
+
 def process_job(ffmpeg_exe, job):
     path = job.get("input", "")
     n_frames = int(job.get("frames", 0))
@@ -370,6 +472,8 @@ def process_job(ffmpeg_exe, job):
     start_s = max(0.0, float(job.get("start", 0.0)))
     roi = parse_roi(job.get("roi", "0,0,1,1"))
     small_mov = bool(int(job.get("small", 0)))
+    ai_mode = bool(int(job.get("ai", 0)))
+    subj_pt = job.get("subj_pt", None)
     stretch = max(0.05, float(job.get("stretch", 1.0)))
     src_w = int(job.get("src_w", 0))
     src_h = int(job.get("src_h", 0))
@@ -377,8 +481,16 @@ def process_job(ffmpeg_exe, job):
     if not path:
         return {"ok": False, "msg": "Missing input path."}
     eff_fps = fps / stretch
-    frames, use_roi = decode_fast(ffmpeg_exe, path, start_s, n_frames, eff_fps, roi, src_w, src_h)
-    kept = analyze_dead_frames(frames, n_frames, use_roi, small_mov)
+    if ai_mode and subj_pt is not None:
+        # Decode full frame when AI Subject Mask tracks the character across moving backgrounds
+        frames, _ = decode_fast(ffmpeg_exe, path, start_s, n_frames, eff_fps, (0.0, 0.0, 1.0, 1.0), src_w, src_h)
+        kept = analyze_dead_frames_ai(frames, n_frames, True, small_mov, subj_pt=subj_pt)
+    else:
+        frames, use_roi = decode_fast(ffmpeg_exe, path, start_s, n_frames, eff_fps, roi, src_w, src_h)
+        if ai_mode:
+            kept = analyze_dead_frames_ai(frames, n_frames, use_roi, small_mov)
+        else:
+            kept = analyze_dead_frames(frames, n_frames, use_roi, small_mov)
     return {
         "ok": True,
         "kept": kept,
@@ -406,7 +518,25 @@ def main():
 
     if args.daemon:
         print(json.dumps({"ready": True}), flush=True)
-        for line in sys.stdin:
+        q_in = queue.Queue()
+
+        def _reader():
+            try:
+                for raw_ln in sys.stdin:
+                    q_in.put(raw_ln)
+            except Exception:
+                pass
+            q_in.put(None)
+
+        threading.Thread(target=_reader, daemon=True).start()
+
+        while True:
+            try:
+                line = q_in.get(timeout=125.0)
+            except queue.Empty:
+                break
+            if line is None:
+                break
             line = line.strip()
             if not line:
                 continue
