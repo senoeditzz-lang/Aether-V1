@@ -80,22 +80,29 @@ def probe_video(ffmpeg_exe, path):
     info = proc.stderr
     m_dim = re.search(r"Video:.*?,\s*(\d{2,5})x(\d{2,5})\b", info)
     m_fps = re.search(r"(\d+(?:\.\d+)?)\s*(?:fps|tbr)", info)
+    m_pix = re.search(r"Video:[^,\n]*,\s*([a-zA-Z0-9_]+)", info)
+    pix_fmt = m_pix.group(1).lower() if m_pix else ""
+    is_rgb = pix_fmt.startswith(("rgb", "bgr", "gbr", "argb", "abgr"))
     has_audio = bool(re.search(r"Stream #\d+:\d+.*Audio:", info))
     w = int(m_dim.group(1)) if m_dim else 1920
     h = int(m_dim.group(2)) if m_dim else 1080
     fps = float(m_fps.group(1)) if m_fps else 24.0
-    return w, h, fps, has_audio
+    return w, h, fps, has_audio, is_rgb
 
 
-def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h):
+def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h, is_rgb=False, src_w=0, src_h=0):
     cmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error"]
     if start_s > 0.0:
         cmd += ["-ss", f"{start_s:.6f}"]
     cmd += ["-i", video_path]
     if dur_s > 0.0:
         cmd += ["-t", f"{dur_s:.6f}"]
+    if not (is_rgb and src_w == target_w and src_h == target_h):
+        if is_rgb:
+            cmd += ["-vf", f"scale={target_w}:{target_h}:flags=bicubic+accurate_rnd+full_chroma_int"]
+        else:
+            cmd += ["-vf", f"scale={target_w}:{target_h}:in_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int"]
     cmd += [
-        "-vf", f"scale={target_w}:{target_h}:flags=bicubic",
         "-pix_fmt", "rgb24",
         "-f", "rawvideo",
         "pipe:1",
@@ -328,6 +335,12 @@ def run_rife_tiled_1to1(sess, n0, n1, nt, t_shape, fa_u8, fb_u8, tf):
             _, ta = prepare_flow_entry(ca, cw, ch, pw_t, ph_t)
             _, tb = prepare_flow_entry(cb, cw, ch, pw_t, ph_t)
             out_tile = sess.run(None, {n0: ta, n1: tb, nt: tt})[0][0, :, :ch, :cw]
+            if not np.isfinite(out_tile).all():
+                bad_t = ~np.isfinite(out_tile).all(axis=0)
+                fa_t = ca.astype(np.float32).transpose(2, 0, 1) * np.float32(1.0 / 255.0)
+                fb_t = cb.astype(np.float32).transpose(2, 0, 1) * np.float32(1.0 / 255.0)
+                blend_t = fa_t * np.float32(1.0 - tf) + fb_t * np.float32(tf)
+                out_tile = np.where(bad_t[None, :, :], blend_t, np.nan_to_num(out_tile, nan=0.0, posinf=1.0, neginf=0.0))
             w_tile = win[:ch, :cw]
             acc[:, y0:y0 + ch, x0:x0 + cw] += out_tile * w_tile[None, :, :]
             wsum[y0:y0 + ch, x0:x0 + cw] += w_tile
@@ -358,13 +371,24 @@ def anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, fw, fh,
     """
     High-fidelity frame finalizer (ZERO Image.blend ghosting, ZERO 16x16 block clipping):
     - Extracts crisp RIFE optical-flow output directly at flow dimensions (native 1080p / tiled 1:1)
+    - Replaces any DirectML NaN/Inf optical-flow pixels with clean linear blend fallback (prevents black blocks)
     - Preserves strictly identical static pixels (<=2/255 delta) losslessly from source fa_u8
     """
-    flow_u8 = np.clip(out_t[0, :, :fh, :fw].transpose(1, 2, 0) * np.float32(255.0) + np.float32(0.5), 0.0, 255.0).astype(np.uint8)
+    flow_f32 = out_t[0, :, :fh, :fw].transpose(1, 2, 0)
+    bad_mask = ~np.isfinite(flow_f32).all(axis=2)
+    if np.any(bad_mask):
+        fa_f = fa_flow_u8.astype(np.float32) * np.float32(1.0 / 255.0)
+        fb_f = fb_flow_u8.astype(np.float32) * np.float32(1.0 / 255.0)
+        fallback_f = fa_f * np.float32(1.0 - tf) + fb_f * np.float32(tf)
+        flow_f32 = np.where(bad_mask[:, :, None], fallback_f, np.nan_to_num(flow_f32, nan=0.0, posinf=1.0, neginf=0.0))
+    flow_u8 = np.clip(flow_f32 * np.float32(255.0) + np.float32(0.5), 0.0, 255.0).astype(np.uint8)
     if fw != w or fh != h:
         flow_u8 = np.asarray(Image.fromarray(flow_u8).resize((w, h), Image.LANCZOS), dtype=np.uint8)
 
-    static_mask = np.abs(fa_u8.astype(np.int16) - fb_u8.astype(np.int16)).max(axis=2) <= 2
+    static_mask = (
+        (np.abs(fa_u8.astype(np.int16) - fb_u8.astype(np.int16)).max(axis=2) <= 2)
+        & (np.abs(flow_u8.astype(np.int16) - fa_u8.astype(np.int16)).max(axis=2) <= 4)
+    )
     if np.any(static_mask):
         out_u8 = flow_u8.copy()
         out_u8[static_mask] = fa_u8[static_mask]
@@ -406,7 +430,7 @@ def main():
     else:
         if not args.input or not os.path.exists(args.input):
             raise FileNotFoundError("Input video not found.")
-        vw, vh, vfps, has_a = probe_video(ffmpeg, args.input)
+        vw, vh, vfps, has_a, is_rgb = probe_video(ffmpeg, args.input)
         w = (args.width or vw)
         h = (args.height or vh)
         w -= (w % 2)
@@ -414,7 +438,7 @@ def main():
         src_fps = args.src_fps if args.src_fps > 0 else vfps
         has_audio = has_a
         progress(10, f"DECODING CLIP ({w}x{h})...")
-        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h)
+        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h, is_rgb=is_rgb, src_w=vw, src_h=vh)
 
     fw, fh, pw, ph = compute_flow_dims(w, h)
     model_path = get_model_path(args.model)
@@ -438,9 +462,9 @@ def main():
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
         "-r", f"{out_fps:.6f}", "-i", "pipe:0",
-        "-vf", "scale=out_color_matrix=bt709:out_range=tv",
+        "-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int",
     ]
-    color_tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
+    color_tags = [] if args.format == "prores" else ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_range", "tv"]
     if args.format == "prores":
         if encs["prores_aw"]:
             # 35x faster than software prores_ks while producing genuine AE-native ProRes 422 HQ
@@ -460,19 +484,19 @@ def main():
         bit_depth = int(os.environ.get("AETHER_BIT_DEPTH", "10") or "10")
         pix10 = "p010le" if bit_depth >= 10 else "yuv420p"
         if pref_codec == "nvenc_hevc" and encs.get("hevc_nvenc"):
-            enc_cmd += ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", pix10] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "10", "-b:v", "0", "-pix_fmt", pix10] + color_tags + [tmp_vid]
         elif pref_codec == "nvenc_h264" and encs["h264_nvenc"]:
-            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "10", "-b:v", "0", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
         elif pref_codec == "x265":
-            enc_cmd += ["-c:v", "libx265", "-preset", "fast", "-crf", "13", "-pix_fmt", "yuv420p10le" if bit_depth >= 10 else "yuv420p"] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "libx265", "-preset", "fast", "-crf", "10", "-pix_fmt", "yuv420p10le" if bit_depth >= 10 else "yuv420p"] + color_tags + [tmp_vid]
         elif pref_codec == "amf" and encs.get("h264_amf"):
-            enc_cmd += ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "14", "-qp_p", "14", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "10", "-qp_p", "10", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
         elif pref_codec == "qsv" and encs.get("h264_qsv"):
-            enc_cmd += ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "16", "-pix_fmt", "nv12"] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "12", "-pix_fmt", "nv12"] + color_tags + [tmp_vid]
         elif encs["h264_nvenc"] and pref_codec not in ("x264",):
-            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "10", "-b:v", "0", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
         else:
-            enc_cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "13", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "10", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
 
     enc_proc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
@@ -579,7 +603,10 @@ def main():
         if args.dur > 0.0:
             mux_cmd += ["-t", f"{args.dur:.6f}"]
         mux_cmd += ["-i", audio_file, "-map", "0:v:0", "-map", "1:a:0?", "-c:v", "copy"]
-        mux_cmd += ["-c:a", "pcm_s16le" if args.format == "prores" else "aac", "-shortest", args.output]
+        mux_cmd += ["-c:a", "pcm_s16le" if args.format == "prores" else "aac"]
+        if not args.slowmo:
+            mux_cmd.append("-shortest")
+        mux_cmd.append(args.output)
         mres = subprocess.run(mux_cmd, capture_output=True)
         if mres.returncode == 0 and os.path.exists(args.output):
             muxed = True

@@ -866,6 +866,7 @@ class RotoVideoWriter:
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def write_frame(self, rgb_u8, alpha_f32):
+        alpha_f32 = np.nan_to_num(alpha_f32, nan=0.0, posinf=1.0, neginf=0.0)
         a8 = np.clip(alpha_f32 * 255.0 + 0.5, 0, 255).astype(np.uint8)
         if self.fmt == "rgba":
             clean_rgb = decontaminate_rgba_edges(rgb_u8, alpha_f32)

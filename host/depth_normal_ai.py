@@ -604,25 +604,31 @@ class PassStreamWriter:
         enc_codec = (os.environ.get("AETHER_ENCODE_CODEC", "x264") or "x264").lower()
         use_prores = out_path.lower().endswith(".mov") or enc_codec == "prores"
         if use_prores:
-            vcodec = ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]
+            has_aw = False
+            try:
+                enc_out = subprocess.run([ffmpeg_exe, "-hide_banner", "-encoders"], capture_output=True, text=True, errors="ignore").stdout or ""
+                has_aw = "prores_aw" in enc_out
+            except Exception:
+                has_aw = False
+            vcodec = ["-c:v", "prores_aw" if has_aw else "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]
         elif enc_codec == "x265":
-            vcodec = ["-c:v", "libx265", "-crf", "13", "-preset", "fast", "-pix_fmt", "yuv420p10le" if self.is_16 else "yuv420p"]
+            vcodec = ["-c:v", "libx265", "-crf", "10", "-preset", "fast", "-pix_fmt", "yuv420p10le" if self.is_16 else "yuv420p"]
         elif enc_codec == "nvenc_hevc":
-            vcodec = ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "p010le" if self.is_16 else "yuv420p"]
+            vcodec = ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "10", "-b:v", "0", "-pix_fmt", "p010le" if self.is_16 else "yuv420p"]
         elif enc_codec == "nvenc_h264":
-            vcodec = ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "14", "-b:v", "0", "-pix_fmt", "yuv420p"]
+            vcodec = ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "10", "-b:v", "0", "-pix_fmt", "yuv420p"]
         elif enc_codec == "amf":
-            vcodec = ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "14", "-qp_p", "14", "-pix_fmt", "yuv420p"]
+            vcodec = ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "10", "-qp_p", "10", "-pix_fmt", "yuv420p"]
         elif enc_codec == "qsv":
-            vcodec = ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "16", "-pix_fmt", "nv12"]
+            vcodec = ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "12", "-pix_fmt", "nv12"]
         else:
-            vcodec = ["-c:v", "libx264", "-crf", "13", "-preset", "fast", "-pix_fmt", "yuv420p"]
+            vcodec = ["-c:v", "libx264", "-crf", "10", "-preset", "fast", "-pix_fmt", "yuv420p"]
 
         vf_args = []
         if out_w and out_h and (out_w != w or out_h != h):
-            vf_args = ["-vf", f"scale={out_w}:{out_h}:flags=lanczos:out_color_matrix=bt709:out_range=tv"]
+            vf_args = ["-vf", f"scale={out_w}:{out_h}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv"]
         else:
-            vf_args = ["-vf", "scale=out_color_matrix=bt709:out_range=tv"]
+            vf_args = ["-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int"]
 
         color_tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
         cmd = [
@@ -641,7 +647,7 @@ class PassStreamWriter:
                 self.lo = 0.88 * self.lo + 0.12 * cur_lo
                 self.hi = 0.88 * self.hi + 0.12 * cur_hi
             denom = max(1e-6, self.hi - self.lo)
-            norm = np.clip((arr - self.lo) / denom, 0.0, 1.0)
+            norm = np.clip(np.nan_to_num((arr - self.lo) / denom, nan=0.0, posinf=1.0, neginf=0.0), 0.0, 1.0)
             if self.is_16:
                 g16 = (norm * 65535.0 + 0.5).astype(np.uint16)
                 self.proc.stdin.write(np.stack([g16, g16, g16], axis=-1).tobytes())
@@ -655,7 +661,7 @@ class PassStreamWriter:
                 nrm[..., 1] *= self.scale_xy
                 mag = np.sqrt(np.sum(nrm * nrm, axis=-1, keepdims=True)) + 1e-8
                 nrm = nrm / mag
-            rgb = np.clip((nrm * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+            rgb = np.clip(np.nan_to_num(nrm * 0.5 + 0.5, nan=0.5, posinf=1.0, neginf=0.0) * 255.0 + 0.5, 0, 255).astype(np.uint8)
             self.proc.stdin.write(rgb.tobytes())
 
     def close(self):

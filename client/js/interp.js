@@ -93,8 +93,6 @@
     var root = nodePath.join(base, "Aether Outputs");
     var rifeDir = nodePath.join(root, "RIFE");
     var preRendersDir = nodePath.join(root, "Pre Renders");
-    try { if (!nodeFs.existsSync(rifeDir)) nodeFs.mkdirSync(rifeDir, { recursive: true }); } catch (e1) {}
-    try { if (!nodeFs.existsSync(preRendersDir)) nodeFs.mkdirSync(preRendersDir, { recursive: true }); } catch (e2) {}
     return { root: root, rifeDir: rifeDir, preRendersDir: preRendersDir };
   };
 

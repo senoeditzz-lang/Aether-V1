@@ -7283,7 +7283,7 @@
         var dimsTxt = (parsed.width || "?") + "×" + (parsed.height || "?") + " · " + (parsed.format || "PNG");
         pasteBtnLbl.textContent = pasteToComp ? "IMPORTING TO COMP..." : "IMPORTING TO PROJ...";
 
-        runJSX('Aether.importAsset("' + esc(parsed.path) + '", ' + pasteToComp + ")", function () {
+        runJSX('Aether.importAsset("' + esc(parsed.path) + '", ' + pasteToComp + ', "Copy Paste")', function () {
           pasteRunning = false;
           pasteBtnLbl.textContent = "PASTE FROM CLIPBOARD";
           resetImagePasterUI();

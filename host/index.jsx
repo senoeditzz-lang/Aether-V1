@@ -2807,6 +2807,27 @@ var Aether = (function () {
     } catch (e) {}
   }
 
+  function findOrCreateProjectFolder(parentFolder, name) {
+    if (!parentFolder) return null;
+    for (var i = 1; i <= parentFolder.numItems; i++) {
+      var it = parentFolder.item(i);
+      if (it && (it instanceof FolderItem) && it.name === name) {
+        return it;
+      }
+    }
+    try {
+      return parentFolder.items.addFolder(name);
+    } catch (eF) {
+      return null;
+    }
+  }
+
+  function getAetherImportBin(subName) {
+    var rootBin = findOrCreateProjectFolder(app.project.rootFolder, "Aether");
+    if (!rootBin || !subName) return rootBin;
+    return findOrCreateProjectFolder(rootBin, subName) || rootBin;
+  }
+
   function importInterpolatedClip(filePath, targetLayerIndex, mult, enableTimeRemap, usedAEFrames, slowmo) {
     var comp = getActiveComp();
     if (!comp) return fail("Select an active composition.");
@@ -2817,6 +2838,7 @@ var Aether = (function () {
     try {
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
+      try { footage.parentFolder = getAetherImportBin("RIFE"); } catch (eBin) {}
       var newLyr = comp.layers.add(footage);
 
       if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
@@ -2827,7 +2849,11 @@ var Aether = (function () {
           newLyr.startTime = targetIn;
           newLyr.inPoint = targetIn;
           if (slowmo && footage.duration > 0) {
-            newLyr.outPoint = targetIn + footage.duration;
+            var slowOut = targetIn + footage.duration;
+            if (slowOut > comp.duration) {
+              comp.duration = slowOut;
+            }
+            newLyr.outPoint = slowOut;
           } else {
             newLyr.outPoint = targetOut;
           }
@@ -2873,6 +2899,8 @@ var Aether = (function () {
     try {
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
+      var passSub = (tag.toLowerCase().indexOf("depth") !== -1) ? "Depth Map" : ((tag.toLowerCase().indexOf("normal") !== -1) ? "Normal Map" : tag);
+      try { footage.parentFolder = getAetherImportBin(passSub); } catch (eBin) {}
       var newLyr = comp.layers.add(footage);
 
       if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
@@ -3024,6 +3052,7 @@ var Aether = (function () {
 
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
+      try { footage.parentFolder = getAetherImportBin("Smart Roto"); } catch (eBin) {}
       if (!isLuma && footage && footage.mainSource && typeof AlphaMode !== "undefined") {
         try { footage.mainSource.alphaMode = AlphaMode.STRAIGHT; } catch (eAl) {}
       }
@@ -3162,9 +3191,10 @@ var Aether = (function () {
       var template = "";
       var extGuess = "mov";
       var ladder = [
-        ["Apple ProRes 422", "mov"],
         ["Apple ProRes 4444", "mov"],
-        ["Lossless", "mov"],
+        ["Lossless", "avi"],
+        ["Apple ProRes 422 HQ", "mov"],
+        ["Apple ProRes 422", "mov"],
         ["Match Source - High bitrate", "mp4"],
         ["H.264", "mp4"]
       ];
@@ -3551,6 +3581,7 @@ var Aether = (function () {
     try {
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
+      try { footage.parentFolder = getAetherImportBin("Audio"); } catch (eBin) {}
       var newLyr = comp.layers.add(footage);
       if (targetLayerIndex > 0 && targetLayerIndex <= comp.numLayers) {
         var ref = comp.layer(targetLayerIndex + 1); // shifted by 1 after add
@@ -4081,7 +4112,7 @@ var Aether = (function () {
     return ok("Pinned " + folder.displayName, { name: folder.displayName, path: folder.fsName });
   }
 
-  function importAsset(filePath, toComp) {
+  function importAsset(filePath, toComp, binName) {
     var f = new File(filePath);
     if (!f.exists) return fail("File not found.");
     var comp = getActiveComp();
@@ -4089,6 +4120,9 @@ var Aether = (function () {
     app.beginUndoGroup("Aether: Import Asset");
     try {
       var item = app.project.importFile(new ImportOptions(f));
+      if (binName) {
+        try { item.parentFolder = getAetherImportBin(binName); } catch (eBin) {}
+      }
       if (toComp && comp) {
         var lyr = comp.layers.add(item);
         lyr.startTime = comp.time;
