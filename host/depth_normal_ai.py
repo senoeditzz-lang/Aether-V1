@@ -565,7 +565,7 @@ def iter_stream_chunks(ffmpeg_exe, video_path, frames_dir, start_s, dur_s, targe
         cmd += ["-i", video_path]
         if dur_s and dur_s > 0:
             cmd += ["-t", f"{dur_s:.6f}"]
-        cmd += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+        cmd += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:out_range=pc", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
 
     dec = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     frame_bytes = target_w * target_h * 3
@@ -785,7 +785,7 @@ def _run_tiled_video_chunk(chunk, chunk_fn, tile_sz=518, out_w=0, out_h=0):
     res = []
     for i in range(t_n):
         blended = accs[i] / np.maximum(1e-6, denom)
-        res.append(0.78 * blended + 0.22 * g_maps[i])
+        res.append(0.55 * blended + 0.45 * g_maps[i])
     return res
 
 
@@ -848,19 +848,23 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         strength_env = (os.environ.get("AETHER_NORMAL_STRENGTH", "medium") or "medium").lower()
         bevel_gain = 1.6 if strength_env == "soft" else (4.2 if strength_env == "sharp" else 2.6)
 
-        use_tiling = (max(out_w, out_h) > 580)
-        hi_w = max(518, (out_w // 14) * 14)
-        hi_h = max(518, (out_h // 14) * 14)
+        res_div = max(1, int(vram_cfg.get("res_div", 1)))
+        lim_gb = vram_cfg.get("limit_gb", 8)
+        base_short = 518 if (lim_gb == 0 or lim_gb >= 6 or backend == "onnx_da2_normal") else 448
+        short_map = {1: base_short, 2: 392, 3: 308, 4: 252}
+        short_sz = short_map.get(res_div, base_short)
+        if out_w >= out_h:
+            hi_h = max(14, (short_sz // 14) * 14)
+            hi_w = max(14, (int(round(out_w * (hi_h / float(max(1, out_h))))) // 14) * 14)
+        else:
+            hi_w = max(14, (short_sz // 14) * 14)
+            hi_h = max(14, (int(round(out_h * (hi_w / float(max(1, out_w))))) // 14) * 14)
 
         def infer(chunk):
             res = []
             for i in range(chunk.shape[0]):
-                rgb = chunk[i]
-                if use_tiling:
-                    d_map = _run_da2_tiled(rgb, sess, in_name, in_dtype, mean, std, tile_sz=518, out_w=out_w, out_h=out_h)
-                else:
-                    pred = _run_da2_single(rgb, hi_w, hi_h, sess, in_name, in_dtype, mean, std)
-                    d_map = resize_map(pred, out_w, out_h)
+                pred = _run_da2_single(chunk[i], hi_w, hi_h, sess, in_name, in_dtype, mean, std)
+                d_map = resize_map(pred, out_w, out_h)
                 if backend == "onnx_da2_normal":
                     res.append(_depth_to_normal(d_map, out_w, out_h, bevel_gain))
                 else:
@@ -912,8 +916,6 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
             return resize_map(d_pred, cw, ch)
 
         def infer(chunk):
-            if max(out_w, out_h) > 580 and not (isinstance(in_shape[2], int) or isinstance(in_shape[3], int)):
-                return [_run_tiled_generic(chunk[i], run_metric3d_single, tile_sz=518, out_w=out_w, out_h=out_h) for i in range(chunk.shape[0])]
             return [resize_map(run_metric3d_single(chunk[i]), out_w, out_h) for i in range(chunk.shape[0])]
 
         return 1, infer
@@ -927,14 +929,27 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
         mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
-        req_t = int(in_meta.shape[1]) if (len(in_meta.shape) == 5 and isinstance(in_meta.shape[1], int)) else 32
-        side = 392 if (vram_gb > 0 and vram_gb <= 4) else (518 if vram_gb <= 8 else 644)
+        in_shape = in_meta.shape
+        req_t = int(in_shape[1]) if (len(in_shape) == 5 and isinstance(in_shape[1], int)) else (6 if (vram_gb > 0 and vram_gb <= 4) else 12)
+        res_div = max(1, int(vram_cfg.get("res_div", 1)))
+        short_map = {1: (518 if (vram_gb == 0 or vram_gb >= 6) else 448), 2: 392, 3: 308, 4: 252}
+        short_sz = short_map.get(res_div, 518)
+        dyn_h = not (len(in_shape) >= 4 and isinstance(in_shape[-2], int))
+        dyn_w = not (len(in_shape) >= 4 and isinstance(in_shape[-1], int))
+        if not dyn_h and not dyn_w:
+            rw, rh = int(in_shape[-1]), int(in_shape[-2])
+        elif out_w >= out_h:
+            rh = max(14, (short_sz // 14) * 14)
+            rw = max(14, (int(round(out_w * (rh / float(max(1, out_h))))) // 14) * 14)
+        else:
+            rw = max(14, (short_sz // 14) * 14)
+            rh = max(14, (int(round(out_h * (rw / float(max(1, out_w))))) // 14) * 14)
 
         def infer(chunk):
             n_real = chunk.shape[0]
             imgs = []
             for i in range(n_real):
-                im = Image.fromarray(chunk[i]).resize((side, side), Image.BICUBIC)
+                im = Image.fromarray(chunk[i]).resize((rw, rh), Image.BICUBIC)
                 x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
                 imgs.append(np.transpose(x, (2, 0, 1)))
             while len(imgs) < req_t:
@@ -1035,30 +1050,66 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
 
     if backend == "vda":
         sys.path.insert(0, code_dir)
-        from video_depth_anything.video_depth import VideoDepthAnything
         cfg = {
             "vits": {"encoder": "vits", "features": 64, "out_channels": [48, 96, 192, 384]},
             "vitb": {"encoder": "vitb", "features": 128, "out_channels": [96, 192, 384, 768]},
             "vitl": {"encoder": "vitl", "features": 256, "out_channels": [256, 512, 1024, 1024]},
         }[spec["encoder"]]
-        model = VideoDepthAnything(**cfg)
         ckpt = os.path.join(model_dir, spec["ckpt"])
         if not os.path.exists(ckpt):
             cands = glob.glob(os.path.join(model_dir, "*.pth")) + glob.glob(os.path.join(model_dir, "*.safetensors"))
             ckpt = cands[0]
+
+        lim = vram_cfg.get("limit_gb", 8)
+        res_div = max(1, int(vram_cfg.get("res_div", 1)))
+        is_vits = (spec.get("encoder") == "vits")
+
+        use_stream_cls = False
+        try:
+            from video_depth_anything.video_depth_stream import VideoDepthAnything as StreamVDA
+            model = StreamVDA(**cfg)
+            model.load_state_dict(torch.load(ckpt, map_location="cpu"), strict=True)
+            model = model.to(device).eval()
+            use_stream_cls = hasattr(model, "infer_video_depth_one")
+        except Exception:
+            use_stream_cls = False
+
+        if use_stream_cls:
+            # 1-frame-at-a-time streaming (<4 GB VRAM, flat RAM, full-frame 518p on FULL)
+            stream_map = {1: (518 if (is_vits or lim == 0 or lim >= 6) else 448), 2: 392, 3: 308, 4: 252}
+            stream_input_size = stream_map.get(res_div, 518)
+            is_fp32 = (device.type != "cuda")
+
+            def infer_stream(chunk):
+                out_list = []
+                with torch.inference_mode(), _cuda_amp_ctx():
+                    for i in range(chunk.shape[0]):
+                        d_np = model.infer_video_depth_one(chunk[i], stream_input_size, dev_str, is_fp32)
+                        out_list.append(resize_map(d_np.astype(np.float32), out_w, out_h))
+                if lim > 0 and device.type == "cuda":
+                    torch.cuda.empty_cache()
+                return out_list
+
+            return 1, infer_stream
+
+        from video_depth_anything.video_depth import VideoDepthAnything
+        model = VideoDepthAnything(**cfg)
         model.load_state_dict(torch.load(ckpt, map_location="cpu"), strict=True)
         model = model.to(device).eval()
 
-        # Scale VDA short-side (multiple of 14) and temporal window to strictly fit VRAM budget
-        lim = vram_cfg.get("limit_gb", 8)
+        # Scale VDA short-side (multiple of 14) and temporal window to fit VRAM budget cleanly
         if lim == 0:
-            short_target, win_frames = 518, 24
+            base_short, win_frames = 588, 24
         elif lim >= 8:
-            short_target, win_frames = 448, 16
+            base_short, win_frames = 518, 12
         elif lim >= 6:
-            short_target, win_frames = 364, 12
+            base_short, win_frames = (448 if is_vits else 392), 8
         else:
-            short_target, win_frames = 280, 8
+            base_short, win_frames = (392 if is_vits else 336), 4
+        if res_div > 1:
+            short_target = max(196, (int(round(base_short / (1.0 + (res_div - 1) * 0.4))) // 14) * 14)
+        else:
+            short_target = base_short
 
         # Compute 14-aligned working dimensions preserving aspect ratio
         if out_w >= out_h:
@@ -1087,7 +1138,7 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
                 d_np = depth[i].detach().float().cpu().numpy()
                 out_list.append(resize_map(d_np, out_w, out_h))
             del ten, depth
-            if lim > 0 and lim <= 6 and device.type == "cuda":
+            if lim > 0 and device.type == "cuda":
                 torch.cuda.empty_cache()
             return out_list
 
@@ -1457,18 +1508,24 @@ def load_backend_with_auto_deps(task, model_dir, code_dir, spec, fps, w, h, vram
 
     win_n, base_infer = res
     backend = spec.get("backend", "")
+    # On 4 GB low-VRAM streaming mode, skip multi-tile RAM/GPU passes and stream full-frame directly
+    lim_gb = vram_cfg.get("limit_gb", 8)
+    if lim_gb > 0 and lim_gb <= 4:
+        return win_n, base_infer
+    # Proportional tile size (~54% of working frame) preserves global depth context while keeping 1080p edges crisp
+    prop_tile = max(518, (int(round(max(w, h) * 0.54)) // 14) * 14)
     if backend in ("da3", "moge", "depth_pro", "dsine", "stablenormal", "lotus", "marigold_normals"):
         def single_fn(rgb_crop):
             return base_infer(rgb_crop[None, ...])[0]
         def wrapped_infer(chunk):
-            if max(w, h) > 580:
-                return [_run_tiled_generic(chunk[i], single_fn, tile_sz=518, out_w=w, out_h=h) for i in range(chunk.shape[0])]
+            if max(w, h) > 640:
+                return [_run_tiled_generic(chunk[i], single_fn, tile_sz=prop_tile, out_w=w, out_h=h) for i in range(chunk.shape[0])]
             return base_infer(chunk)
         return 1, wrapped_infer
     if backend in ("onnx_vda", "vda", "depthcrafter", "normalcrafter"):
         def wrapped_vid_infer(chunk):
-            if max(w, h) > 580:
-                return _run_tiled_video_chunk(chunk, base_infer, tile_sz=518, out_w=w, out_h=h)
+            if max(w, h) > 640:
+                return _run_tiled_video_chunk(chunk, base_infer, tile_sz=prop_tile, out_w=w, out_h=h)
             return base_infer(chunk)
         return win_n, wrapped_vid_infer
     return win_n, base_infer
@@ -1498,6 +1555,7 @@ def main():
     spec = registry[args.model]
 
     vram_cfg = resolve_vram_budget(args.vram_limit_gb if args.vram_limit_gb >= 0 else None)
+    vram_cfg["res_div"] = args.res_div
     ffmpeg_exe = get_ffmpeg_exe()
     model_dir, code_dir = ensure_model_downloaded(args.task, args.model, spec)
 

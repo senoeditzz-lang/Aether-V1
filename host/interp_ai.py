@@ -12,6 +12,7 @@ Streams 'PROGRESS:<pct>:<status>' lines for real-time CEP UI progress.
 """
 import argparse
 import glob
+import json
 import math
 import os
 import queue
@@ -70,6 +71,27 @@ def probe_encoders(ffmpeg_exe):
     }
 
 
+_MATRIX_ALIASES = {
+    "bt709": "bt709",
+    "smpte170m": "smpte170m", "bt470bg": "smpte170m", "bt601": "smpte170m",
+    "smpte240m": "smpte240m", "bt2020nc": "bt2020nc", "bt2020": "bt2020nc",
+}
+_PRIMARIES_ALIASES = {
+    "bt709": "bt709",
+    "smpte170m": "smpte170m", "bt470bg": "bt470bg", "bt601": "smpte170m",
+    "smpte240m": "smpte240m", "bt2020": "bt2020",
+}
+
+
+def get_ffprobe_exe(ffmpeg_exe):
+    if ffmpeg_exe and os.path.isfile(ffmpeg_exe):
+        cand = os.path.join(os.path.dirname(ffmpeg_exe), "ffprobe.exe" if os.name == "nt" else "ffprobe")
+        if os.path.isfile(cand):
+            return cand
+    fp = find_core_file("bin", "ffprobe.exe", min_size=100000)
+    return fp if fp else "ffprobe"
+
+
 def probe_video(ffmpeg_exe, path):
     proc = subprocess.run(
         [ffmpeg_exe, "-hide_banner", "-i", path],
@@ -87,10 +109,52 @@ def probe_video(ffmpeg_exe, path):
     w = int(m_dim.group(1)) if m_dim else 1920
     h = int(m_dim.group(2)) if m_dim else 1080
     fps = float(m_fps.group(1)) if m_fps else 24.0
-    return w, h, fps, has_audio, is_rgb
+    color_meta = {"color_space": "", "color_primaries": "", "color_transfer": "", "color_range": ""}
+    try:
+        ffprobe_exe = get_ffprobe_exe(ffmpeg_exe)
+        cp = subprocess.run(
+            [
+                ffprobe_exe, "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=color_space,color_range,color_primaries,color_transfer",
+                "-of", "json", path,
+            ],
+            capture_output=True, text=True, errors="ignore", timeout=8,
+        )
+        if cp.returncode == 0 and cp.stdout.strip():
+            streams = json.loads(cp.stdout).get("streams") or []
+            if streams:
+                st = streams[0]
+                color_meta["color_space"] = str(st.get("color_space") or "")
+                color_meta["color_primaries"] = str(st.get("color_primaries") or "")
+                color_meta["color_transfer"] = str(st.get("color_transfer") or "")
+                color_meta["color_range"] = str(st.get("color_range") or "")
+    except Exception:
+        pass
+    return w, h, fps, has_audio, is_rgb, color_meta
 
 
-def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h, is_rgb=False, src_w=0, src_h=0):
+def resolve_encode_colors(height, meta):
+    meta = meta or {}
+    cs = str(meta.get("color_space") or "").strip().lower()
+    pr = str(meta.get("color_primaries") or "").strip().lower()
+    tr = str(meta.get("color_transfer") or "").strip().lower()
+    rng = str(meta.get("color_range") or "").strip().lower()
+    matrix = _MATRIX_ALIASES.get(cs, "") or _MATRIX_ALIASES.get(pr, "")
+    if not matrix:
+        matrix = "bt709" if (height and height > 576) else "smpte170m"
+    primaries = _PRIMARIES_ALIASES.get(pr, "") or ("bt709" if matrix == "bt709" else "smpte170m")
+    transfer = _MATRIX_ALIASES.get(tr, "") or matrix
+    color_range = "pc" if rng in ("pc", "full", "jpeg") else "tv"
+    return matrix, primaries, transfer, color_range
+
+
+def resolve_decode_colors(height, meta):
+    matrix, _, _, color_range = resolve_encode_colors(height, meta)
+    in_range = "pc" if color_range == "pc" else "tv"
+    return matrix, in_range
+
+
+def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h, is_rgb=False, src_w=0, src_h=0, color_meta=None):
     cmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error"]
     if start_s > 0.0:
         cmd += ["-ss", f"{start_s:.6f}"]
@@ -101,7 +165,8 @@ def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, tar
         if is_rgb:
             cmd += ["-vf", f"scale={target_w}:{target_h}:flags=bicubic+accurate_rnd+full_chroma_int"]
         else:
-            cmd += ["-vf", f"scale={target_w}:{target_h}:in_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int"]
+            in_matrix, in_range = resolve_decode_colors(src_h or target_h, color_meta)
+            cmd += ["-vf", f"scale={target_w}:{target_h}:flags=area+accurate_rnd+full_chroma_int:in_color_matrix={in_matrix}:in_range={in_range}:out_color_matrix=bt709:out_range=pc"]
     cmd += [
         "-pix_fmt", "rgb24",
         "-f", "rawvideo",
@@ -384,15 +449,14 @@ def anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, fw, fh,
     flow_u8 = np.clip(flow_f32 * np.float32(255.0) + np.float32(0.5), 0.0, 255.0).astype(np.uint8)
     if fw != w or fh != h:
         flow_u8 = np.asarray(Image.fromarray(flow_u8).resize((w, h), Image.LANCZOS), dtype=np.uint8)
-
-    static_mask = (
-        (np.abs(fa_u8.astype(np.int16) - fb_u8.astype(np.int16)).max(axis=2) <= 2)
-        & (np.abs(flow_u8.astype(np.int16) - fa_u8.astype(np.int16)).max(axis=2) <= 4)
-    )
-    if np.any(static_mask):
-        out_u8 = flow_u8.copy()
-        out_u8[static_mask] = fa_u8[static_mask]
-        return out_u8
+        static_mask = (
+            (np.abs(fa_u8.astype(np.int16) - fb_u8.astype(np.int16)).max(axis=2) <= 2)
+            & (np.abs(flow_u8.astype(np.int16) - fa_u8.astype(np.int16)).max(axis=2) <= 4)
+        )
+        if np.any(static_mask):
+            out_u8 = flow_u8.copy()
+            out_u8[static_mask] = fa_u8[static_mask]
+            return out_u8
     return flow_u8
 
 
@@ -418,6 +482,7 @@ def main():
     ffmpeg = get_ffmpeg_exe()
     progress(4, "LOADING RIFE PRO GPU ENGINE...")
 
+    color_meta = {}
     if args.frames_dir:
         w = args.width or 1920
         h = args.height or 1080
@@ -430,7 +495,7 @@ def main():
     else:
         if not args.input or not os.path.exists(args.input):
             raise FileNotFoundError("Input video not found.")
-        vw, vh, vfps, has_a, is_rgb = probe_video(ffmpeg, args.input)
+        vw, vh, vfps, has_a, is_rgb, color_meta = probe_video(ffmpeg, args.input)
         w = (args.width or vw)
         h = (args.height or vh)
         w -= (w % 2)
@@ -438,7 +503,7 @@ def main():
         src_fps = args.src_fps if args.src_fps > 0 else vfps
         has_audio = has_a
         progress(10, f"DECODING CLIP ({w}x{h})...")
-        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h, is_rgb=is_rgb, src_w=vw, src_h=vh)
+        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h, is_rgb=is_rgb, src_w=vw, src_h=vh, color_meta=color_meta)
 
     fw, fh, pw, ph = compute_flow_dims(w, h)
     model_path = get_model_path(args.model)
@@ -458,13 +523,15 @@ def main():
         f".aether_rife_tmp_{os.getpid()}_{os.path.basename(args.output)}",
     )
 
+    enc_matrix, enc_primaries, enc_transfer, enc_range = resolve_encode_colors(h, color_meta)
+    out_rng = "pc" if enc_range == "pc" else "tv"
     enc_cmd = [
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
         "-r", f"{out_fps:.6f}", "-i", "pipe:0",
-        "-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int",
+        "-vf", f"scale=out_color_matrix={enc_matrix}:out_range={out_rng}:flags=accurate_rnd+full_chroma_int",
     ]
-    color_tags = [] if args.format == "prores" else ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_range", "tv"]
+    color_tags = ["-colorspace", enc_matrix, "-color_primaries", enc_primaries, "-color_trc", enc_transfer, "-color_range", enc_range]
     if args.format == "prores":
         if encs["prores_aw"]:
             # 35x faster than software prores_ks while producing genuine AE-native ProRes 422 HQ
