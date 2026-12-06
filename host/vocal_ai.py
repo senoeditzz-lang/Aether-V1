@@ -7,7 +7,7 @@ import urllib.request
 import numpy as np
 
 from aether_paths import find_core_file, get_writable_core_dir
-from model_manager import ensure_model as mm_ensure_model, ensure_onnxruntime
+from model_manager import ensure_model as mm_ensure_model, ensure_onnxruntime, _register_cuda_dlls
 
 ort = ensure_onnxruntime("VOCAL AI")
 
@@ -130,6 +130,7 @@ def open_ort_session(model_path, prefer_gpu=True):
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     opts.enable_mem_pattern = (vram_gb == 0 or vram_gb >= 8)
     opts.execution_mode = ort.ExecutionMode.ORT_PARALLEL if vram_gb == 0 else ort.ExecutionMode.ORT_SEQUENTIAL
+    _register_cuda_dlls(ort)
     avail = ort.get_available_providers()
     if prefer_gpu:
         providers = []

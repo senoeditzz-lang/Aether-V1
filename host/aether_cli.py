@@ -80,8 +80,14 @@ def cmd_core(args):
             "python": marker.get("python", sys.version.split()[0]),
             "ffmpeg": find_core_file("bin", "ffmpeg.exe", min_size=1000000),
             "cloudflared": find_core_file("bin", "cloudflared.exe", min_size=1000000),
-            "rifePro": find_core_file("models", "rife49_ens.onnx", min_size=100000),
-            "rifeLite": find_core_file("models", "rife_v425lite.onnx", min_size=100000),
+            "rifePro": (
+                find_core_file("models", os.path.join("rife", "rife_425", "model.onnx"), min_size=100000)
+                or find_core_file("models", "rife49_ens.onnx", min_size=100000)
+            ),
+            "rifeLite": (
+                find_core_file("models", os.path.join("rife", "rife_425_lite", "model.onnx"), min_size=100000)
+                or find_core_file("models", "rife_v425lite.onnx", min_size=100000)
+            ),
         }
         print(json.dumps(info, indent=2))
         return 0

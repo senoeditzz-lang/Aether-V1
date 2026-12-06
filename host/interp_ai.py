@@ -405,7 +405,7 @@ def build_key_schedule(frames, mult, use_dedup, scene_thresh):
 def prepare_flow_entry(rgb_u8, fw, fh, pw, ph):
     """Returns (flow_u8 [fh,fw,3], tensor_f32 [1,3,ph,pw]) fast with zero fancy-indexing gather."""
     if rgb_u8.shape[1] != fw or rgb_u8.shape[0] != fh:
-        flow_u8 = np.asarray(Image.fromarray(rgb_u8).resize((fw, fh), Image.BILINEAR), dtype=np.uint8)
+        flow_u8 = np.asarray(Image.fromarray(rgb_u8).resize((fw, fh), Image.BICUBIC), dtype=np.uint8)
     else:
         flow_u8 = rgb_u8
     norm = flow_u8.astype(np.float32) * np.float32(1.0 / 255.0)
@@ -537,10 +537,9 @@ def anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, fw, fh,
     if fw != w or fh != h:
         flow_u8 = np.asarray(Image.fromarray(flow_u8).resize((w, h), Image.LANCZOS), dtype=np.uint8)
 
-    # Pure uint8 abs-diff via maximum-minimum avoids 5x 12MB int16 intermediate buffers per 1080p frame
+    # Pure uint8 abs-diff via maximum-minimum avoids int16 intermediate buffers per 1080p frame
     src_diff = (np.maximum(fa_u8, fb_u8) - np.minimum(fa_u8, fb_u8)).max(axis=2)
-    # flow_u8 is 2-channel (x/y flow, 128 = neutral); compare each channel to neutral to detect static flow
-    flow_diff = np.abs(flow_u8.astype(np.int16) - 128).max(axis=2)
+    flow_diff = (np.maximum(flow_u8, fa_u8) - np.minimum(flow_u8, fa_u8)).max(axis=2)
     static_mask = (
         (src_diff <= 2)
         & (flow_diff <= 4)

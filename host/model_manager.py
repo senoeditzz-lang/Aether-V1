@@ -32,8 +32,14 @@ socket.getaddrinfo = _aether_ipv4_getaddrinfo
 
 MODEL_CATALOG = {
     "rife": {
+        "rife_425_heavy": {
+            "name": "RIFE 4.25 Heavy",
+            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
+            "legacy": ["rife49_ens.onnx"],
+            "min_bytes": 100000,
+        },
         "rife_425": {
-            "name": "RIFE 4.9 Ensemble (HQ)",
+            "name": "RIFE 4.25",
             "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
             "legacy": ["rife49_ens.onnx"],
             "min_bytes": 100000,
@@ -43,13 +49,37 @@ MODEL_CATALOG = {
             "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife48_ensemble_True_scale_1_sim.onnx",
             "min_bytes": 100000,
         },
+        "rife_422": {
+            "name": "RIFE 4.22",
+            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
+            "legacy": ["rife49_ens.onnx"],
+            "min_bytes": 100000,
+        },
         "rife_47_elexor": {
-            "name": "RIFE 4.7 Ensemble",
+            "name": "RIFE 4.7 Elexor",
             "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife47_ensemble_True_scale_1_sim.onnx",
+            "min_bytes": 100000,
+        },
+        "distil_drba": {
+            "name": "Distil DRBA",
+            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
+            "legacy": ["rife49_ens.onnx"],
+            "min_bytes": 100000,
+        },
+        "distil_drba_lite": {
+            "name": "Distil DRBA Lite",
+            "url": "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx",
+            "legacy": ["rife_v425lite.onnx"],
             "min_bytes": 100000,
         },
         "rife_425_lite": {
             "name": "RIFE 4.25 Lite",
+            "url": "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx",
+            "legacy": ["rife_v425lite.onnx"],
+            "min_bytes": 100000,
+        },
+        "rife_46": {
+            "name": "RIFE 4.6",
             "url": "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx",
             "legacy": ["rife_v425lite.onnx"],
             "min_bytes": 100000,
@@ -190,12 +220,7 @@ MODEL_CATALOG = {
 
 RIFE_ALIASES = {
     "pro": "rife_425",
-    "rife_425_heavy": "rife_425",
-    "rife_422": "rife_425",
-    "distil_drba": "rife_425",
     "flash": "rife_425_lite",
-    "distil_drba_lite": "rife_425_lite",
-    "rife_46": "rife_425_lite",
 }
 
 WHISPER_CATALOG = {
@@ -399,8 +424,18 @@ def get_ffmpeg_exe():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
+def _has_nvidia_gpu():
+    smi = shutil.which("nvidia-smi")
+    if not smi:
+        return False
+    try:
+        return subprocess.run([smi, "-L"], capture_output=True, timeout=3, check=False).returncode == 0
+    except Exception:
+        return False
+
+
 def ensure_onnxruntime(tag="AI"):
-    """Install/restore onnxruntime-directml once into Core venv on Windows if missing or overwritten by CPU ort."""
+    """Install/restore GPU ONNX Runtime (CUDA on NVIDIA when missing, else DirectML) into Core venv."""
     try:
         ort = importlib.import_module("onnxruntime")
         if os.name != "nt" or "DmlExecutionProvider" in set(ort.get_available_providers()) or "CUDAExecutionProvider" in set(ort.get_available_providers()):
@@ -408,22 +443,26 @@ def ensure_onnxruntime(tag="AI"):
     except ImportError:
         pass
 
-    print(f"[{tag}] Ensuring ONNX Runtime (DirectML) for Core...", flush=True)
-    cmd = [
-        sys.executable,
-        "-m",
-        "pip",
-        "install",
-        "--force-reinstall",
-        "--no-cache-dir",
-        "--no-warn-script-location",
-        "onnxruntime-directml==1.24.4",
-    ]
-    proc = subprocess.run(cmd, check=False)
-    if proc.returncode != 0:
-        raise RuntimeError(f"[{tag}] Failed to install onnxruntime-directml (exit {proc.returncode}).")
-    importlib.invalidate_caches()
-    return importlib.import_module("onnxruntime")
+    pkgs_to_try = ["onnxruntime-gpu==1.24.4", "onnxruntime-directml==1.24.4"] if (os.name == "nt" and _has_nvidia_gpu()) else ["onnxruntime-directml==1.24.4"]
+    last_rc = 1
+    for pkg in pkgs_to_try:
+        print(f"[{tag}] Ensuring ONNX Runtime ({pkg}) for Core...", flush=True)
+        cmd = [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--force-reinstall",
+            "--no-cache-dir",
+            "--no-warn-script-location",
+            pkg,
+        ]
+        proc = subprocess.run(cmd, check=False)
+        last_rc = proc.returncode
+        if last_rc == 0:
+            importlib.invalidate_caches()
+            return importlib.import_module("onnxruntime")
+    raise RuntimeError(f"[{tag}] Failed to install ONNX Runtime (exit {last_rc}).")
 
 
 def _download_atomic(url, dst_path, min_bytes, label, progress_cb=None):
@@ -611,10 +650,45 @@ def get_hardware_profile():
     }
 
 
+def _register_cuda_dlls(ort=None):
+    """Add PyTorch/NVIDIA CUDA DLL folders to Windows DLL search path so CUDAExecutionProvider loads cleanly."""
+    if os.name != "nt":
+        return
+    added = []
+    try:
+        import sysconfig
+        sp = sysconfig.get_paths().get("purelib") or ""
+        if sp and os.path.isdir(sp):
+            torch_lib = os.path.join(sp, "torch", "lib")
+            if os.path.isdir(torch_lib):
+                added.append(torch_lib)
+            nv_root = os.path.join(sp, "nvidia")
+            if os.path.isdir(nv_root):
+                for sub in os.listdir(nv_root):
+                    bdir = os.path.join(nv_root, sub, "bin")
+                    if os.path.isdir(bdir):
+                        added.append(bdir)
+    except Exception:
+        pass
+    for d in added:
+        try:
+            os.add_dll_directory(d)
+        except Exception:
+            pass
+        if d not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+    if ort is not None and hasattr(ort, "preload_dlls"):
+        try:
+            ort.preload_dlls()
+        except Exception:
+            pass
+
+
 def create_onnx_session(model_path, tag="AI"):
     """Create an ONNX Runtime InferenceSession using GPU-first providers & adaptive HW profile."""
     ort = ensure_onnxruntime(tag)
     ort.set_default_logger_severity(3)
+    _register_cuda_dlls(ort)
     hw = get_hardware_profile()
     vram_gb = hw["vram_gb"]
 
@@ -628,7 +702,10 @@ def create_onnx_session(model_path, tag="AI"):
     avail = set(ort.get_available_providers())
     providers = []
     if "CUDAExecutionProvider" in avail:
-        providers.append("CUDAExecutionProvider")
+        cuda_opts = {"device_id": 0, "arena_extend_strategy": "kSameAsRequested"}
+        if hw["is_low_vram"]:
+            cuda_opts["cudnn_conv_algo_search"] = "HEURISTIC"
+        providers.append(("CUDAExecutionProvider", cuda_opts))
     if "DmlExecutionProvider" in avail:
         providers.append(("DmlExecutionProvider", {"device_id": 0}))
     if not providers:

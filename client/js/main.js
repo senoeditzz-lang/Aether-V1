@@ -5306,8 +5306,10 @@
       badge: "HQ",
       label: "High Quality · Universal (ONNX DirectML)",
       items: [
-        { id: "rife_425", name: "RIFE 4.9 Ensemble (HQ)", desc: "Universal · Highest quality, sharpest edges" },
-        { id: "rife_48_ens", name: "RIFE 4.8 Ensemble", desc: "Universal · Clean & reliable motion" }
+        { id: "rife_425_heavy", name: "RIFE 4.25 Heavy", desc: "Universal · Highest quality, sharpest edges" },
+        { id: "rife_425", name: "RIFE 4.25", desc: "Universal · Balanced full-quality default" },
+        { id: "rife_48_ens", name: "RIFE 4.8 Ensemble", desc: "Universal · Clean & reliable motion" },
+        { id: "rife_422", name: "RIFE 4.22", desc: "Universal · Clean & reliable motion" }
       ]
     },
     {
@@ -5315,7 +5317,9 @@
       badge: "ANIME",
       label: "Anime & Big Motion (ONNX DirectML)",
       items: [
-        { id: "rife_47_elexor", name: "RIFE 4.7 Ensemble", desc: "Anime · Strong big-motion & panning stability" }
+        { id: "rife_47_elexor", name: "RIFE 4.7 Elexor", desc: "Anime · RIFE fine-tune for big motion" },
+        { id: "distil_drba", name: "Distil DRBA", desc: "Anime · Large jumps & camera panning" },
+        { id: "distil_drba_lite", name: "Distil DRBA Lite", desc: "Anime · Large jumps & panning, faster" }
       ]
     },
     {
@@ -5323,19 +5327,15 @@
       badge: "FAST",
       label: "Fast · Low VRAM (ONNX DirectML)",
       items: [
-        { id: "rife_425_lite", name: "RIFE 4.25 Lite", desc: "Universal · Fastest, lightweight 4 GB VRAM safe" }
+        { id: "rife_425_lite", name: "RIFE 4.25 Lite", desc: "Universal · Faster, lighter detail" },
+        { id: "rife_46", name: "RIFE 4.6", desc: "Universal · Legacy ultra-light build" }
       ]
     }
   ];
 
   var _rifeAliasMap = {
     pro: "rife_425",
-    rife_425_heavy: "rife_425",
-    rife_422: "rife_425",
-    distil_drba: "rife_425",
-    flash: "rife_425_lite",
-    distil_drba_lite: "rife_425_lite",
-    rife_46: "rife_425_lite"
+    flash: "rife_425_lite"
   };
   var _storedRife = readStore("aether_rife_model_v1");
   if (_storedRife && _rifeAliasMap[_storedRife]) {

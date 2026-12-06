@@ -23,12 +23,13 @@ from PIL import Image
 
 from aether_paths import find_core_file, get_writable_core_dir
 try:
-    from model_manager import ensure_onnxruntime, get_ffmpeg_exe as _core_ffmpeg, get_hardware_profile
+    from model_manager import ensure_onnxruntime, get_ffmpeg_exe as _core_ffmpeg, get_hardware_profile, _register_cuda_dlls
     ort = ensure_onnxruntime("SMART ROTO")
 except ImportError:
     import onnxruntime as ort
     _core_ffmpeg = None
     get_hardware_profile = None
+    _register_cuda_dlls = None
 
 ort.set_default_logger_severity(3)
 
@@ -64,6 +65,8 @@ def get_ffmpeg_exe():
 
 
 def make_ort_session(model_path, device="gpu"):
+    if _register_cuda_dlls:
+        _register_cuda_dlls(ort)
     hw = get_hardware_profile() if get_hardware_profile else {"vram_gb": 4, "ort_threads": 4, "is_low_vram": True}
     so = ort.SessionOptions()
     so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
@@ -76,10 +79,13 @@ def make_ort_session(model_path, device="gpu"):
     avail = set(ort.get_available_providers())
     providers = []
     if device != "cpu":
-        if "DmlExecutionProvider" in avail:
+        if "CUDAExecutionProvider" in avail:
+            cuda_opts = {"device_id": 0, "arena_extend_strategy": "kSameAsRequested"}
+            if hw.get("is_low_vram"):
+                cuda_opts["cudnn_conv_algo_search"] = "HEURISTIC"
+            providers.append(("CUDAExecutionProvider", cuda_opts))
+        elif "DmlExecutionProvider" in avail:
             providers.append(("DmlExecutionProvider", {"device_id": 0}))
-        elif "CUDAExecutionProvider" in avail:
-            providers.append("CUDAExecutionProvider")
     providers.append("CPUExecutionProvider")
     return ort.InferenceSession(model_path, so, providers=providers)
 
@@ -203,7 +209,7 @@ class IsnetAnimeRunner:
         scale = 1024.0 / float(max(h, w, 1))
         nw = max(1, int(round(w * scale)))
         nh = max(1, int(round(h * scale)))
-        resized = np.asarray(Image.fromarray(rgb_u8).resize((nw, nh), Image.BILINEAR), dtype=np.float32) / 255.0
+        resized = np.asarray(Image.fromarray(rgb_u8).resize((nw, nh), Image.BICUBIC), dtype=np.float32) / 255.0
         canvas = np.zeros((1024, 1024, 3), dtype=np.float32)
         y0 = (1024 - nh) // 2
         x0 = (1024 - nw) // 2
@@ -219,7 +225,7 @@ class IsnetAnimeRunner:
         if pred.min() < 0.0 or pred.max() > 1.0:
             pred = 1.0 / (1.0 + np.exp(-np.clip(pred, -12.0, 12.0)))
         crop_pred = pred[y0 : y0 + nh, x0 : x0 + nw]
-        full = np.asarray(Image.fromarray(crop_pred, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
+        full = np.asarray(Image.fromarray(crop_pred, mode="F").resize((w, h), Image.BICUBIC), dtype=np.float32)
         return np.clip(full, 0.0, 1.0)
 
     def infer_full(self, rgb_u8):
@@ -471,7 +477,7 @@ def _remove_small_islands(alpha_f32):
         if len(c) >= min_keep:
             for cy, cx in c:
                 keep[cy, cx] = True
-    keep_up = np.asarray(Image.fromarray(keep.astype(np.float32), mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
+    keep_up = np.asarray(Image.fromarray(keep.astype(np.float32), mode="F").resize((w, h), Image.BICUBIC), dtype=np.float32)
     mask_keep = _dilate_mask_2d(keep_up > 0.25, radius=3)
     out = alpha_f32.copy()
     out[~mask_keep] = 0.0
@@ -516,11 +522,11 @@ def refine_matte_fullres(rgb_u8, raw_logits_256):
     del lum_s, chr_s
 
     if sw != w or sh != h:
-        prob_f = np.asarray(Image.fromarray(prob_s, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
-        al = np.asarray(Image.fromarray(al, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
-        bl = np.asarray(Image.fromarray(bl, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
-        ac = np.asarray(Image.fromarray(ac, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
-        bc = np.asarray(Image.fromarray(bc, mode="F").resize((w, h), Image.BILINEAR), dtype=np.float32)
+        prob_f = np.asarray(Image.fromarray(prob_s, mode="F").resize((w, h), Image.BICUBIC), dtype=np.float32)
+        al = np.asarray(Image.fromarray(al, mode="F").resize((w, h), Image.BICUBIC), dtype=np.float32)
+        bl = np.asarray(Image.fromarray(bl, mode="F").resize((w, h), Image.BICUBIC), dtype=np.float32)
+        ac = np.asarray(Image.fromarray(ac, mode="F").resize((w, h), Image.BICUBIC), dtype=np.float32)
+        bc = np.asarray(Image.fromarray(bc, mode="F").resize((w, h), Image.BICUBIC), dtype=np.float32)
     else:
         prob_f = prob_s
     del prob_s

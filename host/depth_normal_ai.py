@@ -832,12 +832,18 @@ class PassStreamWriter:
 
 def resize_map(arr_2d_or_3d, out_w, out_h):
     if arr_2d_or_3d.ndim == 2:
+        if arr_2d_or_3d.shape[0] == out_h and arr_2d_or_3d.shape[1] == out_w:
+            return arr_2d_or_3d.astype(np.float32, copy=False)
         im = Image.fromarray(arr_2d_or_3d.astype(np.float32), mode="F")
-        return np.array(im.resize((out_w, out_h), Image.BILINEAR), dtype=np.float32)
+        return np.array(im.resize((out_w, out_h), Image.BICUBIC), dtype=np.float32)
+    if arr_2d_or_3d.shape[0] == out_h and arr_2d_or_3d.shape[1] == out_w:
+        out = arr_2d_or_3d.astype(np.float32, copy=False)
+        mag = np.sqrt(np.sum(out * out, axis=-1, keepdims=True)) + 1e-8
+        return out / mag
     chans = []
     for c in range(arr_2d_or_3d.shape[2]):
         im = Image.fromarray(arr_2d_or_3d[:, :, c].astype(np.float32), mode="F")
-        chans.append(np.array(im.resize((out_w, out_h), Image.BILINEAR), dtype=np.float32))
+        chans.append(np.array(im.resize((out_w, out_h), Image.BICUBIC), dtype=np.float32))
     out = np.stack(chans, axis=-1)
     mag = np.sqrt(np.sum(out * out, axis=-1, keepdims=True)) + 1e-8
     return out / mag
@@ -1287,6 +1293,43 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         res_div = max(1, int(vram_cfg.get("res_div", 1)))
         is_vits = (spec.get("encoder") == "vits")
 
+        if os.path.isdir(os.path.join(code_dir, "src", "models")) and not os.path.isdir(os.path.join(code_dir, "video_depth_anything")):
+            from src.models.video_depth import onlineVideoDepthAnything
+            model = onlineVideoDepthAnything(
+                encoder=cfg["encoder"],
+                features=cfg["features"],
+                out_channels=cfg["out_channels"],
+                cache_size=16,
+                pe="ape",
+                use_xformers=False,
+            )
+            sd = torch.load(ckpt, map_location="cpu")
+            model.load_state_dict(sd.get("model", sd), strict=False)
+            model = model.to(device).eval()
+            full_sz = 1078 if lim == 0 else (896 if lim >= 8 else (728 if lim >= 6 else (518 if is_vits else 448)))
+            ovda_map = {1: full_sz, 2: 392, 3: 308, 4: 252}
+            ovda_sz = ovda_map.get(res_div, full_sz)
+            win_ovda = 16 if (lim == 0 or lim >= 8) else 8
+            is_fp32 = (device.type != "cuda")
+
+            def infer_ovda(chunk):
+                pred_b = model.infer_video_depth(
+                    chunk,
+                    device=dev_str,
+                    preprocess_device="cpu",
+                    input_size=ovda_sz,
+                    fp32=is_fp32,
+                )
+                pred_vid = pred_b[0]
+                return [
+                    pred_vid[i].astype(np.float32, copy=False)
+                    if pred_vid[i].shape[:2] == (out_h, out_w)
+                    else resize_map(pred_vid[i].astype(np.float32), out_w, out_h)
+                    for i in range(pred_vid.shape[0])
+                ]
+
+            return win_ovda, infer_ovda
+
         use_stream_cls = False
         try:
             from video_depth_anything.video_depth_stream import VideoDepthAnything as StreamVDA
@@ -1298,9 +1341,10 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
             use_stream_cls = False
 
         if use_stream_cls:
-            # 1-frame-at-a-time streaming (<4 GB VRAM, flat RAM, full-frame 518p on FULL)
-            stream_map = {1: (518 if (is_vits or lim == 0 or lim >= 6) else 448), 2: 392, 3: 308, 4: 252}
-            stream_input_size = stream_map.get(res_div, 518)
+            # 1-frame-at-a-time streaming (<4 GB VRAM at 518p; scales up cleanly on 6GB/8GB/No Limit without tiling)
+            full_sz = 1078 if lim == 0 else (896 if lim >= 8 else (728 if lim >= 6 else (518 if is_vits else 448)))
+            stream_map = {1: full_sz, 2: 392, 3: 308, 4: 252}
+            stream_input_size = stream_map.get(res_div, full_sz)
             is_fp32 = (device.type != "cuda")
 
             def infer_stream(chunk):
@@ -1308,7 +1352,10 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
                 with torch.inference_mode(), _cuda_amp_ctx():
                     for i in range(chunk.shape[0]):
                         d_np = model.infer_video_depth_one(chunk[i], stream_input_size, dev_str, is_fp32)
-                        out_list.append(resize_map(d_np.astype(np.float32), out_w, out_h))
+                        if d_np.shape[:2] == (out_h, out_w):
+                            out_list.append(d_np.astype(np.float32, copy=False))
+                        else:
+                            out_list.append(resize_map(d_np.astype(np.float32), out_w, out_h))
                 if lim > 0 and device.type == "cuda":
                     torch.cuda.empty_cache()
                 return out_list
@@ -1500,17 +1547,31 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
 
     if backend == "dsine":
         sys.path.insert(0, code_dir)
-        from projects.dsine.models.dsine import DSINE
+        orig_argv = sys.argv
+        sys.argv = [
+            orig_argv[0],
+            os.path.join(code_dir, "projects", "dsine", "experiments", "exp001_cvpr2024", "dsine.txt"),
+        ]
+        try:
+            import projects.dsine.config as dsine_cfg
+            dsine_args = dsine_cfg.get_args(test=True)
+        finally:
+            sys.argv = orig_argv
+        from models.dsine.v02 import DSINE_v02
+        from utils.projection import intrins_from_fov
         ckpt = os.path.join(model_dir, spec["ckpt"])
         if not os.path.exists(ckpt):
             ckpt = glob.glob(os.path.join(model_dir, "*.pt"))[0]
-        model = DSINE().to(device).eval()
+        model = DSINE_v02(dsine_args).to(device).eval()
         sd = torch.load(ckpt, map_location="cpu")
         model.load_state_dict(sd.get("model", sd), strict=False)
+        if hasattr(model, "pixel_coords") and model.pixel_coords is not None:
+            model.pixel_coords = model.pixel_coords.to(device)
         mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
         rw = ((min(out_w, vram_cfg["max_res"]) + 31) // 32) * 32
         rh = ((min(out_h, vram_cfg["max_res"]) + 31) // 32) * 32
+        intrins = intrins_from_fov(new_fov=60.0, H=rh, W=rw, device=device).unsqueeze(0)
 
         def infer(chunk):
             res_list = []
@@ -1519,7 +1580,7 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
                     im = Image.fromarray(chunk[i]).resize((rw, rh), Image.BICUBIC)
                     x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
                     t = torch.from_numpy(x).permute(2, 0, 1).unsqueeze(0).to(device)
-                    pred = model(t)[-1][0, :3].permute(1, 2, 0).detach().float().cpu().numpy()
+                    pred = model(t, intrins=intrins)[-1][0, :3].permute(1, 2, 0).detach().float().cpu().numpy()
                     res_list.append(resize_map(pred, out_w, out_h))
             return res_list
 
@@ -1697,6 +1758,13 @@ _IMPORT_TO_PIP = {
 }
 
 
+_INTERNAL_REPO_MODULES = {
+    "video_depth_anything", "projects", "models", "utils", "src",
+    "depth_anything_v2", "depth_anything_3", "moge", "depth_pro",
+    "stablenormal", "normalcrafter", "lotus", "marigold",
+}
+
+
 def resolve_missing_package(exc):
     mod_name = getattr(exc, "name", "") or ""
     if not mod_name:
@@ -1708,6 +1776,8 @@ def resolve_missing_package(exc):
     if mod_name == "moviepy.editor":
         return mod_name, "moviepy==1.0.3"
     top = mod_name.split(".")[0]
+    if top in _INTERNAL_REPO_MODULES:
+        return "", ""
     return top, _IMPORT_TO_PIP.get(top, top)
 
 
