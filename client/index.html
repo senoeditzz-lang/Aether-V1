@@ -101,6 +101,7 @@
 
       <!-- DYNAMIC SUB-TAB BAR WITH GLIDING PILL -->
       <div class="seg-nav-bar">
+        <button type="button" class="ai-hub-back-btn ai-hub-header-back" id="btn-ai-hub-header-back" title="Back to A.I. Tools" style="display:none;">‹ Back</button>
         <nav class="seg-nav" id="seg-nav" role="tablist" aria-label="Sub Tabs">
           <div class="seg-nav-pill" id="seg-nav-pill" aria-hidden="true"></div>
         </nav>
@@ -179,6 +180,10 @@
                     <span class="mod-title"><span class="mod-num">01</span> ANCHOR</span>
                   </div>
                   <div class="anchor-well" id="anchor-grid">
+                    <div class="anchor-media-bg" id="anchor-media-bg" aria-hidden="true">
+                      <img class="anchor-media-el" id="anchor-media-img" alt="" />
+                      <video class="anchor-media-el" id="anchor-media-vid" autoplay loop muted playsinline></video>
+                    </div>
                     <button type="button" class="anchor-cell" data-ax="0"   data-ay="0"   title="Top Left"><span></span></button>
                     <button type="button" class="anchor-cell" data-ax="0.5" data-ay="0"   title="Top Center"><span></span></button>
                     <button type="button" class="anchor-cell" data-ax="1"   data-ay="0"   title="Top Right"><span></span></button>
@@ -409,7 +414,12 @@
           <div class="ce-main-split">
             <!-- LEFT / TOP: GRAPH VIEWPORT + COORDS + ACTION CONTROLS -->
             <div class="ce-graph-col">
-              <div class="canvas-well ce-canvas-well">
+              <div class="canvas-well ce-canvas-well" id="ce-canvas-well">
+                <div class="ce-media-bg" id="ce-media-bg" aria-hidden="true">
+                  <img class="ce-media-el" id="ce-media-img" alt="" />
+                  <video class="ce-media-el" id="ce-media-vid" autoplay loop muted playsinline></video>
+                  <div class="ce-media-scrim"></div>
+                </div>
                 <canvas id="bezier-canvas"></canvas>
               </div>
               <div class="ce-coords-bar">
@@ -553,6 +563,14 @@
             </div>
           </div>
 
+          <div class="wave-well vocal-wave-well" id="vocal-wave-well">
+            <canvas id="vocal-wave-canvas"></canvas>
+            <div class="wave-overlay">
+              <span id="vocal-track-name">No audio loaded — select audio layer</span>
+              <span class="mono-accent" id="vocal-mode-readout">ORIG</span>
+            </div>
+          </div>
+
           <div class="vocal-top-row">
             <button type="button" class="btn-accent flex-1" id="btn-isolate-vocals" title="Isolate vocal stem using AI">
               <span class="dot-icon" data-icon="mic"></span>
@@ -592,6 +610,23 @@
             </button>
             <button type="button" class="btn-dark df-rmv-btn" id="btn-df-rmv" title="Remove selected Time Remap keyframes (Shift+Click: Clear all)"><span class="dot-icon dot-icon-sm" data-icon="trash"></span><span class="btn-lbl">RMV KF</span></button>
           </div>
+          <div class="prog-meta">
+            <span id="df-status-txt">READY · SELECT VIDEO CLIPS</span>
+            <span class="mono-accent" id="df-count-txt">0/0 · 0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="df-prog-fill"></div>
+          </div>
+          <div class="media-preview-stage">
+            <div class="df-roi-wrap" id="df-roi-wrap" style="display:none;">
+              <canvas id="df-roi-canvas"></canvas>
+              <div class="df-roi-hint" id="df-roi-hint">Click subject or drag box · Double-click to reset</div>
+            </div>
+            <div class="media-empty-state">
+              <span class="dot-icon" data-icon="film"></span>
+              <span>NO MEDIA LOADED · CLICK PICK SUBJECT TO PREVIEW</span>
+            </div>
+          </div>
           <div class="df-roi-row">
             <button type="button" class="btn-dark df-subj-btn" id="btn-df-subject" title="Capture frame to pick a single subject (ignores background &amp; other subjects)">
               <span class="dot-icon dot-icon-sm" data-icon="target"></span>
@@ -599,17 +634,6 @@
             </button>
             <button type="button" class="icon-sq df-subj-clr" id="btn-df-subj-refresh" title="Refresh frame at current playhead" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
             <button type="button" class="icon-sq df-subj-clr" id="btn-df-subj-clr" title="Clear Subject ROI and reset to Full Frame" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
-          </div>
-          <div class="df-roi-wrap" id="df-roi-wrap" style="display:none;">
-            <canvas id="df-roi-canvas"></canvas>
-            <div class="df-roi-hint" id="df-roi-hint">Click subject or drag box · Double-click to reset</div>
-          </div>
-          <div class="prog-meta">
-            <span id="df-status-txt">READY · SELECT VIDEO CLIPS</span>
-            <span class="mono-accent" id="df-count-txt">0/0 · 0%</span>
-          </div>
-          <div class="prog-track">
-            <div class="prog-fill" id="df-prog-fill"></div>
           </div>
         </div>
 
@@ -633,11 +657,6 @@
             </div>
           </div>
 
-          <button type="button" class="btn-accent" id="btn-interp-run" title="Run AI Frame Interpolation">
-            <span class="dot-icon" data-icon="film"></span>
-            <span id="interp-run-lbl" class="btn-lbl">INTERPOLATE CLIP</span>
-          </button>
-
           <div class="prog-meta">
             <span id="interp-status-txt">READY · RIFE 4.25 GPU</span>
             <span class="mono-accent" id="interp-pct-txt">0%</span>
@@ -645,6 +664,18 @@
           <div class="prog-track">
             <div class="prog-fill" id="interp-prog-fill"></div>
           </div>
+
+          <div class="media-preview-stage is-always-empty">
+            <div class="media-empty-state">
+              <span class="dot-icon" data-icon="film"></span>
+              <span>NO MEDIA LOADED · SELECT CLIP TO INTERPOLATE</span>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent" id="btn-interp-run" title="Run AI Frame Interpolation">
+            <span class="dot-icon" data-icon="film"></span>
+            <span id="interp-run-lbl" class="btn-lbl">INTERPOLATE CLIP</span>
+          </button>
         </div>
 
         <!-- 03 DEPTH MAP (VIDEO AI) -->
@@ -673,11 +704,6 @@
             </div>
           </div>
 
-          <button type="button" class="btn-accent ai-cta-btn" id="btn-depth-run" title="Generate Depth Map pass">
-            <span class="dot-icon" data-icon="depth"></span>
-            <span id="depth-run-lbl" class="btn-lbl">GENERATE DEPTH MAP</span>
-          </button>
-
           <div class="prog-meta">
             <span id="depth-status-txt">READY · DEPTH ANYTHING V2</span>
             <span class="mono-accent" id="depth-pct-txt">0%</span>
@@ -685,6 +711,18 @@
           <div class="prog-track">
             <div class="prog-fill" id="depth-prog-fill"></div>
           </div>
+
+          <div class="media-preview-stage is-always-empty">
+            <div class="media-empty-state">
+              <span class="dot-icon" data-icon="depth"></span>
+              <span>NO MEDIA LOADED · SELECT CLIP FOR DEPTH MAP</span>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent ai-cta-btn" id="btn-depth-run" title="Generate Depth Map pass">
+            <span class="dot-icon" data-icon="depth"></span>
+            <span id="depth-run-lbl" class="btn-lbl">GENERATE DEPTH MAP</span>
+          </button>
         </div>
 
         <!-- 04 NORMAL MAP (VIDEO AI) -->
@@ -713,11 +751,6 @@
             </div>
           </div>
 
-          <button type="button" class="btn-accent ai-cta-btn" id="btn-normal-run" title="Generate Normal Map pass">
-            <span class="dot-icon" data-icon="normal"></span>
-            <span id="normal-run-lbl" class="btn-lbl">GENERATE NORMAL MAP</span>
-          </button>
-
           <div class="prog-meta">
             <span id="normal-status-txt">READY · SELECT VIDEO CLIPS</span>
             <span class="mono-accent" id="normal-pct-txt">0%</span>
@@ -725,6 +758,18 @@
           <div class="prog-track">
             <div class="prog-fill" id="normal-prog-fill"></div>
           </div>
+
+          <div class="media-preview-stage is-always-empty">
+            <div class="media-empty-state">
+              <span class="dot-icon" data-icon="normal"></span>
+              <span>NO MEDIA LOADED · SELECT CLIP FOR NORMAL MAP</span>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent ai-cta-btn" id="btn-normal-run" title="Generate Normal Map pass">
+            <span class="dot-icon" data-icon="normal"></span>
+            <span id="normal-run-lbl" class="btn-lbl">GENERATE NORMAL MAP</span>
+          </button>
         </div>
 
         <!-- 05 SMART ROTO (VIDEO AI) -->
@@ -763,9 +808,15 @@
               <button type="button" class="chip-toggle is-on roto-mini-btn" id="btn-roto-live" title="Live EdgeTAM mask preview on scrub &amp; stroke">LIVE</button>
             </div>
 
-            <div class="df-roi-wrap roto-canvas-wrap" id="roto-canvas-wrap" style="display:none;">
-              <canvas id="roto-canvas"></canvas>
-              <div class="df-roi-hint" id="roto-canvas-hint">Scrub any frame to add/remove corrections · + Keep / − Remove</div>
+            <div class="media-preview-stage">
+              <div class="df-roi-wrap roto-canvas-wrap" id="roto-canvas-wrap" style="display:none;">
+                <canvas id="roto-canvas"></canvas>
+                <div class="df-roi-hint" id="roto-canvas-hint">Scrub any frame to add/remove corrections · + Keep / − Remove</div>
+              </div>
+              <div class="media-empty-state">
+                <span class="dot-icon" data-icon="target"></span>
+                <span>NO MEDIA LOADED · CLICK CAPTURE AE FRAME TO PREVIEW</span>
+              </div>
             </div>
 
             <div class="roto-tl-box" id="roto-tl-box" style="display:none;">
@@ -1289,6 +1340,16 @@
               </div>
             </div>
 
+            <div class="media-preview-stage comp-preview-stage">
+              <div class="df-roi-wrap comp-roi-wrap" id="comp-roi-wrap" style="display:none;">
+                <canvas id="comp-roi-canvas"></canvas>
+                <div class="df-roi-hint" id="comp-roi-hint">Click subject or drag a box · Auto-centers on any comp change</div>
+              </div>
+              <div class="media-empty-state">
+                <span class="dot-icon" data-icon="target"></span>
+                <span>NO MEDIA LOADED · LOCK SUBJECT TO PREVIEW COMP</span>
+              </div>
+            </div>
             <div class="df-roi-row comp-subj-row">
               <button type="button" class="btn-dark df-subj-btn" id="btn-comp-subject" title="Capture active comp frame to lock a subject in the comp center across any comp change">
                 <span class="dot-icon dot-icon-sm" data-icon="target"></span>
@@ -1296,10 +1357,6 @@
               </button>
               <button type="button" class="icon-sq df-subj-clr" id="btn-comp-subj-refresh" title="Refresh preview frame at current playhead" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
               <button type="button" class="icon-sq df-subj-clr" id="btn-comp-subj-clr" title="Unlock subject centering" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
-            </div>
-            <div class="df-roi-wrap comp-roi-wrap" id="comp-roi-wrap" style="display:none;">
-              <canvas id="comp-roi-canvas"></canvas>
-              <div class="df-roi-hint" id="comp-roi-hint">Click subject or drag a box · Auto-centers on any comp change</div>
             </div>
           </div>
 
@@ -1381,14 +1438,33 @@
             </div>
           </div>
 
-          <div class="dl-trim-row" title="Optional Start / End trim (e.g. 0:15 to 0:45 or seconds)">
-            <span class="dl-set-lbl dl-trim-lbl">TRIM</span>
-            <span class="ctrl-lbl">IN</span>
-            <input type="text" id="dl-start-input" class="field-input mono dl-time-in" placeholder="0:00" spellcheck="false" />
-            <span class="ctrl-lbl">OUT</span>
-            <input type="text" id="dl-end-input" class="field-input mono dl-time-in" placeholder="Full" spellcheck="false" />
-            <button type="button" class="icon-sq" id="btn-dl-clrtrim" title="Clear Start/End trim"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
-            <button type="button" class="icon-sq" id="btn-dl-folder" title="Choose save folder (default: Project or Downloads)"><span class="dot-icon dot-icon-sm" data-icon="folder"></span></button>
+          <div class="dl-tl-box dl-inline-tl-box is-disabled" id="dl-inline-tl-box">
+            <input type="text" id="dl-start-input" class="field-input mono dl-time-in" style="display:none;" placeholder="0:00" spellcheck="false" />
+            <input type="text" id="dl-end-input" class="field-input mono dl-time-in" style="display:none;" placeholder="Full" spellcheck="false" />
+            <div class="dl-tl-bar dl-inline-tl-bar">
+              <div class="dl-inline-tl-btns">
+                <button type="button" class="icon-sq dl-tl-mini" id="btn-dl-inline-in" title="Set IN point at playhead">IN</button>
+                <button type="button" class="icon-sq dl-tl-mini" id="btn-dl-inline-out" title="Set OUT point at playhead">OUT</button>
+                <button type="button" class="icon-sq dl-tl-mini" id="btn-dl-clrtrim" title="Reset IN/OUT trim"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+              </div>
+              <div class="dl-tl-readout">
+                <span class="mono" id="dl-inline-tl-time">0:00.0 / 0:00.0</span>
+                <span class="mono-accent" id="dl-inline-tl-span">NO MEDIA</span>
+              </div>
+              <button type="button" class="icon-sq dl-tl-mini dl-inline-folder-btn" id="btn-dl-folder" title="Choose save folder (default: Project or Downloads)"><span class="dot-icon dot-icon-sm" data-icon="folder"></span></button>
+            </div>
+            <div class="dl-tl-track" id="dl-inline-tl-track" tabindex="0" title="Load media URL to scrub &amp; drag IN/OUT handles">
+              <div class="dl-tl-rail"></div>
+              <div class="dl-tl-shade dl-tl-shade-l" id="dl-inline-tl-shade-l"></div>
+              <div class="dl-tl-shade dl-tl-shade-r" id="dl-inline-tl-shade-r"></div>
+              <div class="dl-tl-sel" id="dl-inline-tl-sel">
+                <div class="dl-tl-handle dl-tl-handle-l" id="dl-inline-tl-in" title="Drag Start point (IN)"></div>
+                <div class="dl-tl-handle dl-tl-handle-r" id="dl-inline-tl-out" title="Drag End point (OUT)"></div>
+              </div>
+              <div class="dl-tl-playhead" id="dl-inline-tl-playhead">
+                <div class="dl-tl-headcap"></div>
+              </div>
+            </div>
           </div>
 
           <button type="button" class="btn-accent" id="btn-dl-run" title="Start downloading media stream">
@@ -1503,6 +1579,10 @@
               <div class="mode-seg" id="lib-view-seg" title="Switch Grid or Details view">
                 <button type="button" class="mode-opt active" data-lview="grid">Grid</button>
                 <button type="button" class="mode-opt" data-lview="list">List</button>
+              </div>
+              <div class="mode-seg lib-size-seg" id="lib-size-seg" title="Decrease / Increase Grid Size">
+                <button type="button" class="mode-opt" id="btn-lib-grid-dec" title="Smaller grid cards">−</button>
+                <button type="button" class="mode-opt" id="btn-lib-grid-inc" title="Larger grid cards">+</button>
               </div>
             </div>
 
@@ -1989,6 +2069,18 @@
                 <button type="button" class="mode-opt" data-bgfit="contain">Contain</button>
               </div>
             </div>
+            <div class="pref-block-lbl">Anchor 9-Pin Media</div>
+            <div class="bg-btn-row">
+              <input type="file" id="anchor-media-input" style="display:none;" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.mp4,.webm,.mov,.m4v" />
+              <button type="button" class="btn-dark flex-1" id="btn-pick-anchor-media" title="Set image or video spread across the 9 anchor pins"><span class="dot-icon dot-icon-sm" data-icon="image"></span><span class="btn-lbl" id="anchor-media-name">None · Pick Media</span></button>
+              <button type="button" class="btn-dark" id="btn-clear-anchor-media" title="Clear Anchor 9-Pin Media"><span class="dot-icon dot-icon-sm" data-icon="trash"></span></button>
+            </div>
+            <div class="pref-block-lbl">Curve Editor Media</div>
+            <div class="bg-btn-row">
+              <input type="file" id="ce-media-input" style="display:none;" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.mp4,.webm,.mov,.m4v" />
+              <button type="button" class="btn-dark flex-1" id="btn-pick-ce-media" title="Set image or video behind the Curve Editor grid"><span class="dot-icon dot-icon-sm" data-icon="image"></span><span class="btn-lbl" id="ce-media-name">None · Pick Media</span></button>
+              <button type="button" class="btn-dark" id="btn-clear-ce-media" title="Clear Curve Editor Media"><span class="dot-icon dot-icon-sm" data-icon="trash"></span></button>
+            </div>
           </div>
 
           <div class="module">
@@ -2414,6 +2506,32 @@
         <div class="modal-actions">
           <button type="button" class="btn-dark flex-1" id="btn-junk-modal-cancel">Cancel</button>
           <button type="button" class="btn-danger flex-1" id="btn-junk-modal-confirm">Confirm Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MEDIA CROP & RESIZE MODAL (ANCHOR 9-PIN & CURVE EDITOR) -->
+    <div class="modal-backdrop" id="media-crop-modal" aria-hidden="true">
+      <div class="modal-box mcrop-box">
+        <div class="mod-head">
+          <span class="mod-title" id="mcrop-title">CROP &amp; POSITION MEDIA</span>
+          <button type="button" class="icon-sq" id="btn-mcrop-close" title="Cancel"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+        </div>
+        <div class="mcrop-hint">Drag to reposition · Adjust zoom to resize</div>
+        <div class="mcrop-stage" id="mcrop-stage">
+          <img class="mcrop-media" id="mcrop-img" alt="" />
+          <video class="mcrop-media" id="mcrop-vid" autoplay loop muted playsinline></video>
+          <div class="mcrop-grid-overlay" id="mcrop-grid-overlay"></div>
+        </div>
+        <div class="pref-slider-row">
+          <span>Zoom</span>
+          <input type="range" id="mcrop-zoom" class="aether-range" min="1" max="3" step="0.02" value="1" />
+          <span class="mono-val pref-num" id="mcrop-zoom-val">1.00×</span>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-dark" id="btn-mcrop-reset">Reset</button>
+          <button type="button" class="btn-dark flex-1" id="btn-mcrop-cancel">Cancel</button>
+          <button type="button" class="btn-accent flex-1" id="btn-mcrop-apply">Apply</button>
         </div>
       </div>
     </div>

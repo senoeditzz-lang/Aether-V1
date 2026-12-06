@@ -718,69 +718,61 @@
     ctx.clearRect(0, 0, w, h);
 
     var accent = this._accentColor || "#FF4D2A";
-    var cols = entry.peaks.length;
-    var padX = 18;
+    var cols = Math.max(48, entry.peaks.length * 2);
+    var padX = 8;
     var usableW = Math.max(32, w - padX * 2);
-    var colW = usableW / cols;
-    var centerY = h * 0.54;
-    var dotStep = 8.2;
-    var maxHalfDots = 5;
+    var stepX = usableW / (cols - 1);
+    var centerY = h * 0.52;
+    var maxAmp = Math.max(12, h * 0.36);
 
     var progress = 0;
     if (entry.playing && this.previewAudio.duration > 0 && isFinite(this.previewAudio.duration)) {
       progress = this.previewAudio.currentTime / this.previewAudio.duration;
     }
 
-    var bucketAccent = [];
-    var bucketCenter = [];
-    var bucketDim = [];
+    // Subtle horizontal center baseline
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX, centerY);
+    ctx.lineTo(padX + usableW, centerY);
+    ctx.stroke();
 
+    // Horizontal neon gradient matching glowing oscilloscope look
+    var grad = ctx.createLinearGradient(padX, 0, padX + usableW, 0);
+    grad.addColorStop(0, accent);
+    grad.addColorStop(0.5, "#FFB36B");
+    grad.addColorStop(1, accent);
+
+    ctx.save();
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = entry.playing ? 1.85 : (entry.hovered ? 1.7 : 1.4);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = entry.playing ? 12 : (entry.hovered ? 8 : 3);
+
+    ctx.beginPath();
     for (var i = 0; i < cols; i++) {
-      var val = entry.peaks[i];
-      if (entry.playing) {
-        var mod = 0.48 + 0.52 * Math.abs(Math.sin(phase * 6.4 + i * 0.68) * Math.cos(phase * 2.9 - i * 0.42));
-        val = 0.25 + val * mod;
-      } else if (entry.hovered) {
-        var wave = 0.55 + 0.45 * Math.sin(phase * 4.2 + i * 0.55);
-        val = val * (0.45 + 0.65 * wave);
-      }
-
-      var halfDots = Math.max(1, Math.min(maxHalfDots, Math.round(val * maxHalfDots)));
-      var cx = padX + i * colW + colW * 0.5;
-      var colPassed = entry.playing && (i / cols) <= progress;
-
-      for (var d = -halfDots; d <= halfDots; d++) {
-        var isCenter = (d === 0);
-        var isTip = Math.abs(d) === halfDots;
-        var pt = [cx, centerY + d * dotStep, isCenter ? 2.1 : 1.85];
-        if ((entry.playing && colPassed) || (!entry.playing && entry.hovered && isTip)) {
-          bucketAccent.push(pt);
-        } else if (isCenter) {
-          bucketCenter.push(pt);
-        } else {
-          bucketDim.push(pt);
-        }
-      }
+      var peakIdx = Math.min(entry.peaks.length - 1, Math.floor((i / cols) * entry.peaks.length));
+      var basePeak = entry.peaks[peakIdx] || 0.3;
+      var env = Math.sin((i / (cols - 1)) * Math.PI); // taper ends cleanly
+      var osc = Math.sin(i * 1.65 + phase * (entry.playing ? 9.5 : (entry.hovered ? 5.2 : 0)));
+      var harmonic = 0.6 + 0.4 * Math.cos(i * 0.55 - phase * (entry.playing ? 4.8 : 2.2));
+      var liveBoost = entry.playing ? 1.05 : (entry.hovered ? 0.92 : 0.68);
+      var y = centerY + osc * basePeak * harmonic * maxAmp * env * liveBoost;
+      var x = padX + i * stepX;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
+    ctx.stroke();
+    ctx.restore();
 
-    var dimColor = entry.playing ? "#9A9893" : (entry.hovered ? "#666562" : "#3E3E46");
-    var centerColor = (entry.playing || entry.hovered) ? "#F2EFE9" : "#7A7A86";
-
-    function drawBucket(color, pts) {
-      if (!pts.length) return;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      for (var b = 0; b < pts.length; b++) {
-        var p = pts[b];
-        ctx.moveTo(p[0] + p[2], p[1]);
-        ctx.arc(p[0], p[1], p[2], 0, Math.PI * 2);
-      }
-      ctx.fill();
+    if (entry.playing && progress > 0) {
+      var px = padX + progress * usableW;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.fillRect(px - 0.75, 10, 1.5, h - 20);
     }
-
-    drawBucket(dimColor, bucketDim);
-    drawBucket(centerColor, bucketCenter);
-    drawBucket(accent, bucketAccent);
   };
 
   AetherLibrary.prototype.redrawWaves = function () {
@@ -2974,6 +2966,8 @@
         frag.appendChild(head);
       }
 
+      var sawDir = false;
+      var addedGridBreak = false;
       slice.forEach(function (item) {
         var isSel = Boolean(self._selectedPaths[item.path]);
         var isCut = Boolean(cutMap[item.path]);
@@ -3074,8 +3068,19 @@
         }
 
         /* -------- GRID CARD MODE -------- */
+        if (item.isDir) {
+          sawDir = true;
+        } else if (sawDir && !addedGridBreak) {
+          addedGridBreak = true;
+          var brk = document.createElement("div");
+          brk.className = "lib-grid-break";
+          brk.setAttribute("aria-hidden", "true");
+          frag.appendChild(brk);
+        }
         var card = document.createElement("div");
         card.className = "lib-card" + (item.isDir ? " is-dir" : "") + (isSel ? " is-selected" : "") + (isCut ? " is-cut" : "");
+        card.setAttribute("data-ftype", item.type || "other");
+        if (item.extLow) card.setAttribute("data-ext", item.extLow);
         self._domByPath[item.path] = card;
 
         if (item.isDir) {
@@ -3091,17 +3096,7 @@
           left.appendChild(iconSpan);
           left.appendChild(dirName);
 
-          var dirTag = document.createElement("span");
-          dirTag.className = "lib-dir-tag";
-          dirTag.textContent = "OPEN →";
-          dirTag.title = "Open folder";
-          dirTag.addEventListener("click", function (e) {
-            e.stopPropagation();
-            self.navigateTo(item.path);
-          });
-
           card.appendChild(left);
-          card.appendChild(dirTag);
           card.addEventListener("click", function (e) {
             if (self._renamingPath) return;
             self._handleItemClick(item, e);

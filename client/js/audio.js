@@ -90,6 +90,7 @@
   function AetherAudio(canvas, callbacks) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    this.extraCanvases = [];
     this.cb = callbacks || {};
     this.audioCtx = null;
     this.origBuffer = null;
@@ -119,15 +120,57 @@
     return this.audioCtx;
   };
 
-  AetherAudio.prototype.resize = function () {
-    if (!this.canvas || !this.canvas.parentElement) return;
-    var r = this.canvas.parentElement.getBoundingClientRect();
+  AetherAudio.prototype._sizeCanvas = function (canvas, ctx) {
+    if (!canvas || !canvas.parentElement) return null;
+    var r = canvas.parentElement.getBoundingClientRect();
     var dpr = Math.max(window.devicePixelRatio || 1, 2);
-    this.width = Math.max(r.width, 180);
-    this.height = Math.max(r.height, 90);
-    this.canvas.width = Math.round(this.width * dpr);
-    this.canvas.height = Math.round(this.height * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var w = Math.max(r.width, 180);
+    var h = Math.max(r.height, 90);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { w: w, h: h };
+  };
+
+  AetherAudio.prototype.addCanvas = function (canvas) {
+    if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    var entry = { canvas: canvas, ctx: ctx, w: 180, h: 90 };
+    this.extraCanvases.push(entry);
+    var self = this;
+    canvas.addEventListener("click", function (e) {
+      var r = canvas.getBoundingClientRect();
+      self.playhead = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      self.draw();
+    });
+    if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+      var ro = new ResizeObserver(function () {
+        var sz = self._sizeCanvas(canvas, ctx);
+        if (sz) {
+          entry.w = sz.w;
+          entry.h = sz.h;
+          self.draw();
+        }
+      });
+      ro.observe(canvas.parentElement);
+    }
+    this.resize();
+  };
+
+  AetherAudio.prototype.resize = function () {
+    var sz = this._sizeCanvas(this.canvas, this.ctx);
+    if (sz) {
+      this.width = sz.w;
+      this.height = sz.h;
+    }
+    for (var i = 0; i < this.extraCanvases.length; i++) {
+      var item = this.extraCanvases[i];
+      var esz = this._sizeCanvas(item.canvas, item.ctx);
+      if (esz) {
+        item.w = esz.w;
+        item.h = esz.h;
+      }
+    }
     this.draw();
   };
 
@@ -292,11 +335,7 @@
     return beats;
   };
 
-  AetherAudio.prototype.draw = function () {
-    var ctx = this.ctx;
-    var w = this.width;
-    var h = this.height;
-    var accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#FF4D2A";
+  AetherAudio.prototype._drawTo = function (ctx, w, h, accent) {
     ctx.clearRect(0, 0, w, h);
 
     var cols = 48;
@@ -342,6 +381,19 @@
     var px = padX + this.playhead * usableW;
     ctx.fillStyle = "#F2EFE9";
     ctx.fillRect(px - 0.5, 18, 1, h - 22);
+  };
+
+  AetherAudio.prototype.draw = function () {
+    var accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#FF4D2A";
+    if (this.ctx && this.width && this.height) {
+      this._drawTo(this.ctx, this.width, this.height, accent);
+    }
+    for (var i = 0; i < this.extraCanvases.length; i++) {
+      var item = this.extraCanvases[i];
+      if (item.ctx && item.w && item.h) {
+        this._drawTo(item.ctx, item.w, item.h, accent);
+      }
+    }
   };
 
   AetherAudio.prototype.togglePreview = function () {

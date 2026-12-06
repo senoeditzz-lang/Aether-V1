@@ -12259,7 +12259,164 @@ select option {
   flex-shrink: 0;
 }
 
-/* Compact Library toolbars so file previews dominate the viewport */
+/* Compact Top Pill, Search Pill & Left Rail (overlay + main UI blur, zero squishing) */
+.aether-shell.is-spatial-rail .spatial-stage-wrap {
+  position: relative;
+  padding: 0 6px 5px 44px !important;
+}
+
+.aether-shell.is-spatial-rail.is-rail-xs .spatial-stage-wrap {
+  padding: 0 4px 4px 40px !important;
+}
+
+.aether-shell.is-bento-2col .spatial-stage-wrap {
+  padding: 0 8px 6px 46px !important;
+}
+
+.aether-shell.is-spatial-rail .left-circular-rail {
+  position: absolute !important;
+  left: 6px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  z-index: 50 !important;
+}
+
+.aether-shell.is-bento-2col .left-circular-rail {
+  left: 8px !important;
+}
+
+.aether-shell.is-spatial-rail.is-rail-xs .left-circular-rail {
+  left: 4px !important;
+}
+
+.aether-shell.is-spatial-rail .spatial-main-shell {
+  transition: filter 240ms var(--ease-flow), opacity 220ms ease;
+  will-change: filter;
+}
+
+.aether-shell.is-spatial-rail .left-circular-rail:hover ~ .spatial-main-shell {
+  filter: blur(8px) brightness(0.76);
+}
+
+@keyframes sectionBlurEnter {
+  0% {
+    filter: blur(10px);
+    opacity: 0.68;
+  }
+  100% {
+    filter: blur(0);
+    opacity: 1;
+  }
+}
+
+.aether-shell.is-rail-switching .tab-panel.active,
+.overlay.open {
+  animation: sectionBlurEnter 280ms var(--ease-flow) both;
+}
+
+.aether-shell.is-spatial-rail .panel-header,
+.aether-shell.is-bento-2col .panel-header {
+  padding: 4px 8px 2px 8px !important;
+  background: transparent !important;
+  border-bottom: none !important;
+}
+
+.aether-shell.is-spatial-rail .seg-nav-bar {
+  padding: 0 38px !important;
+}
+
+.ai-hub-header-back {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 9px !important;
+  min-height: 24px !important;
+  font-size: calc(10px * var(--fit)) !important;
+  z-index: 5;
+}
+
+.ai-cat-pane[data-hub="1"].is-tool-open > .ai-hub-backbar {
+  display: none !important;
+}
+
+.aether-shell.is-spatial-rail .tab-panel,
+.aether-shell.is-spatial-rail .ai-cat-pane,
+.aether-shell.is-spatial-rail .proj-view,
+.aether-shell.is-spatial-rail .share-view {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.aether-shell.is-spatial-rail .spatial-main-shell,
+.aether-shell.is-bento-2col .spatial-main-shell,
+.aether-shell.is-spatial-rail.is-glass-off .spatial-main-shell,
+.aether-shell.is-spatial-rail .panel-body,
+.aether-shell.is-bento-2col .panel-body {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.aether-shell.is-spatial-rail .seg-nav,
+.aether-shell.is-bento-2col .seg-nav,
+.aether-shell.is-icon-only-pref.is-wide .seg-nav {
+  width: fit-content !important;
+  min-width: 0 !important;
+  padding: 2px 3px !important;
+  gap: 2px !important;
+}
+
+.aether-shell.is-spatial-rail .seg-nav-pill,
+.aether-shell.is-bento-2col .seg-nav-pill {
+  top: 2px !important;
+  bottom: 2px !important;
+}
+
+.aether-shell.is-spatial-rail .nav-tab,
+.aether-shell.is-bento-2col .nav-tab,
+.aether-shell.is-icon-only-pref.is-wide .nav-tab {
+  padding: 3px 8px !important;
+  min-height: 22px !important;
+  font-size: calc(9.5px * var(--fit)) !important;
+}
+
+.aether-shell.is-spatial-rail .nav-tab svg,
+.aether-shell.is-spatial-rail .nav-tab .tab-ico,
+.aether-shell.is-bento-2col .nav-tab svg,
+.aether-shell.is-bento-2col .nav-tab .tab-ico,
+.aether-shell.is-icon-only-pref.is-wide .nav-tab .tab-ico {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.aether-shell.is-spatial-rail .search-pill-btn {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+}
+
+.aether-shell.is-spatial-rail .search-pill-btn svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.aether-shell.is-spatial-rail .rail-circle {
+  width: 23px;
+  height: 23px;
+  min-width: 23px;
+}
+
+.aether-shell.is-spatial-rail .rail-circle svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Compact Library toolbars & denser multi-column grid */
 #tab-library.tab-panel.active,
 #assets-view-library.proj-view.active,
 #assets-view-library > .lib-module {
@@ -12270,8 +12427,8 @@ select option {
 }
 
 #assets-view-library > .lib-module {
-  gap: 6px !important;
-  padding: 6px 8px !important;
+  gap: 4px !important;
+  padding: 5px 7px !important;
 }
 
 #tab-library .lib-top-row,
@@ -12279,26 +12436,1000 @@ select option {
 #tab-library .lib-filter-bar,
 #tab-library .lib-crumb,
 #tab-library .lib-cmd-bar {
-  gap: 4px !important;
+  gap: 3px !important;
   margin: 0 !important;
 }
 
 #tab-library .lib-search-row .field-input,
 #tab-library .lib-select,
 #tab-library .lib-mini-btn,
-#tab-library .lib-cmd-btn {
-  min-height: 26px !important;
-  height: 26px !important;
-  font-size: calc(10px * var(--fit));
+#tab-library .lib-cmd-btn,
+#tab-library .lib-chip,
+#tab-library .lib-filter-btn,
+#tab-library .band-btn,
+#tab-library .icon-sq {
+  min-height: 21px !important;
+  height: 21px !important;
+  padding: 2px 6px !important;
+  font-size: calc(9.5px * var(--fit)) !important;
+}
+
+#tab-library .lib-top-row .dot-icon,
+#tab-library .lib-cmd-bar .dot-icon,
+#tab-library .lib-top-row svg,
+#tab-library .lib-cmd-bar svg {
+  width: 11px !important;
+  height: 11px !important;
 }
 
 #tab-library .lib-grid {
   flex: 1 1 auto;
   min-height: 180px;
   max-height: none !important;
-  gap: 8px;
+  gap: 6px !important;
   padding-top: 2px;
 }
+
+#tab-library .lib-grid:not(.is-list),
+.aether-shell.is-wide #tab-library .lib-grid:not(.is-list) {
+  grid-template-columns: repeat(auto-fill, minmax(var(--lib-card-min, 136px), 1fr)) !important;
+  align-items: start;
+}
+
+#tab-library .lib-thumb {
+  height: var(--lib-thumb-h, 92px) !important;
+}
+
+#tab-library .lib-card.is-dir {
+  align-self: start;
+  padding: 6px 9px !important;
+  min-height: 32px !important;
+  gap: 6px !important;
+}
+
+#tab-library .lib-dir-left {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#tab-library .lib-dir-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#tab-library .lib-grid-break {
+  grid-column: 1 / -1;
+  height: 1px;
+  margin: 1px 0;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+
+#tab-library .lib-size-seg .mode-opt {
+  min-width: 22px;
+  padding: 2px 6px !important;
+  font-weight: 700;
+}
+
+/* Per-file-type thumbnail animations in Library */
+#tab-library .lib-card:not(.is-dir) .lib-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.14) 50%, transparent 75%);
+  transform: translateX(-110%);
+  transition: opacity 180ms ease;
+}
+
+#tab-library .lib-card:not(.is-dir):hover .lib-thumb::after {
+  opacity: 1;
+  animation: libThumbSheen 820ms var(--ease-apple-default) 1;
+}
+
+@keyframes libThumbSheen {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(110%); }
+}
+
+#tab-library .lib-card .lib-type-center .dot-icon,
+#tab-library .lib-card .lib-thumb > img {
+  transition: transform 320ms var(--ease-apple-sheet), filter 240ms ease;
+}
+
+/* Image: smooth Ken Burns zoom */
+#tab-library .lib-card[data-ftype="image"]:hover .lib-thumb > img {
+  transform: scale(1.09) translate3d(-1.5%, -1%, 0);
+}
+
+/* AE Preset (.ffx): sparkle spin + accent glow */
+#tab-library .lib-card[data-ftype="fx"]:hover .lib-type-center .dot-icon {
+  transform: scale(1.16) rotate(12deg);
+  filter: drop-shadow(0 0 8px rgba(var(--accent-rgb), 0.72));
+}
+
+/* Code / HTML / MD / JSON / Script: crisp scan pulse */
+#tab-library .lib-card[data-ext=".html"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".md"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".json"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".jsx"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".ini"]:hover .lib-type-center .dot-icon {
+  transform: translateY(-2px) scale(1.1);
+  filter: drop-shadow(0 0 7px rgba(120, 210, 255, 0.55));
+}
+
+/* Archives (.zip / .rar / .7z): spring lift */
+#tab-library .lib-card[data-ext=".zip"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".rar"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".7z"]:hover .lib-type-center .dot-icon {
+  animation: libArchiveBounce 460ms var(--ease-apple-spring) 1;
+}
+
+@keyframes libArchiveBounce {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-5px) scale(1.14); }
+  100% { transform: translateY(-2px) scale(1.08); }
+}
+
+/* 3D / Models & Fonts & Projects & Executables */
+#tab-library .lib-card[data-ext=".obj"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".fbx"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".glb"]:hover .lib-type-center .dot-icon,
+#tab-library .lib-card[data-ext=".c4d"]:hover .lib-type-center .dot-icon {
+  transform: perspective(240px) rotateY(22deg) scale(1.12);
+}
+
+#tab-library .lib-card[data-ftype="other"]:hover .lib-type-center .dot-icon {
+  transform: translateY(-2px) scale(1.08);
+}
+
+#tab-library .lib-card-meta,
+#tab-library .lib-card-foot {
+  padding: 4px 6px !important;
+  gap: 2px !important;
+}
+
+#tab-library .lib-card-name {
+  font-size: calc(10px * var(--fit)) !important;
+}
+
+/* ==========================================================================
+   UNIVERSAL A-Z ANTI-INFLATION & FULL-FRAME BENTO REFLOW (ALL PANELS)
+   Enlarging the window absorbs off-screen sections into multi-column grids
+   instead of bloating buttons, anchor grids, or individual cards.
+   ========================================================================== */
+
+/* 1. Keep controls, buttons & tiles crisp & ergonomic at all wide/xl sizes */
+.aether-shell.is-bento-2col .module,
+.aether-shell.is-wide .module,
+.aether-shell.is-xl .module {
+  padding: 11px 12px !important;
+  gap: 8px !important;
+}
+
+.aether-shell.is-wide .panel-body,
+.aether-shell.is-xl .panel-body,
+.aether-shell.is-bento-2col .panel-body,
+.aether-shell.is-bento-2col .overlay-body {
+  padding: 5px 8px 6px !important;
+}
+
+.aether-shell.is-bento-2col .btn-accent,
+.aether-shell.is-bento-2col .btn-dark,
+.aether-shell.is-xl .btn-accent,
+.aether-shell.is-xl .btn-dark {
+  min-height: 28px;
+  max-height: 36px;
+  padding: 5px 10px;
+}
+
+.aether-shell.is-bento-2col .tile-btn,
+.aether-shell.is-xl .tile-btn {
+  padding: 6px 10px;
+  min-height: 34px;
+  max-height: 44px;
+}
+
+.aether-shell.is-bento-2col .create-tile,
+.aether-shell.is-xl .create-tile,
+.aether-shell.is-bento-2col .proj-tile,
+.aether-shell.is-xl .proj-tile {
+  padding: 6px 8px;
+  min-height: 34px;
+}
+
+/* Prevent 01 ANCHOR grid from inflating into a giant block while filling card cleanly */
+.aether-shell.is-bento-2col .ap-anchor-paster,
+.aether-shell.is-xl .ap-anchor-paster {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.aether-shell.is-bento-2col .ap-door-stage,
+.aether-shell.is-bento-2col .ap-door-pane.active,
+.aether-shell.is-xl .ap-door-stage,
+.aether-shell.is-xl .ap-door-pane.active {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Remove dark recessed box behind 01 ANCHOR; 9-pin media renders strictly inside the 9 anchor boxes */
+.aether-shell .anchor-well {
+  position: relative;
+  overflow: visible;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 2px !important;
+}
+
+.anchor-media-bg {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.anchor-media-el {
+  width: 100%;
+  height: 100%;
+  display: none;
+}
+
+#anchor-grid .anchor-cell {
+  position: relative;
+  overflow: hidden;
+}
+
+#anchor-grid .anchor-cell > span {
+  position: relative;
+  z-index: 2;
+}
+
+.anchor-cell-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 200ms ease, transform 240ms var(--ease-apple-spring), filter 200ms ease;
+}
+
+#anchor-grid.has-anchor-media .anchor-cell-canvas {
+  opacity: 1;
+}
+
+#anchor-grid.has-anchor-media .anchor-cell {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  transition: transform 180ms var(--ease-apple-spring), box-shadow 220ms ease, border-color 180ms ease;
+}
+
+#anchor-grid.has-anchor-media .anchor-cell.is-pressed {
+  transform: scale(0.9);
+  border-color: rgba(255, 255, 255, 0.8) !important;
+  box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.58), inset 0 0 10px rgba(255, 255, 255, 0.35) !important;
+}
+
+#anchor-grid.has-anchor-media .anchor-cell.is-pressed .anchor-cell-canvas {
+  transform: scale(1.14);
+  filter: brightness(1.24) saturate(1.18);
+}
+
+/* Curve Editor customizable background image/video (keeps grid lines & curve crisp on top) */
+.ce-canvas-well {
+  position: relative;
+  overflow: hidden;
+}
+
+#bezier-canvas {
+  position: relative;
+  z-index: 2;
+  background: transparent !important;
+}
+
+.ce-media-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.ce-canvas-well.has-ce-media .ce-media-bg {
+  opacity: 1;
+}
+
+.ce-media-el {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+}
+
+.ce-media-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 7, 13, 0.34);
+  pointer-events: none;
+}
+
+/* Media Crop & Resize Popup Modal */
+#media-crop-modal {
+  z-index: 9999;
+}
+
+.mcrop-box {
+  width: min(340px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mcrop-hint {
+  font-size: calc(10.5px * var(--fit));
+  color: var(--text-dim);
+}
+
+.mcrop-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 48vh;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(0, 0, 0, 0.45);
+  cursor: grab;
+  user-select: none;
+}
+
+.mcrop-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.mcrop-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: center center;
+  pointer-events: none;
+  display: none;
+}
+
+.mcrop-grid-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.mcrop-grid-overlay.is-3x3 {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.28) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.28) 1px, transparent 1px);
+  background-size: 33.333% 33.333%;
+}
+
+.mcrop-grid-overlay.is-curve {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.18) 1px, transparent 1px);
+  background-size: 25% 25%;
+}
+
+.aether-shell .anchor-cell {
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.aether-shell.is-bento-2col .anchor-well,
+.aether-shell.is-xl .anchor-well {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(32px, 1fr);
+  grid-template-rows: repeat(3, minmax(32px, 1fr));
+  max-width: 244px;
+  width: 100%;
+  flex: 1 1 auto;
+  align-content: stretch;
+  margin: 0 auto;
+  padding: 2px !important;
+  gap: 7px;
+}
+
+.aether-shell.is-bento-2col .anchor-cell,
+.aether-shell.is-xl .anchor-cell {
+  aspect-ratio: auto;
+  height: 100%;
+  min-height: 32px;
+  max-height: none;
+}
+
+/* 2. WORKSPACE -> LAYERS: equal-height cards with zero dead gaps */
+.aether-shell.is-bento-2col #tab-layers.tab-panel.active,
+.aether-shell.is-xl #tab-layers.tab-panel.active {
+  min-height: 100%;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.aether-shell.is-xl #tab-layers.tab-panel.active {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+
+.aether-shell.is-bento-2col #tab-layers .create-grid,
+.aether-shell.is-xl #tab-layers .create-grid {
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  align-content: stretch;
+  gap: 6px;
+}
+
+.aether-shell.is-bento-2col #tab-layers .create-tile,
+.aether-shell.is-xl #tab-layers .create-tile {
+  height: 100%;
+}
+
+.aether-shell.is-xl #tab-layers > .top-split {
+  grid-column: span 7;
+  align-items: stretch;
+}
+
+.aether-shell.is-xl #tab-layers > .top-split > .module {
+  height: 100%;
+  justify-content: space-between;
+}
+
+.aether-shell.is-xl #tab-layers > div:nth-child(2) {
+  grid-column: span 5;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.aether-shell.is-xl #tab-layers > div:nth-child(3) {
+  grid-column: span 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.aether-shell.is-xl #tab-layers > .align-mod {
+  grid-column: span 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.aether-shell.is-bento-2col #tab-layers .util-row-4,
+.aether-shell.is-xl #tab-layers .util-row-4 {
+  flex: 1 1 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
+}
+
+.aether-shell.is-bento-2col #tab-layers .util-row-4 > .btn-dark,
+.aether-shell.is-xl #tab-layers .util-row-4 > .btn-dark {
+  height: 100%;
+  min-height: 36px;
+  max-height: none;
+}
+
+.aether-shell.is-bento-2col #tab-layers .rename-row,
+.aether-shell.is-xl #tab-layers .rename-row {
+  flex: 1 1 auto;
+  align-items: stretch;
+}
+
+.aether-shell.is-bento-2col #tab-layers .rename-row > .field-input,
+.aether-shell.is-bento-2col #tab-layers .rename-row > .btn-rename,
+.aether-shell.is-xl #tab-layers .rename-row > .field-input,
+.aether-shell.is-xl #tab-layers .rename-row > .btn-rename {
+  height: 100%;
+  min-height: 36px;
+  max-height: none;
+}
+
+.aether-shell.is-xl #tab-layers .align-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* WORKSPACE -> MOTION: fit graph, footer, and ALL Curve Options inside frame with zero scroll */
+#tab-motion.tab-panel.active {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+#tab-motion.tab-panel.active #curve-engine-studio {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#tab-motion.tab-panel.active .ce-main-split {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-main-split {
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  align-items: stretch;
+  gap: 6px 10px;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-graph-col {
+  height: auto;
+  min-height: 0;
+  align-self: start;
+  gap: 4px;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-canvas-well {
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-coords-bar {
+  gap: 4px;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-coords-bar .ce-coord-btn,
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-coords-bar .field-input {
+  height: 26px;
+  min-height: 26px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-footer-bar {
+  padding: 5px;
+  gap: 4px;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-round-btn,
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-pill-btn {
+  min-height: 24px;
+  max-height: 26px;
+  padding: 3px 8px;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-apply-btn,
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-preview-btn {
+  min-height: 26px;
+  max-height: 28px;
+  padding: 3px 10px;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-opts-box {
+  align-self: start;
+  width: 100%;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-opts-toggle {
+  padding: 5px 8px;
+}
+
+.aether-shell.is-wide #tab-motion.tab-panel.active .ce-preset-grid {
+  max-height: none;
+}
+
+#tab-motion.tab-panel.active .ce-opts-body {
+  padding: 4px 8px 6px;
+  gap: 3px;
+}
+
+#tab-motion.tab-panel.active .ce-opt-row {
+  min-height: 20px;
+}
+
+/* 3. WORKSPACE -> PROJECT: fill viewport in 1-col and 2-col + expand 02 PROJECT UTILITIES buttons */
+#tab-project.tab-panel.active {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+#tab-project #proj-view-tools.proj-view.active {
+  flex: 1 1 auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#tab-project #proj-view-tools.proj-view.active > .module {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.aether-shell.is-bento-2col #tab-project #proj-view-tools.proj-view.active {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.aether-shell.is-bento-2col #tab-project #proj-view-tools.proj-view.active > .module {
+  height: 100%;
+  justify-content: space-between;
+}
+
+#tab-project .comp-preview-stage {
+  min-height: 96px;
+  max-height: clamp(110px, 24vh, 175px);
+}
+
+#tab-project .proj-3,
+#tab-project .proj-2 {
+  flex: 1 1 auto;
+  display: grid;
+  align-items: stretch;
+  gap: 8px;
+}
+
+#tab-project .proj-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+#tab-project .proj-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#tab-project .proj-tile {
+  height: 100%;
+  min-height: 52px;
+  max-height: none;
+  padding: 12px 10px;
+}
+
+/* 4. WORKSPACE -> SHARE: full-width role pill + full-frame 1-col & 2-col cards */
+#tab-share.tab-panel.active {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#tab-share > .share-role-bar {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+#tab-share > .share-view.active {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#tab-share > .share-view.active > .module {
+  flex: 1 1 auto;
+  justify-content: space-between;
+}
+
+.aether-shell.is-bento-2col #tab-share > .share-view.active {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
+}
+
+.aether-shell.is-bento-2col #tab-share > .share-view.active > .module {
+  height: 100%;
+  justify-content: space-between;
+}
+
+#tab-share .share-drop-zone {
+  flex: 1 1 auto;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 5. WORKSPACE -> TEXT: compact live specimen + equal-height 2-column inspector */
+.aether-shell.is-bento-2col #tab-text.tab-panel.active {
+  min-height: 100%;
+  gap: 8px;
+}
+
+.aether-shell.is-bento-2col .tx-specimen-card {
+  padding: 8px 12px !important;
+}
+
+.aether-shell.is-bento-2col .tx-specimen-stage {
+  min-height: 38px;
+  padding: 4px 10px;
+}
+
+.aether-shell.is-bento-2col .tx-grid {
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px;
+}
+
+.aether-shell.is-bento-2col .tx-module {
+  height: 100%;
+  justify-content: space-between;
+}
+
+/* 6. A.I TOOLS: Hub cards, expanded tools, media previews, and Color AI fill full frame */
+#tab-ai.tab-panel.active {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 100%;
+  gap: 8px;
+}
+
+#tab-ai .ai-cat-pane[style*="display: none"],
+#tab-ai .ai-cat-pane[style*="display:none"],
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open[style*="display: none"],
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open[style*="display:none"] {
+  display: none !important;
+}
+
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Clean, proportional bento layout inside single-card AI tools (no bloated 999px ovals) */
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active .txt-row {
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active .txt-seg-flex {
+  height: 36px;
+  min-height: 36px;
+}
+
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active .txt-seg-flex > .band-btn {
+  height: 100%;
+  min-height: 30px;
+}
+
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active .txt-chip-grid {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  gap: 8px;
+}
+
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active .txt-chip-grid > .chip-toggle,
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active .txt-chip-grid > .txt-inline-sel {
+  height: 100%;
+  min-height: 46px;
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+  justify-content: center;
+}
+
+#tab-ai .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active .txt-full-btn {
+  flex: 0 0 auto;
+  min-height: 42px;
+  max-height: 46px;
+  border-radius: var(--r-md);
+}
+
+/* Unified Media Preview Stage (Dead Frame, RIFE, Depth, Normal, Roto, Active Comp) */
+.media-preview-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 130px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+}
+
+.media-preview-stage > .df-roi-wrap {
+  flex: 1 1 auto;
+  min-height: 100%;
+  margin: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.media-empty-state {
+  display: none;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: calc(10px * var(--ui-scale));
+  letter-spacing: 0.75px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.media-preview-stage.is-always-empty > .media-empty-state,
+.media-preview-stage > .df-roi-wrap[style*="display:none"] + .media-empty-state,
+.media-preview-stage > .df-roi-wrap[style*="display: none"] + .media-empty-state {
+  display: flex;
+}
+
+#tab-ai #audio-wave-wrap,
+#tab-ai .wave-well {
+  flex: 1 1 auto;
+  min-height: 120px;
+}
+
+#tab-ai .vocal-wave-well > canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#tab-ai .ai-cat-pane[data-aicat="color"] {
+  flex: 1 1 auto;
+  min-height: 100%;
+  gap: 8px;
+}
+
+.aether-shell.is-bento-2col #tab-ai .ai-cat-pane[data-aicat="color"] {
+  align-items: stretch !important;
+  gap: 10px !important;
+}
+
+.aether-shell.is-bento-2col #tab-ai .ai-cat-pane[data-aicat="color"] > .module {
+  height: 100%;
+}
+
+#tab-ai #color-ai-root > .module:first-child {
+  display: flex;
+  flex-direction: column;
+}
+
+#tab-ai #color-ai-root .cai-pane[data-caipane="browse"] {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#tab-ai #color-ai-root .cai-browse-grid {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
+#tab-ai #cai-active-dock {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#tab-ai #cai-active-strip {
+  flex: 1 1 auto;
+  min-height: 54px;
+  align-items: stretch;
+}
+
+.aether-shell.is-bento-2col .ai-hub-grid {
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 10px;
+}
+
+.aether-shell.is-bento-2col .ai-hub-card {
+  min-height: 98px;
+  max-height: 126px;
+  padding: 12px;
+}
+
+/* 7. SETTINGS (THEME & UI + CORE): even 2x2 grid with minimal gaps and zero bottom void */
+.aether-shell.is-bento-2col .settings-pane.active {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 100%;
+}
+
+.aether-shell.is-bento-2col .settings-pane.active > .module {
+  height: 100%;
+  margin-bottom: 0;
+  justify-content: space-between;
+  width: 100%;
+}
+
+/* 8. ASSETS -> DOWNLOADER: compact spacing + inline trim scrubber */
+.aether-shell.is-bento-2col #tab-assets > .dl-module,
+.aether-shell.is-xl #tab-assets > .dl-module {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.dl-inline-tl-box {
+  padding: 6px 9px !important;
+  gap: 5px !important;
+  transition: opacity 180ms ease, filter 180ms ease;
+}
+
+.dl-inline-tl-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: calc(10px * var(--fit));
+}
+
+.dl-inline-tl-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dl-inline-tl-box.is-disabled .dl-inline-tl-btns,
+.dl-inline-tl-box.is-disabled .dl-tl-readout,
+.dl-inline-tl-box.is-disabled .dl-tl-track {
+  opacity: 0.38;
+  filter: grayscale(0.85);
+  pointer-events: none;
+  user-select: none;
+}
+
+.dl-inline-tl-box.is-disabled .dl-inline-folder-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 
 
 /* Concentric radii & desktop pointer hit-target floor */
