@@ -9,39 +9,51 @@
     (function () {
       try {
         var raw = localStorage.getItem("aether_prefs_v2");
-        if (!raw) return;
-        var p = JSON.parse(raw);
-        if (!p || typeof p !== "object") return;
+        var p = raw ? JSON.parse(raw) : null;
         var map = {
-          orange: ["#FF4D2A", "#0D0D0E"],
-          red: ["#E6192E", "#F5F3EE"],
-          lime: ["#A3E635", "#0D0D0E"],
-          cobalt: ["#3B82F6", "#F5F3EE"],
-          cyan: ["#06B6D4", "#0D0D0E"],
-          violet: ["#8B5CF6", "#F5F3EE"],
-          sakura: ["#EC4899", "#F5F3EE"],
-          mono: ["#F5F3EE", "#0D0D0E"]
+          iridescent: ["#C7B8FF", "#16141C", "#F5C6EC", "#FFD8B8"],
+          orange: ["#FF4D2A", "#0D0D0E", "#FF7E5F", "#FFB88C"],
+          red: ["#E6192E", "#F5F3EE", "#FB7185", "#FDA4AF"],
+          lime: ["#A3E635", "#0D0D0E", "#BEF264", "#E2F89C"],
+          cobalt: ["#3B82F6", "#F5F3EE", "#60A5FA", "#A5F3FC"],
+          cyan: ["#06B6D4", "#0D0D0E", "#38BDF8", "#A5F3FC"],
+          violet: ["#8B5CF6", "#F5F3EE", "#C084FC", "#F5C6EC"],
+          sakura: ["#EC4899", "#F5F3EE", "#F472B6", "#FFD8E8"],
+          mono: ["#F5F3EE", "#0D0D0E", "#E4E4E7", "#D4D4D8"]
         };
-        var accent = "#FF4D2A", fg = "#0D0D0E";
-        if (p.theme === "custom" && p.customAccent) {
+        var useVisionDef = !(p && typeof p === "object" && p.visionDefaultApplied === true);
+        var accent = "#C7B8FF", fg = "#16141C", mid = "#F5C6EC", end = "#FFD8B8";
+        var themeKey = useVisionDef ? "iridescent" : ((p && p.theme) || "iridescent");
+        if (themeKey === "custom" && p && p.customAccent) {
           accent = p.customAccent;
+          mid = accent;
+          end = "#FFD8B8";
           var mc = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(accent);
           if (mc) {
             var lum = (0.299 * parseInt(mc[1], 16) + 0.587 * parseInt(mc[2], 16) + 0.114 * parseInt(mc[3], 16)) / 255;
             fg = lum > 0.62 ? "#0D0D0E" : "#F5F3EE";
           }
-        } else if (p.theme && map[p.theme]) {
-          accent = map[p.theme][0];
-          fg = map[p.theme][1];
+        } else if (map[themeKey]) {
+          accent = map[themeKey][0];
+          fg = map[themeKey][1];
+          mid = map[themeKey][2];
+          end = map[themeKey][3];
         }
         var root = document.documentElement.style;
         root.setProperty("--accent", accent);
+        root.setProperty("--accent-mid", mid);
+        root.setProperty("--accent-end", end);
         root.setProperty("--accent-fg", fg);
         var m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(accent);
         if (m) {
           var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
-          root.setProperty("--accent-soft", "rgba(" + r + "," + g + "," + b + ",0.2)");
-          root.setProperty("--accent-glow", "rgba(" + r + "," + g + "," + b + ",0.38)");
+          root.setProperty("--accent-rgb", r + ", " + g + ", " + b);
+          root.setProperty("--accent-soft", "rgba(" + r + "," + g + "," + b + ",0.22)");
+          root.setProperty("--accent-glow", "rgba(" + r + "," + g + "," + b + ",0.36)");
+        }
+        var mEnd = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(end);
+        if (mEnd) {
+          root.setProperty("--accent-end-rgb", parseInt(mEnd[1], 16) + ", " + parseInt(mEnd[2], 16) + ", " + parseInt(mEnd[3], 16));
         }
       } catch (e) {}
     })();
@@ -50,8 +62,13 @@
 <body>
   <div class="aether-shell" id="aether-shell">
 
-    <!-- CUSTOM BACKGROUND MEDIA LAYER -->
+    <!-- CUSTOM BACKGROUND MEDIA LAYER + VISIONOS ATMOSPHERIC ORBS -->
     <div class="aether-bg-layer" id="aether-bg-layer" aria-hidden="true">
+      <div class="vision-backdrop" id="vision-backdrop">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+        <div class="arch-horizon"></div>
+      </div>
       <img class="aether-bg-media" id="aether-bg-img" alt="" />
       <video class="aether-bg-media" id="aether-bg-video" autoplay loop muted playsinline></video>
       <div class="aether-bg-scrim" id="aether-bg-scrim"></div>
@@ -67,12 +84,15 @@
         <!-- MAIN WORKSPACE / A.I TOOLS / ASSETS SWITCHER -->
         <nav class="main-nav" id="main-nav" role="tablist" aria-label="Main Tabs">
           <div class="main-nav-pill" id="main-nav-pill" aria-hidden="true"></div>
-          <button type="button" class="main-tab active" data-main="workspace">WORKSPACE</button>
-          <button type="button" class="main-tab" data-main="ai">A.I TOOLS</button>
-          <button type="button" class="main-tab" data-main="assets">ASSETS</button>
+          <button type="button" class="main-tab active" data-main="workspace" title="Workspace"><span class="dot-icon dot-icon-sm tab-ico" data-icon="workspace"></span><span class="tab-lbl">WORKSPACE</span></button>
+          <button type="button" class="main-tab" data-main="ai" title="A.I Tools"><span class="dot-icon dot-icon-sm tab-ico" data-icon="sparkles"></span><span class="tab-lbl">A.I TOOLS</span></button>
+          <button type="button" class="main-tab" data-main="assets" title="Assets"><span class="dot-icon dot-icon-sm tab-ico" data-icon="folder"></span><span class="tab-lbl">ASSETS</span></button>
         </nav>
 
         <div class="header-right">
+          <button type="button" class="gear-btn search-trigger-btn" id="btn-universal-search" title="Search Aether (Ctrl+K)">
+            <span class="dot-icon dot-icon-sm" data-icon="search"></span>
+          </button>
           <button type="button" class="gear-btn" id="btn-gear-settings" title="Settings">
             <span class="dot-icon dot-icon-sm" data-icon="gear"></span>
           </button>
@@ -80,13 +100,65 @@
       </div>
 
       <!-- DYNAMIC SUB-TAB BAR WITH GLIDING PILL -->
-      <nav class="seg-nav" id="seg-nav" role="tablist" aria-label="Sub Tabs">
-        <div class="seg-nav-pill" id="seg-nav-pill" aria-hidden="true"></div>
-      </nav>
+      <div class="seg-nav-bar">
+        <nav class="seg-nav" id="seg-nav" role="tablist" aria-label="Sub Tabs">
+          <div class="seg-nav-pill" id="seg-nav-pill" aria-hidden="true"></div>
+        </nav>
+        <button type="button" class="gear-btn search-trigger-btn search-pill-btn" id="btn-universal-search-top" title="Search Features (Ctrl+K)">
+          <span class="dot-icon dot-icon-sm" data-icon="search"></span>
+        </button>
+      </div>
     </header>
 
-    <!-- SCROLLABLE BODY -->
-    <main class="panel-body">
+    <!-- SPATIAL BODY: DETACHED LEFT CIRCULAR RAIL (WIDE) + FROSTED MAIN SHELL -->
+    <div class="spatial-stage-wrap" id="spatial-stage-wrap">
+      <aside class="left-circular-rail" id="left-circular-rail" aria-label="Primary Workspace Navigation">
+        <button type="button" class="rail-item active" data-pillar="workspace" title="Workspace">
+          <span class="rail-circle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+            </svg>
+          </span>
+          <span class="rail-label">Workspace</span>
+        </button>
+
+        <button type="button" class="rail-item" data-pillar="ai" title="A.I. Tools">
+          <span class="rail-circle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/>
+            </svg>
+          </span>
+          <span class="rail-label">A.I. Tools</span>
+        </button>
+
+        <button type="button" class="rail-item" data-pillar="assets" title="Assets">
+          <span class="rail-circle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+          </span>
+          <span class="rail-label">Assets</span>
+        </button>
+
+        <div class="rail-divider" aria-hidden="true"></div>
+
+        <button type="button" class="rail-item" data-pillar="settings" title="Settings">
+          <span class="rail-circle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </span>
+          <span class="rail-label">Settings</span>
+        </button>
+      </aside>
+
+      <div class="spatial-main-shell" id="spatial-main-shell">
+        <!-- SCROLLABLE BODY -->
+        <main class="panel-body">
 
       <!-- ==================== LAYERS TAB ==================== -->
       <section id="tab-layers" class="tab-panel active">
@@ -139,9 +211,9 @@
                     <span id="img-paste-dims">—</span>
                     <span class="mono-accent" id="img-paste-stat">IMPORTED</span>
                   </div>
-                  <button type="button" class="btn-accent ap-paste-btn" id="btn-paste-img">
+                  <button type="button" class="btn-accent ap-paste-btn" id="btn-paste-img" title="Paste image or URL into After Effects">
                     <span class="dot-icon dot-icon-sm" data-icon="clipboard"></span>
-                    <span id="paste-btn-lbl">PASTE IMAGE</span>
+                    <span id="paste-btn-lbl" class="btn-lbl">PASTE IMAGE</span>
                   </button>
                 </div>
               </div>
@@ -198,6 +270,7 @@
                 <div class="tile-sub" id="fit-comp-sub">Fill comp · Uniform</div>
               </button>
             </div>
+            <div class="comp-widget-slot" id="comp-widget-slot" aria-live="polite"></div>
           </div>
         </div>
 
@@ -245,15 +318,15 @@
             <span class="badge-tag">⇧ FX RENAME</span>
           </div>
           <div class="util-row-4">
-            <button type="button" class="btn-dark" id="btn-sequence" title="Arrange selected layers end-to-end">Sequence</button>
-            <button type="button" class="btn-dark" id="btn-invert" title="Reverse layer order">Invert</button>
-            <button type="button" class="btn-dark" id="btn-copy-fx" title="Copy effects from selected layer">Copy FX</button>
-            <button type="button" class="btn-dark" id="btn-paste-fx" title="Paste copied effects to selected layers">Paste FX</button>
+            <button type="button" class="btn-dark" id="btn-sequence" title="Arrange selected layers end-to-end"><span class="dot-icon dot-icon-sm" data-icon="sequence"></span><span class="btn-lbl">Sequence</span></button>
+            <button type="button" class="btn-dark" id="btn-invert" title="Reverse layer order"><span class="dot-icon dot-icon-sm" data-icon="mirror"></span><span class="btn-lbl">Invert</span></button>
+            <button type="button" class="btn-dark" id="btn-copy-fx" title="Copy effects from selected layer"><span class="dot-icon dot-icon-sm" data-icon="copy"></span><span class="btn-lbl">Copy FX</span></button>
+            <button type="button" class="btn-dark" id="btn-paste-fx" title="Paste copied effects to selected layers"><span class="dot-icon dot-icon-sm" data-icon="clipboard"></span><span class="btn-lbl">Paste FX</span></button>
           </div>
           <div class="rename-row">
-            <input type="text" id="input-rename" class="field-input" placeholder="Prefix (Shift+Click = FX Name)" />
-            <button type="button" class="btn-dark btn-rename" id="btn-rename">
-              <span>Rename</span><span class="mini-badge" id="rename-fx-tag">⇧FX</span>
+            <input type="text" id="input-rename" class="field-input" placeholder="Layer name (⇧FX)" title="Prefix or layer name (Shift+Click Rename = Copy FX Name)" />
+            <button type="button" class="btn-dark btn-rename" id="btn-rename" title="Rename selected layers (Shift+Click: FX Name)">
+              <span class="dot-icon dot-icon-sm" data-icon="text"></span><span class="btn-lbl">Rename</span><span class="mini-badge" id="rename-fx-tag">⇧FX</span>
             </button>
           </div>
         </div>
@@ -356,16 +429,16 @@
                     <button type="button" class="ce-round-btn" id="btn-curve-undo" title="Undo Curve Edit (Ctrl+Z)" disabled>↩</button>
                     <button type="button" class="ce-round-btn" id="btn-curve-redo" title="Redo Curve Edit (Ctrl+Y)" disabled>↪</button>
                     <span class="ce-foot-sep" aria-hidden="true"></span>
-                    <button type="button" class="ce-pill-btn" id="btn-curve-reset" title="Reset curve to default Easy Ease">↻ Reset</button>
+                    <button type="button" class="ce-pill-btn" id="btn-curve-reset" title="Reset curve to default Easy Ease"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span><span class="btn-lbl">Reset</span></button>
                   </div>
                   <div class="ce-foot-io">
-                    <button type="button" class="ce-pill-btn" id="btn-read-curve" title="Read curve from selected AE keyframes">READ</button>
-                    <button type="button" class="ce-pill-btn" id="btn-save-curve" title="Save current curve as preset">SAVE</button>
+                    <button type="button" class="ce-pill-btn" id="btn-read-curve" title="Read curve from selected AE keyframes"><span class="dot-icon dot-icon-sm" data-icon="download"></span><span class="btn-lbl">READ</span></button>
+                    <button type="button" class="ce-pill-btn" id="btn-save-curve" title="Save current curve as preset"><span class="dot-icon dot-icon-sm" data-icon="star"></span><span class="btn-lbl">SAVE</span></button>
                   </div>
                 </div>
                 <div class="ce-foot-cta">
-                  <button type="button" class="ce-pill-btn ce-preview-btn" id="btn-curve-preview" title="Animate motion dot along curve (Space)">▶ Preview</button>
-                  <button type="button" class="btn-accent ce-apply-btn" id="btn-apply-curve" title="Apply curve to selected After Effects keyframes">✓ Apply</button>
+                  <button type="button" class="ce-pill-btn ce-preview-btn" id="btn-curve-preview" title="Animate motion dot along curve (Space)"><span class="dot-icon dot-icon-sm" data-icon="play"></span><span class="btn-lbl" id="curve-prev-lbl">Preview</span></button>
+                  <button type="button" class="btn-accent ce-apply-btn" id="btn-apply-curve" title="Apply curve to selected After Effects keyframes"><span class="dot-icon dot-icon-sm" data-icon="check"></span><span class="btn-lbl">Apply</span></button>
                 </div>
               </div>
             </div>
@@ -440,7 +513,7 @@
             <span class="mod-title"><span class="mod-num">01</span> BEAT MARKERS</span>
             <div class="head-chips">
               <span class="badge-tag badge-accent" id="beat-count-badge">0 BEATS</span>
-              <button type="button" class="icon-sq" id="btn-audio-load" title="Load selected audio layer from AE">LOAD</button>
+              <button type="button" class="icon-sq ico-txt-btn" id="btn-audio-load" title="Load selected audio layer from AE"><span class="dot-icon dot-icon-sm" data-icon="folder"></span><span class="btn-lbl">LOAD</span></button>
             </div>
           </div>
 
@@ -464,9 +537,9 @@
           </div>
 
           <div class="audio-btn-row">
-            <button type="button" class="btn-accent flex-1" id="btn-add-beats">ADD MARKERS</button>
-            <button type="button" class="btn-dark" id="btn-snap-beats" title="Snap selected layers to nearest beat marker">SNAP</button>
-            <button type="button" class="btn-dark" id="btn-seq-beats" title="Sequence selected layers across beat markers">SEQ BEATS</button>
+            <button type="button" class="btn-accent flex-1" id="btn-add-beats" title="Add beat markers to timeline"><span class="dot-icon dot-icon-sm" data-icon="audio"></span><span class="btn-lbl">ADD MARKERS</span></button>
+            <button type="button" class="btn-dark" id="btn-snap-beats" title="Snap selected layers to nearest beat marker"><span class="dot-icon dot-icon-sm" data-icon="target"></span><span class="btn-lbl">SNAP</span></button>
+            <button type="button" class="btn-dark" id="btn-seq-beats" title="Sequence selected layers across beat markers"><span class="dot-icon dot-icon-sm" data-icon="sequence"></span><span class="btn-lbl">SEQ BEATS</span></button>
           </div>
         </div>
 
@@ -481,9 +554,9 @@
           </div>
 
           <div class="vocal-top-row">
-            <button type="button" class="btn-accent flex-1" id="btn-isolate-vocals">
+            <button type="button" class="btn-accent flex-1" id="btn-isolate-vocals" title="Isolate vocal stem using AI">
               <span class="dot-icon" data-icon="mic"></span>
-              <span id="vocal-btn-lbl">ISOLATE VOCALS</span>
+              <span id="vocal-btn-lbl" class="btn-lbl">ISOLATE VOCALS</span>
             </button>
             <div class="band-seg">
               <button type="button" class="band-btn active" id="btn-aud-orig" title="Preview original audio">ORIG</button>
@@ -508,20 +581,21 @@
           <div class="mod-head">
             <span class="mod-title"><span class="mod-num">01</span> DEAD FRAME REMOVER</span>
             <div class="head-chips">
+              <button type="button" class="chip-toggle" id="btn-df-ai" title="Use EdgeTAM AI subject tracking across moving backgrounds (uses picked subject)">AI TRACK</button>
               <button type="button" class="chip-toggle is-on" id="btn-df-small" title="ON = High accuracy (4 samples, catches subtle motion); OFF = Heavy motion (2 samples)">SMALL MOV</button>
             </div>
           </div>
           <div class="df-actions">
-            <button type="button" class="btn-accent df-scan-btn" id="btn-df-scan">
+            <button type="button" class="btn-accent df-scan-btn" id="btn-df-scan" title="Scan & Remove dead duplicate frames">
               <span class="dot-icon" data-icon="film"></span>
-              <span id="df-scan-label">SCAN &amp; REMOVE</span>
+              <span id="df-scan-label" class="btn-lbl">SCAN &amp; REMOVE</span>
             </button>
-            <button type="button" class="btn-dark df-rmv-btn" id="btn-df-rmv" title="Remove selected Time Remap keyframes (Shift+Click: Clear all)">RMV KF</button>
+            <button type="button" class="btn-dark df-rmv-btn" id="btn-df-rmv" title="Remove selected Time Remap keyframes (Shift+Click: Clear all)"><span class="dot-icon dot-icon-sm" data-icon="trash"></span><span class="btn-lbl">RMV KF</span></button>
           </div>
           <div class="df-roi-row">
-            <button type="button" class="btn-dark df-subj-btn" id="btn-df-subject" title="Capture frame to pick a single subject (ignores background & other subjects)">
+            <button type="button" class="btn-dark df-subj-btn" id="btn-df-subject" title="Capture frame to pick a single subject (ignores background &amp; other subjects)">
               <span class="dot-icon dot-icon-sm" data-icon="target"></span>
-              <span id="df-subj-lbl">PICK SUBJECT (FULL FRAME)</span>
+              <span id="df-subj-lbl" class="btn-lbl">PICK SUBJECT (FULL FRAME)</span>
             </button>
             <button type="button" class="icon-sq df-subj-clr" id="btn-df-subj-refresh" title="Refresh frame at current playhead" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
             <button type="button" class="icon-sq df-subj-clr" id="btn-df-subj-clr" title="Clear Subject ROI and reset to Full Frame" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
@@ -559,9 +633,9 @@
             </div>
           </div>
 
-          <button type="button" class="btn-accent" id="btn-interp-run">
+          <button type="button" class="btn-accent" id="btn-interp-run" title="Run AI Frame Interpolation">
             <span class="dot-icon" data-icon="film"></span>
-            <span id="interp-run-lbl">INTERPOLATE CLIP</span>
+            <span id="interp-run-lbl" class="btn-lbl">INTERPOLATE CLIP</span>
           </button>
 
           <div class="prog-meta">
@@ -587,9 +661,21 @@
 
           <div class="ai-dd" id="depth-model-dd"></div>
 
-          <button type="button" class="btn-accent ai-cta-btn" id="btn-depth-run">
+          <div class="interp-row" style="gap:6px;flex-wrap:wrap;justify-content:space-between;">
+            <div class="band-seg" id="depth-fmt-seg" title="Output depth precision">
+              <button type="button" class="band-btn active" data-dfmt="16bit">16-BIT</button>
+              <button type="button" class="band-btn" data-dfmt="8bit">8-BIT</button>
+            </div>
+            <div class="head-chips">
+              <button type="button" class="chip-toggle" id="btn-depth-invert" title="Invert grayscale depth (near=black, far=white)">INVERT</button>
+              <button type="button" class="chip-toggle is-on" id="btn-depth-smooth" title="Temporal percentile smoothing to reduce depth flicker">SMOOTH</button>
+              <button type="button" class="chip-toggle is-on" id="btn-depth-autocomp" title="Auto pre-comp / layer depth pass above source">AUTO COMP</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent ai-cta-btn" id="btn-depth-run" title="Generate Depth Map pass">
             <span class="dot-icon" data-icon="depth"></span>
-            <span id="depth-run-lbl">GENERATE DEPTH MAP</span>
+            <span id="depth-run-lbl" class="btn-lbl">GENERATE DEPTH MAP</span>
           </button>
 
           <div class="prog-meta">
@@ -615,9 +701,21 @@
 
           <div class="ai-dd" id="normal-model-dd"></div>
 
-          <button type="button" class="btn-accent ai-cta-btn" id="btn-normal-run">
+          <div class="interp-row" style="gap:6px;flex-wrap:wrap;justify-content:space-between;">
+            <div class="band-seg" id="normal-str-seg" title="Surface bevel / normal gradient strength">
+              <button type="button" class="band-btn" data-nstr="soft">SOFT</button>
+              <button type="button" class="band-btn active" data-nstr="medium">MED</button>
+              <button type="button" class="band-btn" data-nstr="sharp">SHARP</button>
+            </div>
+            <div class="head-chips">
+              <button type="button" class="chip-toggle" id="btn-normal-flipy" title="Flip Y channel (DirectX vs OpenGL convention)">FLIP Y</button>
+              <button type="button" class="chip-toggle is-on" id="btn-normal-autocomp" title="Auto pre-comp / layer normal pass above source">AUTO COMP</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-accent ai-cta-btn" id="btn-normal-run" title="Generate Normal Map pass">
             <span class="dot-icon" data-icon="normal"></span>
-            <span id="normal-run-lbl">GENERATE NORMAL MAP</span>
+            <span id="normal-run-lbl" class="btn-lbl">GENERATE NORMAL MAP</span>
           </button>
 
           <div class="prog-meta">
@@ -648,7 +746,7 @@
             <div class="df-roi-row">
               <button type="button" class="btn-dark df-subj-btn" id="btn-roto-capture" title="Load AE layer frame &amp; timeline scrubber to paint Keep (+) / Remove (-) strokes">
                 <span class="dot-icon dot-icon-sm" data-icon="target"></span>
-                <span id="roto-cap-lbl">CAPTURE AE FRAME</span>
+                <span id="roto-cap-lbl" class="btn-lbl">CAPTURE AE FRAME</span>
               </button>
               <button type="button" class="icon-sq df-subj-clr" id="btn-roto-refresh" title="Refresh frame at current playhead" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
               <button type="button" class="icon-sq df-subj-clr" id="btn-roto-clear" title="Clear strokes on current frame (Shift+Click: Clear all frames)" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
@@ -695,9 +793,9 @@
             </div>
           </div>
 
-          <button type="button" class="btn-accent ai-cta-btn" id="btn-roto-run">
+          <button type="button" class="btn-accent ai-cta-btn" id="btn-roto-run" title="Run AI Smart Roto cutout">
             <span class="dot-icon" data-icon="roto"></span>
-            <span id="roto-run-lbl">ROTO CLIP · FAST AUTO</span>
+            <span id="roto-run-lbl" class="btn-lbl">ROTO CLIP · FAST AUTO</span>
           </button>
 
           <div class="prog-meta">
@@ -798,7 +896,7 @@
                 </div>
               </div>
 
-              <button type="button" class="btn-accent cai-full-btn" id="btn-cai-generate">GENERATE PALETTE</button>
+              <button type="button" class="btn-accent cai-full-btn" id="btn-cai-generate" title="Generate AI Color Palette"><span class="dot-icon dot-icon-sm" data-icon="sparkles"></span><span class="btn-lbl">GENERATE PALETTE</span></button>
               <div class="cai-gen-swatches" id="cai-gen-swatches"></div>
             </div>
 
@@ -817,8 +915,8 @@
                   </select>
                 </label>
                 <div class="cai-ext-btns">
-                  <button type="button" class="btn-dark" id="btn-cai-ext-upload">UPLOAD IMAGE</button>
-                  <button type="button" class="btn-accent" id="btn-cai-ext-comp" title="Extract dominant colors from active AE comp frame">GRAB AE FRAME</button>
+                  <button type="button" class="btn-dark" id="btn-cai-ext-upload" title="Upload an image to extract colors"><span class="dot-icon dot-icon-sm" data-icon="upload"></span><span class="btn-lbl">UPLOAD IMAGE</span></button>
+                  <button type="button" class="btn-accent" id="btn-cai-ext-comp" title="Extract dominant colors from active AE comp frame"><span class="dot-icon dot-icon-sm" data-icon="target"></span><span class="btn-lbl">GRAB AE FRAME</span></button>
                 </div>
               </div>
 
@@ -844,8 +942,8 @@
                   <span class="ctrl-lbl">CONTRAST RATIO</span>
                   <span class="cai-ctr-ratio" id="cai-ctr-ratio">15.65:1</span>
                   <div class="cai-ctr-actions">
-                    <button type="button" class="btn-dark" id="btn-cai-ctr-swap" title="Swap Foreground &amp; Background">SWAP</button>
-                    <button type="button" class="btn-dark" id="btn-cai-ctr-read" title="Sample Fill/BG colors from selected AE layer">SAMPLE AE</button>
+                    <button type="button" class="btn-dark" id="btn-cai-ctr-swap" title="Swap Foreground &amp; Background"><span class="dot-icon dot-icon-sm" data-icon="mirror"></span><span class="btn-lbl">SWAP</span></button>
+                    <button type="button" class="btn-dark" id="btn-cai-ctr-read" title="Sample Fill/BG colors from selected AE layer"><span class="dot-icon dot-icon-sm" data-icon="target"></span><span class="btn-lbl">SAMPLE AE</span></button>
                   </div>
                 </div>
               </div>
@@ -911,8 +1009,8 @@
               <div class="cai-lib-toolbar">
                 <span class="ctrl-lbl">LOCAL LIBRARY</span>
                 <div class="cai-lib-io">
-                  <button type="button" class="btn-dark" id="btn-cai-lib-export">EXPORT JSON</button>
-                  <button type="button" class="btn-dark" id="btn-cai-lib-import">IMPORT JSON</button>
+                  <button type="button" class="btn-dark" id="btn-cai-lib-export" title="Export saved color palettes"><span class="dot-icon dot-icon-sm" data-icon="upload"></span><span class="btn-lbl">EXPORT JSON</span></button>
+                  <button type="button" class="btn-dark" id="btn-cai-lib-import" title="Import color palettes"><span class="dot-icon dot-icon-sm" data-icon="download"></span><span class="btn-lbl">IMPORT JSON</span></button>
                   <input type="file" id="cai-lib-import-in" accept=".json" style="display:none;" />
                 </div>
               </div>
@@ -925,17 +1023,196 @@
             <div class="mod-head">
               <span class="mod-title"><span class="mod-num">02</span> ACTIVE · <span id="cai-active-title">Ocean Pulse</span></span>
               <div class="head-chips">
-                <button type="button" class="icon-sq" id="btn-cai-copy-all" title="Copy all HEX codes">COPY</button>
-                <button type="button" class="icon-sq" id="btn-cai-save-active" title="Save to Color Library">SAVE</button>
+                <button type="button" class="icon-sq ico-txt-btn" id="btn-cai-copy-all" title="Copy all HEX codes"><span class="dot-icon dot-icon-sm" data-icon="copy"></span><span class="btn-lbl">COPY</span></button>
+                <button type="button" class="icon-sq ico-txt-btn" id="btn-cai-save-active" title="Save to Color Library"><span class="dot-icon dot-icon-sm" data-icon="star"></span><span class="btn-lbl">SAVE</span></button>
               </div>
             </div>
 
             <div id="cai-active-strip"></div>
 
             <div class="cai-ae-actions">
-              <button type="button" class="btn-accent cai-ae-btn" id="btn-cai-apply-color" title="Apply primary color to selected AE layer Fill/Text/Solid">APPLY COLOR</button>
-              <button type="button" class="btn-dark cai-ae-btn" id="btn-cai-apply-grad" title="Apply Gradient Ramp to selected AE layer">GRADIENT</button>
-              <button type="button" class="btn-dark cai-ae-btn" id="btn-cai-apply-null" title="Create Palette Guide Null with Expression Controls">PALETTE NULL</button>
+              <button type="button" class="btn-accent cai-ae-btn" id="btn-cai-apply-color" title="Apply primary color to selected AE layer Fill/Text/Solid"><span class="dot-icon dot-icon-sm" data-icon="palette"></span><span class="btn-lbl">APPLY COLOR</span></button>
+              <button type="button" class="btn-dark cai-ae-btn" id="btn-cai-apply-grad" title="Apply Gradient Ramp to selected AE layer"><span class="dot-icon dot-icon-sm" data-icon="sparkles"></span><span class="btn-lbl">GRADIENT</span></button>
+              <button type="button" class="btn-dark cai-ae-btn" id="btn-cai-apply-null" title="Create Palette Guide Null with Expression Controls"><span class="dot-icon dot-icon-sm" data-icon="null"></span><span class="btn-lbl">PALETTE NULL</span></button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ==================== TEXT AI STUDIO ==================== -->
+        <div class="ai-cat-pane" data-aicat="text" id="text-ai-root" style="display:none;">
+
+          <!-- 01 SMART TEXT SEPARATOR -->
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">01</span> TEXT SEPARATOR</span>
+              <span class="badge-tag badge-accent">KERNING SAFE</span>
+            </div>
+
+            <div class="txt-row">
+              <span class="ctrl-lbl">SPLIT BY</span>
+              <div class="band-seg txt-seg-flex" id="txt-sep-mode-seg">
+                <button type="button" class="band-btn active" data-sepmode="chars">LETTERS</button>
+                <button type="button" class="band-btn" data-sepmode="words">WORDS</button>
+                <button type="button" class="band-btn" data-sepmode="lines">LINES</button>
+              </div>
+            </div>
+
+            <div class="txt-chip-grid">
+              <button type="button" class="chip-toggle active" id="btn-txt-sep-center" title="Set each letter/word Anchor Point to its glyph center">CENTER ANCHOR</button>
+              <button type="button" class="chip-toggle active" id="btn-txt-sep-null" title="Parent all separated layers to one Control Null">CTRL NULL</button>
+              <button type="button" class="chip-toggle active" id="btn-txt-sep-hide" title="Hide the original text layer after separating">HIDE ORIG</button>
+              <label class="txt-inline-sel" title="Offset separated layer in-points">
+                <span>STAGGER</span>
+                <select id="sel-txt-sep-stagger" class="cai-select txt-mini-sel">
+                  <option value="0">0f</option>
+                  <option value="1">1f</option>
+                  <option value="2">2f</option>
+                  <option value="3">3f</option>
+                  <option value="5">5f</option>
+                  <option value="8">8f</option>
+                </select>
+              </label>
+            </div>
+
+            <button type="button" class="btn-accent txt-full-btn" id="btn-txt-separate" title="Split selected text layer into characters, words, or lines"><span class="dot-icon dot-icon-sm" data-icon="split"></span><span class="btn-lbl">SEPARATE TEXT LAYER</span></button>
+          </div>
+
+          <!-- 02 AUTO CAPTIONS & .SRT -->
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">02</span> AUTO CAPTIONS &amp; SRT</span>
+              <span class="badge-tag badge-accent" id="txt-cap-count-badge">0 CUES</span>
+            </div>
+
+            <div class="cai-field">
+              <span class="ctrl-lbl">WHISPER MODEL</span>
+              <div class="ai-dd" id="whisper-model-dd"></div>
+            </div>
+            <label class="cai-field">
+              <span class="ctrl-lbl">LANGUAGE</span>
+              <select id="sel-txt-cap-lang" class="cai-select">
+                <option value="auto">Auto Detect</option>
+                <option value="en">English (EN)</option>
+                <option value="ja">Japanese (JA)</option>
+                <option value="hi">Hindi (HI)</option>
+                <option value="es">Spanish (ES)</option>
+                <option value="fr">French (FR)</option>
+                <option value="de">German (DE)</option>
+                <option value="ko">Korean (KO)</option>
+                <option value="zh">Chinese (ZH)</option>
+              </select>
+            </label>
+
+            <div class="txt-row">
+              <span class="ctrl-lbl">CHUNK</span>
+              <div class="band-seg txt-seg-flex" id="txt-cap-chunk-seg">
+                <button type="button" class="band-btn" data-capchunk="1w">1 WORD</button>
+                <button type="button" class="band-btn active" data-capchunk="2w">2-3 WORDS</button>
+                <button type="button" class="band-btn" data-capchunk="phrase">PHRASE</button>
+              </div>
+            </div>
+
+            <div class="txt-row">
+              <span class="ctrl-lbl">CASE</span>
+              <div class="band-seg txt-seg-flex" id="txt-cap-case-seg">
+                <button type="button" class="band-btn active" data-capcase="keep">KEEP</button>
+                <button type="button" class="band-btn" data-capcase="upper">UPPER</button>
+                <button type="button" class="band-btn" data-capcase="title">Title</button>
+              </div>
+            </div>
+
+            <div class="txt-chip-grid txt-chip-6">
+              <button type="button" class="chip-toggle active" id="btn-txt-cap-vad" title="Skip music-only/silent gaps using Silero VAD">VAD</button>
+              <button type="button" class="chip-toggle" id="btn-txt-cap-punct" title="Strip punctuation marks from captions">NO PUNCT</button>
+              <button type="button" class="chip-toggle" id="btn-txt-cap-karaoke" title="Highlight active spoken word with Accent color">KARAOKE</button>
+              <button type="button" class="chip-toggle" id="btn-txt-cap-box" title="Add auto-sized rounded backdrop pill behind captions">PILL BOX</button>
+              <button type="button" class="chip-toggle" id="btn-txt-cap-beats" title="Snap caption starts to nearby Audio Beat markers">BEATS</button>
+              <button type="button" class="chip-toggle" id="btn-txt-cap-autoanim" title="Apply selected Text Animator preset to generated captions (off by default)">AUTO ANIM</button>
+            </div>
+
+            <div class="txt-io-row">
+              <button type="button" class="btn-accent flex-1" id="btn-txt-cap-run" title="Transcribe audio layer into captions"><span class="dot-icon dot-icon-sm" data-icon="mic"></span><span id="txt-cap-run-lbl" class="btn-lbl">TRANSCRIBE AUTO CAPTIONS</span></button>
+              <button type="button" class="btn-dark txt-mini-btn" id="btn-txt-cap-file" title="Transcribe any audio/video file"><span class="dot-icon dot-icon-sm" data-icon="folder"></span><span class="btn-lbl">FILE</span></button>
+              <button type="button" class="btn-dark txt-mini-btn" id="btn-txt-srt-import" title="Import .SRT or .VTT subtitle file"><span class="dot-icon dot-icon-sm" data-icon="download"></span><span class="btn-lbl">.SRT</span></button>
+              <button type="button" class="btn-dark txt-mini-btn" id="btn-txt-srt-export" title="Download edited cues as .SRT"><span class="dot-icon dot-icon-sm" data-icon="upload"></span><span class="btn-lbl">EXP</span></button>
+              <input type="file" id="txt-cap-file-in" accept="audio/*,video/*" style="display:none;" />
+              <input type="file" id="txt-srt-file-in" accept=".srt,.vtt" style="display:none;" />
+            </div>
+
+            <div class="prog-meta">
+              <span id="txt-cap-status">READY · SELECT AE AUDIO LAYER OR IMPORT .SRT</span>
+              <span class="mono-accent" id="txt-cap-pct">0%</span>
+            </div>
+            <div class="prog-track">
+              <div class="prog-fill" id="txt-cap-fill"></div>
+            </div>
+
+            <div class="txt-cap-list" id="txt-cap-list"></div>
+
+            <button type="button" class="btn-accent txt-full-btn" id="btn-txt-cap-build" title="Build caption text layers in After Effects"><span class="dot-icon dot-icon-sm" data-icon="captions"></span><span class="btn-lbl">GENERATE CAPTIONS IN AE</span></button>
+          </div>
+
+          <!-- 03 TEXT ANIMATOR ENGINE -->
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">03</span> TEXT ANIMATOR ENGINE</span>
+              <span class="badge-tag badge-accent">NATIVE AE</span>
+            </div>
+
+            <div class="txt-preset-grid" id="txt-anim-presets">
+              <button type="button" class="txt-preset-btn active" data-tpreset="pop_bounce">POP BOUNCE</button>
+              <button type="button" class="txt-preset-btn" data-tpreset="slide_blur">SLIDE UP</button>
+              <button type="button" class="txt-preset-btn" data-tpreset="whip_slide">WHIP SLIDE</button>
+              <button type="button" class="txt-preset-btn" data-tpreset="elastic_drop">DROP BOUNCE</button>
+              <button type="button" class="txt-preset-btn" data-tpreset="cinematic_fade">CINEMATIC</button>
+              <button type="button" class="txt-preset-btn" data-tpreset="flip_3d">3D UNFOLD</button>
+              <button type="button" class="txt-preset-btn" data-tpreset="typewriter">TYPEWRITER</button>
+              <button type="button" class="txt-preset-btn" data-tpreset="glitch">CYBER GLITCH</button>
+              <button type="button" class="txt-preset-btn" data-tpreset="word_focus">SPOTLIGHT</button>
+            </div>
+
+            <div class="txt-row">
+              <span class="ctrl-lbl">BY</span>
+              <div class="band-seg txt-seg-flex" id="txt-anim-scope-seg">
+                <button type="button" class="band-btn active" data-tscope="chars">CHARS</button>
+                <button type="button" class="band-btn" data-tscope="words">WORDS</button>
+                <button type="button" class="band-btn" data-tscope="lines">LINES</button>
+              </div>
+            </div>
+
+            <div class="txt-row">
+              <span class="ctrl-lbl">ORDER</span>
+              <div class="band-seg txt-seg-flex" id="txt-anim-dir-seg">
+                <button type="button" class="band-btn active" data-tdir="forward">L&rarr;R</button>
+                <button type="button" class="band-btn" data-tdir="reverse">R&rarr;L</button>
+                <button type="button" class="band-btn" data-tdir="center">CENTER</button>
+                <button type="button" class="band-btn" data-tdir="random">RAND</button>
+              </div>
+            </div>
+
+            <div class="txt-row">
+              <span class="ctrl-lbl">POWER</span>
+              <div class="band-seg txt-seg-flex" id="txt-anim-int-seg">
+                <button type="button" class="band-btn" data-tint="0.65">SUBTLE</button>
+                <button type="button" class="band-btn active" data-tint="1.0">STD</button>
+                <button type="button" class="band-btn" data-tint="1.45">PUNCHY</button>
+              </div>
+            </div>
+
+            <div class="txt-two-row-ctrl">
+              <div class="band-seg txt-seg-flex" id="txt-anim-spd-seg">
+                <button type="button" class="band-btn" data-tspd="0.25">FAST</button>
+                <button type="button" class="band-btn active" data-tspd="0.42">MED</button>
+                <button type="button" class="band-btn" data-tspd="0.72">SLOW</button>
+              </div>
+              <button type="button" class="chip-toggle" id="btn-txt-anim-out" title="Animate out cleanly at layer end">OUT</button>
+              <button type="button" class="chip-toggle" id="btn-txt-anim-bezier" title="Ease animator using live Motion Bezier curve">CURVE</button>
+            </div>
+
+            <div class="txt-io-row">
+              <button type="button" class="btn-accent flex-1" id="btn-txt-anim-apply" title="Apply text animator preset to selected AE layers"><span class="dot-icon dot-icon-sm" data-icon="sparkles"></span><span class="btn-lbl">ANIMATE SELECTED TEXT</span></button>
+              <button type="button" class="btn-dark txt-mini-btn" id="btn-txt-anim-clear" title="Remove Aether Animators from selected layers"><span class="dot-icon dot-icon-sm" data-icon="trash"></span><span class="btn-lbl">CLEAR</span></button>
             </div>
           </div>
 
@@ -977,7 +1254,7 @@
               </div>
               <button type="button" class="comp-fx-btn" id="btn-toggle-fx" title="Disable or enable all effects across all layers in the active composition">
                 <span class="dot-icon dot-icon-sm" data-icon="fx"></span>
-                <span id="btn-toggle-fx-lbl">Disable FX</span>
+                <span id="btn-toggle-fx-lbl" class="btn-lbl">Disable FX</span>
               </button>
             </div>
 
@@ -1015,7 +1292,7 @@
             <div class="df-roi-row comp-subj-row">
               <button type="button" class="btn-dark df-subj-btn" id="btn-comp-subject" title="Capture active comp frame to lock a subject in the comp center across any comp change">
                 <span class="dot-icon dot-icon-sm" data-icon="target"></span>
-                <span id="comp-subj-lbl">LOCK SUBJECT (COMP CENTER)</span>
+                <span id="comp-subj-lbl" class="btn-lbl">LOCK SUBJECT (COMP CENTER)</span>
               </button>
               <button type="button" class="icon-sq df-subj-clr" id="btn-comp-subj-refresh" title="Refresh preview frame at current playhead" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
               <button type="button" class="icon-sq df-subj-clr" id="btn-comp-subj-clr" title="Unlock subject centering" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
@@ -1031,27 +1308,27 @@
               <span class="mod-title"><span class="mod-num">02</span> PROJECT UTILITIES</span>
             </div>
             <div class="proj-3">
-              <button type="button" class="proj-tile" id="btn-organize">
+              <button type="button" class="proj-tile" id="btn-organize" title="Organize project bins dynamically">
                 <span class="dot-icon" data-icon="organize"></span>
-                <span>Organize</span>
+                <span class="btn-lbl">Organize</span>
               </button>
-              <button type="button" class="proj-tile" id="btn-clean">
+              <button type="button" class="proj-tile" id="btn-clean" title="Consolidate &amp; clean unused items">
                 <span class="dot-icon" data-icon="clean"></span>
-                <span>Clean</span>
+                <span class="btn-lbl">Clean</span>
               </button>
-              <button type="button" class="proj-tile" id="btn-render">
+              <button type="button" class="proj-tile" id="btn-render" title="Add active comp to Render Queue">
                 <span class="dot-icon" data-icon="render"></span>
-                <span>Render</span>
+                <span class="btn-lbl">Render</span>
               </button>
             </div>
             <div class="proj-2">
-              <button type="button" class="proj-tile proj-tile-warn" id="btn-remove-junk">
+              <button type="button" class="proj-tile proj-tile-warn" id="btn-remove-junk" title="Remove finished project junk &amp; outputs">
                 <span class="dot-icon" data-icon="trash"></span>
-                <span>Remove Junk</span>
+                <span class="btn-lbl">Remove Junk</span>
               </button>
-              <button type="button" class="proj-tile proj-tile-warn" id="btn-clear-ae-cache">
+              <button type="button" class="proj-tile proj-tile-warn" id="btn-clear-ae-cache" title="Purge After Effects media &amp; disk cache">
                 <span class="dot-icon" data-icon="purge"></span>
-                <span>Clear AE Cache</span>
+                <span class="btn-lbl">Clear AE Cache</span>
               </button>
             </div>
           </div>
@@ -1073,7 +1350,7 @@
           <div class="dl-url-row">
             <input type="text" id="dl-url-input" class="field-input" placeholder="YouTube, IG, X, TikTok, .mp4, .m3u8 URL..." spellcheck="false" />
             <button type="button" class="icon-sq" id="btn-dl-paste" title="Paste URL from clipboard &amp; fetch details (no preview)"><span class="dot-icon dot-icon-sm" data-icon="clipboard"></span></button>
-            <button type="button" class="btn-dark" id="btn-dl-probe" title="Load live preview, duration &amp; available qualities">Load</button>
+            <button type="button" class="btn-dark" id="btn-dl-probe" title="Load live preview, duration &amp; available qualities"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span><span class="btn-lbl">Load</span></button>
           </div>
 
           <div class="dl-settings">
@@ -1114,9 +1391,9 @@
             <button type="button" class="icon-sq" id="btn-dl-folder" title="Choose save folder (default: Project or Downloads)"><span class="dot-icon dot-icon-sm" data-icon="folder"></span></button>
           </div>
 
-          <button type="button" class="btn-accent" id="btn-dl-run">
+          <button type="button" class="btn-accent" id="btn-dl-run" title="Start downloading media stream">
             <span class="dot-icon dot-icon-sm" data-icon="download"></span>
-            <span id="dl-run-lbl">DOWNLOAD MEDIA</span>
+            <span id="dl-run-lbl" class="btn-lbl">DOWNLOAD MEDIA</span>
           </button>
 
           <div class="dl-progress">
@@ -1214,7 +1491,7 @@
           <div class="module lib-module" id="lib-explorer-root">
             <div class="lib-top-row">
               <div class="folder-chips" id="folder-chips"></div>
-              <button type="button" class="btn-dark btn-add-folder" id="btn-add-folder" title="Pin a local root folder">+ Folder</button>
+              <button type="button" class="btn-dark btn-add-folder" id="btn-add-folder" title="Pin a local root folder"><span class="dot-icon dot-icon-sm" data-icon="folder"></span><span class="btn-lbl">+ Folder</span></button>
             </div>
 
             <div class="lib-search-row">
@@ -1306,7 +1583,7 @@
             <div class="share-gen-row">
               <button type="button" class="btn-accent flex-1" id="btn-share-gen" title="Generate a secure encrypted token for 1-to-1 connection">
                 <span class="dot-icon dot-icon-sm" data-icon="share"></span>
-                <span id="share-gen-lbl">GENERATE SHARE TOKEN</span>
+                <span id="share-gen-lbl" class="btn-lbl">GENERATE SHARE TOKEN</span>
               </button>
               <button type="button" class="icon-sq" id="btn-share-stop" title="Stop session &amp; revoke token" style="display:none;">
                 <span class="dot-icon dot-icon-sm" data-icon="close"></span>
@@ -1344,15 +1621,15 @@
             <div class="share-add-grid">
               <button type="button" class="btn-accent btn-share-proj" id="btn-share-proj" title="Collect .aep, footage, audio, sequences &amp; Aether temp assets cleanly">
                 <span class="dot-icon dot-icon-sm" data-icon="package"></span>
-                <span>WHOLE PROJECT</span>
+                <span class="btn-lbl">WHOLE PROJECT</span>
               </button>
               <button type="button" class="btn-dark" id="btn-share-layer" title="Add selected timeline clip or audio source">
                 <span class="dot-icon dot-icon-sm" data-icon="film"></span>
-                <span>Selected Clip</span>
+                <span class="btn-lbl">Selected Clip</span>
               </button>
               <button type="button" class="btn-dark" id="btn-share-pick" title="Pick any video, audio, image, .ffx or .aep file">
                 <span class="dot-icon dot-icon-sm" data-icon="folder"></span>
-                <span>Pick File</span>
+                <span class="btn-lbl">Pick File</span>
               </button>
             </div>
 
@@ -1418,7 +1695,7 @@
             <div class="share-sendback-row" id="share-sendback-row" style="display:none;">
               <button type="button" class="btn-dark flex-1" id="btn-share-sendback-pick" title="Send a file back through the connected 1-to-1 session">
                 <span class="dot-icon dot-icon-sm" data-icon="share"></span>
-                <span>Send File Back to Peer</span>
+                <span class="btn-lbl">Send File Back to Peer</span>
               </button>
             </div>
 
@@ -1439,11 +1716,21 @@
       <!-- ==================== TEXT TAB (CHARACTER & PARAGRAPH) ==================== -->
       <section id="tab-text" class="tab-panel" role="tabpanel">
         <div class="tx-action-bar">
-          <button type="button" class="btn-dark" id="btn-tx-read" title="Load properties from the selected After Effects text layer">READ FROM AE</button>
+          <button type="button" class="btn-dark" id="btn-tx-read" title="Load properties from the selected After Effects text layer"><span class="dot-icon dot-icon-sm" data-icon="download"></span><span class="btn-lbl">READ FROM AE</span></button>
           <span class="tx-layer-tag" id="tx-layer-tag">NO TEXT LAYER</span>
           <button type="button" class="icon-sq" id="btn-tx-new" title="Create a new text layer in the active composition">+</button>
           <button type="button" class="icon-sq" id="btn-tx-front" title="Bring the selected text layer to front">↑</button>
-          <button type="button" class="btn-accent" id="btn-tx-apply" title="Apply these properties to the selected After Effects text layer(s)">APPLY TO AE</button>
+          <button type="button" class="btn-accent" id="btn-tx-apply" title="Apply these properties to the selected After Effects text layer(s)"><span class="dot-icon dot-icon-sm" data-icon="check"></span><span class="btn-lbl">APPLY TO AE</span></button>
+        </div>
+
+        <!-- LIVE TYPOGRAPHY SPECIMEN STAGE -->
+        <div class="module tx-specimen-card" id="tx-preview-box">
+          <div class="tx-specimen-head">
+            <span class="tx-preview-label">LIVE SPECIMEN</span>
+          </div>
+          <div class="tx-specimen-stage">
+            <span class="tx-preview-text" id="tx-preview-text">Aa Bb Cc 123</span>
+          </div>
         </div>
 
         <div class="tx-grid">
@@ -1451,7 +1738,7 @@
           <div class="module tx-module">
             <div class="mod-head">
               <span class="mod-title"><span class="mod-num">01</span> CHARACTER</span>
-              <span class="tx-mod-hint">AE TEXT DOCUMENT</span>
+              <span class="tx-mod-hint">TYPEFACE &amp; STYLE</span>
             </div>
 
             <div class="tx-field tx-field-wide tx-font-wrap" id="tx-font-wrap">
@@ -1459,8 +1746,8 @@
                 <label class="tx-lbl" for="tx-font">FONT <span id="tx-font-count" class="tx-font-count"></span></label>
                 <div class="tx-font-acts">
                   <button type="button" id="btn-tx-font-refresh" class="tx-mini-btn" title="Refresh AE &amp; Windows fonts">&#8635;</button>
-                  <button type="button" id="btn-tx-font-import" class="tx-mini-btn" title="Batch import fonts (.ttf, .otf, .ttc)">IMPORT</button>
-                  <button type="button" id="btn-tx-font-export" class="tx-mini-btn" title="Batch export selected or comp fonts">EXPORT</button>
+                  <button type="button" id="btn-tx-font-import" class="tx-mini-btn" title="Batch import fonts (.ttf, .otf, .ttc)"><span class="dot-icon dot-icon-sm" data-icon="download"></span><span class="btn-lbl">IMPORT</span></button>
+                  <button type="button" id="btn-tx-font-export" class="tx-mini-btn" title="Batch export selected or comp fonts"><span class="dot-icon dot-icon-sm" data-icon="upload"></span><span class="btn-lbl">EXPORT</span></button>
                 </div>
               </div>
               <input type="file" id="tx-font-file-in" accept=".ttf,.otf,.ttc,.woff,.woff2" multiple hidden />
@@ -1479,44 +1766,47 @@
               </div>
             </div>
 
-            <div class="tx-field-row">
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-size">SIZE</label>
-                <input type="number" id="tx-size" class="field-input mono" value="50" min="1" max="2000" step="1" />
-              </div>
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-leading">LEADING</label>
-                <input type="number" id="tx-leading" class="field-input mono" value="60" step="1" />
-              </div>
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-tracking">TRACKING</label>
-                <input type="number" id="tx-tracking" class="field-input mono" value="0" step="1" />
-              </div>
-            </div>
-
-            <div class="tx-field-row">
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-kerning">KERNING</label>
-                <input type="number" id="tx-kerning" class="field-input mono" value="0" step="1" />
-              </div>
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-baseline">BASELINE</label>
-                <input type="number" id="tx-baseline" class="field-input mono" value="0" step="1" />
-              </div>
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-stroke-width">STROKE W</label>
-                <input type="number" id="tx-stroke-width" class="field-input mono" value="0" min="0" step="0.5" />
+            <div class="tx-sec-group">
+              <span class="tx-group-lbl">METRICS</span>
+              <div class="tx-field-row tx-metrics-grid">
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-size">SIZE</label>
+                  <input type="number" id="tx-size" class="field-input mono" value="50" min="1" max="2000" step="1" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-leading">LEADING</label>
+                  <input type="number" id="tx-leading" class="field-input mono" value="60" step="1" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-tracking">TRACKING</label>
+                  <input type="number" id="tx-tracking" class="field-input mono" value="0" step="1" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-kerning">KERNING</label>
+                  <input type="number" id="tx-kerning" class="field-input mono" value="0" step="1" />
+                </div>
               </div>
             </div>
 
-            <div class="tx-field-row">
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-hscale">H SCALE %</label>
-                <input type="number" id="tx-hscale" class="field-input mono" value="100" min="1" max="1000" step="1" />
-              </div>
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-vscale">V SCALE %</label>
-                <input type="number" id="tx-vscale" class="field-input mono" value="100" min="1" max="1000" step="1" />
+            <div class="tx-sec-group">
+              <span class="tx-group-lbl">TRANSFORM &amp; STROKE</span>
+              <div class="tx-field-row tx-metrics-grid">
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-baseline">BASELINE</label>
+                  <input type="number" id="tx-baseline" class="field-input mono" value="0" step="1" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-stroke-width">STROKE W</label>
+                  <input type="number" id="tx-stroke-width" class="field-input mono" value="0" min="0" step="0.5" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-hscale">H SCALE %</label>
+                  <input type="number" id="tx-hscale" class="field-input mono" value="100" min="1" max="1000" step="1" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-vscale">V SCALE %</label>
+                  <input type="number" id="tx-vscale" class="field-input mono" value="100" min="1" max="1000" step="1" />
+                </div>
               </div>
             </div>
 
@@ -1535,15 +1825,18 @@
               </div>
             </div>
 
-            <div class="tx-toggle-grid">
-              <label class="tx-toggle" title="All Caps"><input type="checkbox" id="tx-caps-all" /><span>ALL CAPS</span></label>
-              <label class="tx-toggle" title="Small Caps"><input type="checkbox" id="tx-caps-small" /><span>SMALL CAPS</span></label>
-              <label class="tx-toggle" title="Superscript"><input type="checkbox" id="tx-super" /><span>SUPERSCRIPT</span></label>
-              <label class="tx-toggle" title="Subscript"><input type="checkbox" id="tx-sub" /><span>SUBSCRIPT</span></label>
-              <label class="tx-toggle" title="Underline"><input type="checkbox" id="tx-underline" /><span>UNDERLINE</span></label>
-              <label class="tx-toggle" title="Strikethrough"><input type="checkbox" id="tx-strike" /><span>STRIKETHROUGH</span></label>
-              <label class="tx-toggle" title="Faux Bold"><input type="checkbox" id="tx-faux-bold" /><span>FAUX BOLD</span></label>
-              <label class="tx-toggle" title="Faux Italic"><input type="checkbox" id="tx-faux-italic" /><span>FAUX ITALIC</span></label>
+            <div class="tx-sec-group">
+              <span class="tx-group-lbl">FORMATTING</span>
+              <div class="tx-fmt-pills">
+                <label class="tx-fmt-pill" title="All Caps"><input type="checkbox" id="tx-caps-all" /><span class="tx-fmt-chip">AA</span></label>
+                <label class="tx-fmt-pill" title="Small Caps"><input type="checkbox" id="tx-caps-small" /><span class="tx-fmt-chip">Aa</span></label>
+                <label class="tx-fmt-pill" title="Superscript"><input type="checkbox" id="tx-super" /><span class="tx-fmt-chip">X²</span></label>
+                <label class="tx-fmt-pill" title="Subscript"><input type="checkbox" id="tx-sub" /><span class="tx-fmt-chip">X₂</span></label>
+                <label class="tx-fmt-pill" title="Underline"><input type="checkbox" id="tx-underline" /><span class="tx-fmt-chip tx-fmt-u">U</span></label>
+                <label class="tx-fmt-pill" title="Strikethrough"><input type="checkbox" id="tx-strike" /><span class="tx-fmt-chip tx-fmt-s">S</span></label>
+                <label class="tx-fmt-pill" title="Faux Bold"><input type="checkbox" id="tx-faux-bold" /><span class="tx-fmt-chip tx-fmt-b">B</span></label>
+                <label class="tx-fmt-pill" title="Faux Italic"><input type="checkbox" id="tx-faux-italic" /><span class="tx-fmt-chip tx-fmt-i">I</span></label>
+              </div>
             </div>
           </div>
 
@@ -1567,47 +1860,54 @@
               </div>
             </div>
 
-            <div class="tx-field-row">
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-indent-left">LEFT INDENT</label>
-                <input type="number" id="tx-indent-left" class="field-input mono" value="0" step="1" />
-              </div>
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-indent-first">FIRST LINE</label>
-                <input type="number" id="tx-indent-first" class="field-input mono" value="0" step="1" />
-              </div>
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-indent-right">RIGHT INDENT</label>
-                <input type="number" id="tx-indent-right" class="field-input mono" value="0" step="1" />
-              </div>
-            </div>
-
-            <div class="tx-field-row">
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-space-before">SPACE BEFORE</label>
-                <input type="number" id="tx-space-before" class="field-input mono" value="0" step="1" />
-              </div>
-              <div class="tx-field">
-                <label class="tx-lbl" for="tx-space-after">SPACE AFTER</label>
-                <input type="number" id="tx-space-after" class="field-input mono" value="0" step="1" />
+            <div class="tx-sec-group">
+              <span class="tx-group-lbl">INDENTS</span>
+              <div class="tx-field-row">
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-indent-left">LEFT INDENT</label>
+                  <input type="number" id="tx-indent-left" class="field-input mono" value="0" step="1" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-indent-first">FIRST LINE</label>
+                  <input type="number" id="tx-indent-first" class="field-input mono" value="0" step="1" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-indent-right">RIGHT INDENT</label>
+                  <input type="number" id="tx-indent-right" class="field-input mono" value="0" step="1" />
+                </div>
               </div>
             </div>
 
-            <div class="tx-toggle-grid">
-              <label class="tx-toggle" title="Hyphenate text"><input type="checkbox" id="tx-hyphenate" /><span>HYPHENATE</span></label>
-              <label class="tx-toggle" title="Word wrap"><input type="checkbox" id="tx-wordwrap" checked /><span>WORD WRAP</span></label>
+            <div class="tx-sec-group">
+              <span class="tx-group-lbl">PARAGRAPH SPACING</span>
+              <div class="tx-field-row">
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-space-before">SPACE BEFORE</label>
+                  <input type="number" id="tx-space-before" class="field-input mono" value="0" step="1" />
+                </div>
+                <div class="tx-field">
+                  <label class="tx-lbl" for="tx-space-after">SPACE AFTER</label>
+                  <input type="number" id="tx-space-after" class="field-input mono" value="0" step="1" />
+                </div>
+              </div>
             </div>
 
-            <div class="tx-preview-box" id="tx-preview-box">
-              <span class="tx-preview-label">PREVIEW</span>
-              <span class="tx-preview-text" id="tx-preview-text">Aa Bb Cc 123</span>
+            <div class="tx-sec-group">
+              <span class="tx-group-lbl">FLOW OPTIONS</span>
+              <div class="tx-para-pills">
+                <label class="tx-para-pill" title="Hyphenate text"><input type="checkbox" id="tx-hyphenate" /><span class="tx-para-chip">HYPHENATE</span></label>
+                <label class="tx-para-pill" title="Word wrap"><input type="checkbox" id="tx-wordwrap" checked /><span class="tx-para-chip">WORD WRAP</span></label>
+              </div>
             </div>
           </div>
         </div>
       </section>
-    </main>
 
-    <!-- STATUS FOOTER -->
+        </main>
+      </div>
+    </div>
+
+    <!-- STATUS FOOTER (full-bleed frosted bar across entire extension) -->
     <footer class="status-bar" id="status-bar">
       <span class="status-dot"></span>
       <span class="status-text" id="status-text">Ready</span>
@@ -1658,9 +1958,9 @@
             </div>
             <input type="file" id="bg-file-input" style="display:none;" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.mp4,.webm,.mov,.m4v" />
             <div class="bg-btn-row">
-              <button type="button" class="btn-accent flex-1" id="btn-pick-bg">Choose Image / Video</button>
+              <button type="button" class="btn-accent flex-1" id="btn-pick-bg" title="Choose image or video background"><span class="dot-icon dot-icon-sm" data-icon="image"></span><span class="btn-lbl">Choose Image / Video</span></button>
               <button type="button" class="btn-dark" id="btn-toggle-bg-vid" style="display:none;" title="Play/Pause Background Video">Pause</button>
-              <button type="button" class="btn-dark" id="btn-clear-bg" title="Reset to solid theme background">Clear</button>
+              <button type="button" class="btn-dark" id="btn-clear-bg" title="Reset to solid theme background"><span class="dot-icon dot-icon-sm" data-icon="trash"></span><span class="btn-lbl">Clear</span></button>
             </div>
             <div class="pref-slider-row">
               <span>BG Opacity</span>
@@ -1702,6 +2002,31 @@
               <div class="mode-seg" id="iconstyle-seg">
                 <button type="button" class="mode-opt active" data-iconstyle="vector">Crisp SVG</button>
                 <button type="button" class="mode-opt" data-iconstyle="dot">Dot Matrix</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <span>Button Labels</span>
+              <div class="mode-seg" id="btnmode-seg" title="Adaptive switches to icons when narrow; Icons Only keeps sleek icons at all sizes">
+                <button type="button" class="mode-opt active" data-btnmode="adaptive">Adaptive</button>
+                <button type="button" class="mode-opt" data-btnmode="icons">Icons Only</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <span>Comp Widget</span>
+              <div class="mode-seg" id="compwidget-seg" title="Customize the smart widget inside 02 COMP">
+                <button type="button" class="mode-opt active" data-compwidget="time">Time</button>
+                <button type="button" class="mode-opt" data-compwidget="comp">Comp</button>
+                <button type="button" class="mode-opt" data-compwidget="cache">Cache</button>
+                <button type="button" class="mode-opt" data-compwidget="media">GIF/Img</button>
+                <button type="button" class="mode-opt" data-compwidget="off">Off</button>
+              </div>
+            </div>
+            <div class="pref-row" id="comp-widget-media-row" style="display:none;">
+              <span class="bg-file-name" id="widget-media-name">No Image / GIF</span>
+              <div class="bg-btn-row">
+                <input type="file" id="widget-media-file-input" accept="image/*" style="display:none;" />
+                <button type="button" class="btn-dark" id="btn-pick-widget-media">Choose</button>
+                <button type="button" class="btn-dark" id="btn-clear-widget-media">Clear</button>
               </div>
             </div>
             <div class="pref-row">
@@ -1748,46 +2073,89 @@
               </div>
             </div>
             <div class="tab-order-list" id="tab-order-list"></div>
-            <button type="button" class="btn-dark" id="btn-reset-prefs" title="Restore default visual &amp; background settings">Reset Settings to Default</button>
+            <button type="button" class="btn-dark" id="btn-reset-prefs" title="Restore default visual &amp; background settings"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span><span class="btn-lbl">Reset Settings to Default</span></button>
           </div>
         </div>
 
         <div class="settings-pane" id="settings-pane-core" data-setpane="core">
-          <div class="module core-maint-card">
-            <div class="core-maint-head">
-              <span class="core-maint-title-wrap">
-                <span class="dot-icon dot-icon-sm core-maint-ico" data-icon="download"></span>
-                <span class="core-maint-title">Install and Maintenance</span>
-                <button type="button" class="core-info-btn" id="btn-core-info" title="Open Core opens the Core folder. Update Core updates Python/packages from latest release. Relocate moves Core. Reinstall deletes and installs fresh.">
-                  <span>i</span>
+          <div class="core-col-left">
+            <div class="module core-maint-card">
+              <div class="core-maint-head">
+                <span class="core-maint-title-wrap">
+                  <span class="dot-icon dot-icon-sm core-maint-ico" data-icon="download"></span>
+                  <span class="core-maint-title">Install and Maintenance</span>
+                  <button type="button" class="core-info-btn" id="btn-core-info" title="Open Core opens the Core folder. Update Core updates Python/packages from latest release. Relocate moves Core. Reinstall deletes and installs fresh.">
+                    <span>i</span>
+                  </button>
+                </span>
+                <span class="badge-tag" id="core-update-badge" style="display:none;"></span>
+              </div>
+
+              <div class="core-info-note" id="core-info-note" style="display:none;">
+                Core bundles its own isolated Python environment, packages, FFmpeg, and AI models inside the chosen folder — completely independent of system Python.
+              </div>
+
+              <div class="core-maint-divider"></div>
+
+              <div class="core-maint-actions">
+                <button type="button" class="core-maint-btn" id="btn-core-open" title="Open the active Aether Core folder in Explorer">Open Core</button>
+                <button type="button" class="core-maint-btn" id="btn-core-update" title="Update Aether Core from latest GitHub release or requirements while preserving cached models">Update Core</button>
+                <button type="button" class="core-maint-btn" id="btn-core-relocate" title="Move Aether Core to another folder or drive without breaking paths">Relocate Core</button>
+                <button type="button" class="core-maint-btn core-maint-btn-danger" id="btn-core-reinstall" title="Choose a folder, delete existing Core, and reinstall cleanly">Reinstall Core</button>
+              </div>
+
+              <div class="core-confirm-bar" id="core-reinstall-confirm" style="display:none;">
+                <span class="core-confirm-msg" id="core-confirm-msg">Delete existing Core and reinstall fresh?</span>
+                <div class="core-confirm-btns">
+                  <button type="button" class="btn-dark" id="btn-core-reinstall-cancel">Cancel</button>
+                  <button type="button" class="btn-accent" id="btn-core-reinstall-go">Confirm</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="module">
+              <div class="mod-head">
+                <span class="mod-title"><span class="mod-num">02</span> COMPONENTS &amp; CACHE</span>
+              </div>
+
+              <div class="core-sec">
+                <div class="core-comp-grid" id="core-comp-grid">
+                  <span class="core-comp-pill" id="core-pill-venv">venv</span>
+                  <span class="core-comp-pill" id="core-pill-ffmpeg">FFmpeg</span>
+                  <span class="core-comp-pill" id="core-pill-rife">RIFE AI</span>
+                  <span class="core-comp-pill" id="core-pill-vocal">Audio AI</span>
+                  <span class="core-comp-pill" id="core-pill-tunnel">Tunnel</span>
+                </div>
+                <div class="pref-row">
+                  <span>Cached Models</span>
+                  <span style="display:inline-flex;align-items:center;gap:6px;">
+                    <span class="mono-val" id="core-cache-val">0 MB</span>
+                    <button type="button" class="btn-dark" id="btn-core-clear-cache" style="padding:3px 8px;font-size:10px;" title="Delete downloaded AI models to free disk space">Clear</button>
+                  </span>
+                </div>
+              </div>
+
+              <div class="core-action-row" id="core-action-row" style="display:none;">
+                <button type="button" class="btn-accent flex-1" id="btn-core-install">
+                  <span class="dot-icon dot-icon-sm" data-icon="download"></span>
+                  <span id="core-install-lbl" class="btn-lbl">Install Core Here</span>
                 </button>
-              </span>
-              <span class="badge-tag" id="core-update-badge" style="display:none;"></span>
-            </div>
+              </div>
 
-            <div class="core-info-note" id="core-info-note" style="display:none;">
-              Core bundles its own isolated Python environment, packages, FFmpeg, and AI models inside the chosen folder — completely independent of system Python.
-            </div>
-
-            <div class="core-maint-divider"></div>
-
-            <div class="core-maint-actions">
-              <button type="button" class="core-maint-btn" id="btn-core-open" title="Open the active Aether Core folder in Explorer">Open Core</button>
-              <button type="button" class="core-maint-btn" id="btn-core-update" title="Update Aether Core from latest GitHub release or requirements while preserving cached models">Update Core</button>
-              <button type="button" class="core-maint-btn" id="btn-core-relocate" title="Move Aether Core to another folder or drive without breaking paths">Relocate Core</button>
-              <button type="button" class="core-maint-btn core-maint-btn-danger" id="btn-core-reinstall" title="Choose a folder, delete existing Core, and reinstall cleanly">Reinstall Core</button>
-            </div>
-
-            <div class="core-confirm-bar" id="core-reinstall-confirm" style="display:none;">
-              <span class="core-confirm-msg" id="core-confirm-msg">Delete existing Core and reinstall fresh?</span>
-              <div class="core-confirm-btns">
-                <button type="button" class="btn-dark" id="btn-core-reinstall-cancel">Cancel</button>
-                <button type="button" class="btn-accent" id="btn-core-reinstall-go">Confirm</button>
+              <div class="core-prog-section" id="core-prog-section">
+                <div class="prog-meta">
+                  <span id="core-prog-status">READY · ISOLATED PYTHON RUNTIME</span>
+                  <span class="mono-accent" id="core-prog-pct">100%</span>
+                </div>
+                <div class="prog-track">
+                  <div class="prog-fill" id="core-prog-fill"></div>
+                </div>
+                <pre class="core-log-box mono" id="core-log-box" style="display:none;"></pre>
               </div>
             </div>
           </div>
 
-          <div class="module">
+          <div class="module core-col-right">
             <div class="mod-head">
               <span class="mod-title"><span class="mod-num">01</span> CORE ENVIRONMENT</span>
               <span class="badge-tag" id="core-status-badge">CHECKING</span>
@@ -1858,42 +2226,6 @@
                   <button type="button" class="mode-opt" data-bpc="16">16-BIT</button>
                 </div>
               </div>
-            </div>
-
-            <div class="core-sec">
-              <div class="core-sec-title">Components &amp; Cache</div>
-              <div class="core-comp-grid" id="core-comp-grid">
-                <span class="core-comp-pill" id="core-pill-venv">venv</span>
-                <span class="core-comp-pill" id="core-pill-ffmpeg">FFmpeg</span>
-                <span class="core-comp-pill" id="core-pill-rife">RIFE AI</span>
-                <span class="core-comp-pill" id="core-pill-vocal">Audio AI</span>
-                <span class="core-comp-pill" id="core-pill-tunnel">Tunnel</span>
-              </div>
-              <div class="pref-row">
-                <span>Cached Models</span>
-                <span style="display:inline-flex;align-items:center;gap:6px;">
-                  <span class="mono-val" id="core-cache-val">0 MB</span>
-                  <button type="button" class="btn-dark" id="btn-core-clear-cache" style="padding:3px 8px;font-size:10px;" title="Delete downloaded AI models to free disk space">Clear</button>
-                </span>
-              </div>
-            </div>
-
-            <div class="core-action-row" id="core-action-row" style="display:none;">
-              <button type="button" class="btn-accent flex-1" id="btn-core-install">
-                <span class="dot-icon dot-icon-sm" data-icon="download"></span>
-                <span id="core-install-lbl">Install Core Here</span>
-              </button>
-            </div>
-
-            <div class="core-prog-section" id="core-prog-section">
-              <div class="prog-meta">
-                <span id="core-prog-status">READY · ISOLATED PYTHON RUNTIME</span>
-                <span class="mono-accent" id="core-prog-pct">100%</span>
-              </div>
-              <div class="prog-track">
-                <div class="prog-fill" id="core-prog-fill"></div>
-              </div>
-              <pre class="core-log-box mono" id="core-log-box" style="display:none;"></pre>
             </div>
           </div>
         </div>
@@ -2042,12 +2374,19 @@
       </div>
     </div>
 
-    <!-- Roto Model Download Modal -->
-    <div class="modal-backdrop" id="roto-dl-modal" aria-hidden="true">
-      <div class="modal-box ai-model-modal-card" style="width:min(320px,92vw);">
+    <!-- Global Download Modal (Models, Core & Dependencies) -->
+    <div class="modal-backdrop aether-dl-backdrop" id="roto-dl-modal" aria-hidden="true">
+      <div class="modal-box ai-model-modal-card aether-dl-box" style="width:min(334px,92vw);">
         <div class="modal-head">
-          <span class="modal-title" id="roto-dl-title">DOWNLOADING ROTO MODEL</span>
+          <span class="modal-title" id="roto-dl-title">DOWNLOADING</span>
           <button type="button" class="icon-sq modal-close" id="btn-roto-dl-close" title="Hide">&#10005;</button>
+        </div>
+        <div class="aether-dl-stats">
+          <div class="aether-dl-item" id="roto-dl-item">Preparing download...</div>
+          <div class="aether-dl-metrics">
+            <span class="aether-dl-pill"><span class="aether-dl-k">SIZE</span> <span class="mono-accent" id="roto-dl-size">0.0 / — MB</span></span>
+            <span class="aether-dl-pill"><span class="aether-dl-k">SPEED</span> <span class="aether-dl-spd" id="roto-dl-speed">0.0 MB/s</span></span>
+          </div>
         </div>
         <div class="prog-meta" style="margin-top:2px;">
           <span id="roto-dl-status">PREPARING DOWNLOAD...</span>
@@ -2063,6 +2402,35 @@
       </div>
     </div>
 
+    <!-- REMOVE PROJECT JUNK CONFIRMATION MODAL -->
+    <div class="modal-backdrop" id="junk-confirm-modal" aria-hidden="true">
+      <div class="modal-box junk-confirm-box">
+        <div class="mod-head">
+          <span class="mod-title">REMOVE PROJECT JUNK</span>
+          <button type="button" class="icon-sq" id="btn-junk-modal-close" title="Cancel"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+        </div>
+        <div class="junk-warn-note" id="junk-warn-note">Delete all Aether generated outputs and temp caches for this finished project?</div>
+        <div class="junk-summary-card" id="junk-summary-card"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-dark flex-1" id="btn-junk-modal-cancel">Cancel</button>
+          <button type="button" class="btn-danger flex-1" id="btn-junk-modal-confirm">Confirm Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- UNIVERSAL SPOTLIGHT SEARCH OVERLAY -->
+    <div class="us-overlay" id="universal-search-overlay" role="dialog" aria-label="Search Aether" aria-hidden="true">
+      <div class="us-spotlight-wrap" id="universal-search-pop">
+        <div class="us-pill-bar">
+          <span class="dot-icon dot-icon-sm us-ico" data-icon="search"></span>
+          <input type="text" id="us-input" class="us-input" placeholder="Search Aether..." autocomplete="off" spellcheck="false" />
+          <button type="button" class="icon-sq us-clear-btn" id="us-clear-btn" title="Clear search" style="display:none;"><span class="dot-icon dot-icon-sm" data-icon="close"></span></button>
+          <button type="button" class="us-esc-pill" id="us-esc-btn" title="Close (Esc)">ESC</button>
+        </div>
+        <div class="us-results" id="us-results" role="listbox"></div>
+      </div>
+    </div>
+
   </div>
 
   <script src="./js/CSInterface.js"></script>
@@ -2073,6 +2441,7 @@
   <script src="./js/library.js"></script>
   <script src="./js/share.js"></script>
   <script src="./js/color_ai.js"></script>
+  <script src="./js/text_ai.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>

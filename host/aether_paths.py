@@ -9,7 +9,7 @@ def _parse_config_file(cfg_path):
     """Load and parse a core_location JSON file if valid."""
     try:
         if cfg_path and os.path.exists(cfg_path):
-            with open(cfg_path, "r", encoding="utf-8") as fh:
+            with open(cfg_path, "r", encoding="utf-8-sig") as fh:
                 data = json.load(fh)
             if isinstance(data, dict):
                 return data

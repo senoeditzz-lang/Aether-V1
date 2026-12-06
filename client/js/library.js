@@ -482,6 +482,16 @@
     this._dirCache = {};
     this._dirCacheOrder = [];
     this._memThumbCache = {};
+    this._memThumbOrder = [];
+    var _ramGb = 16;
+    var _cpus = 4;
+    try {
+      if (nodeOs && typeof nodeOs.totalmem === "function") _ramGb = nodeOs.totalmem() / (1024 * 1024 * 1024);
+      if (nodeOs && typeof nodeOs.cpus === "function") _cpus = (nodeOs.cpus() || []).length || 4;
+    } catch (eHw) {}
+    this._memThumbCap = _ramGb > 18 ? 480 : 220;
+    this._proxyThreads = Math.max(2, Math.min(4, Math.floor(_cpus / 2) || 2));
+    this._hoverUnloadTimer = 0;
     this._proxyCache = {};
     this._proxyInFlight = {};
     this._badVideoCache = {};
@@ -2300,12 +2310,18 @@
     if (this._hoverInTimer) { clearTimeout(this._hoverInTimer); this._hoverInTimer = 0; }
     if (this._hoverOutTimer) { clearTimeout(this._hoverOutTimer); this._hoverOutTimer = 0; }
     if (this._scrubResumeTimer) { clearTimeout(this._scrubResumeTimer); this._scrubResumeTimer = 0; }
+    if (this._hoverUnloadTimer) { clearTimeout(this._hoverUnloadTimer); this._hoverUnloadTimer = 0; }
   };
 
   AetherLibrary.prototype._detachHoverVideo = function (unloadSrc) {
+    var self = this;
     var vid = this._hoverVideo;
     this._videoSeq++;
     this._pendingSeek = null;
+    if (this._hoverUnloadTimer) {
+      clearTimeout(this._hoverUnloadTimer);
+      this._hoverUnloadTimer = 0;
+    }
     try { vid.pause(); } catch (e) {}
     vid.classList.remove("is-ready");
     if (this._activeVideoBar) {
@@ -2324,6 +2340,15 @@
     if (unloadSrc) {
       vid.removeAttribute("src");
       try { vid.load(); } catch (eLd) {}
+    } else if (vid.getAttribute("src")) {
+      // Release idle Chromium hardware video decoder slot after hover inactivity
+      this._hoverUnloadTimer = setTimeout(function () {
+        self._hoverUnloadTimer = 0;
+        if (!self._activeVideoCard && !self._activeVideoPinned && vid.getAttribute("src")) {
+          vid.removeAttribute("src");
+          try { vid.load(); } catch (eLd2) {}
+        }
+      }, 2500);
     }
   };
 
@@ -2412,10 +2437,11 @@
       var partPath = proxyPath.replace(/\.mp4$/i, ".part.mp4");
       var args = [
         "-hide_banner", "-loglevel", "error", "-y",
+        "-threads", String(this._proxyThreads || 2),
         "-i", item.path,
         "-t", "14",
         "-vf", "scale='min(480,iw)':-2:flags=fast_bilinear",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26",
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", String(this._proxyThreads || 2), "-crf", "26",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
         "-f", "mp4",
         partPath
@@ -2512,7 +2538,14 @@
       delete self._thumbQueuedSet[item.path];
       self._thumbActiveCount = Math.max(0, self._thumbActiveCount - 1);
       if (thumbUrl) {
-        self._memThumbCache[item.path] = thumbUrl;
+        self._memThumbCache[item.path] = { url: thumbUrl, sig: (item.mtimeMs || 0) + "|" + (item.size || 0) };
+        var idxExist = self._memThumbOrder.indexOf(item.path);
+        if (idxExist !== -1) self._memThumbOrder.splice(idxExist, 1);
+        self._memThumbOrder.push(item.path);
+        while (self._memThumbOrder.length > self._memThumbCap) {
+          var evictPath = self._memThumbOrder.shift();
+          if (evictPath && evictPath !== item.path) delete self._memThumbCache[evictPath];
+        }
         if (gen === self._renderGen && task.imgEl && task.imgEl.isConnected !== false) {
           task.imgEl.src = thumbUrl;
         }
@@ -2955,9 +2988,11 @@
           mainCell.className = "lib-row-main";
           var icoWrap = document.createElement("span");
           icoWrap.className = "lib-row-ico";
-          if (!item.isDir && (item.type === "video" || item.type === "image") && self._memThumbCache[item.path]) {
+          var cachedRowThumb = self._memThumbCache[item.path];
+          var rowSig = (item.mtimeMs || 0) + "|" + (item.size || 0);
+          if (!item.isDir && (item.type === "video" || item.type === "image") && cachedRowThumb && cachedRowThumb.sig === rowSig) {
             var miniImg = document.createElement("img");
-            miniImg.src = self._memThumbCache[item.path];
+            miniImg.src = cachedRowThumb.url;
             miniImg.draggable = false;
             icoWrap.appendChild(miniImg);
           } else {
@@ -3099,8 +3134,10 @@
           posterImg.draggable = false;
           posterImg.alt = "";
           posterImg.addEventListener("load", function () { posterImg.classList.add("is-ready"); });
-          if (self._memThumbCache[item.path]) {
-            posterImg.src = self._memThumbCache[item.path];
+          var cachedVidThumb = self._memThumbCache[item.path];
+          var vidSig = (item.mtimeMs || 0) + "|" + (item.size || 0);
+          if (cachedVidThumb && cachedVidThumb.sig === vidSig) {
+            posterImg.src = cachedVidThumb.url;
             if (posterImg.complete && posterImg.naturalWidth > 0) posterImg.classList.add("is-ready");
           } else {
             lazyTargets.push({ item: item, imgEl: posterImg, thumb: thumb });
@@ -3198,8 +3235,10 @@
               thumb.insertBefore(fallback, thumb.firstChild);
             }
           });
-          if (self._memThumbCache[item.path]) {
-            img.src = self._memThumbCache[item.path];
+          var cachedImgThumb = self._memThumbCache[item.path];
+          var imgSig = (item.mtimeMs || 0) + "|" + (item.size || 0);
+          if (cachedImgThumb && cachedImgThumb.sig === imgSig) {
+            img.src = cachedImgThumb.url;
             if (img.complete && img.naturalWidth > 0) img.classList.add("is-ready");
           } else {
             lazyTargets.push({ item: item, imgEl: img, thumb: thumb });
@@ -3391,31 +3430,38 @@
     return "doc";
   };
 
-  AetherLibrary.prototype.importItem = function (item) {
-    if (!item || item.isDir) return;
+  AetherLibrary.prototype.importItem = function (item, onDone) {
+    if (!item || item.isDir) {
+      if (onDone) onDone();
+      return;
+    }
     if (!item.importable) {
       this.openWithOS(item);
+      if (onDone) onDone();
       return;
     }
     var safePath = item.path.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     if (item.type === "fx") {
-      this.runJSX('Aether.applyFFXPreset("' + safePath + '")');
+      this.runJSX('Aether.applyFFXPreset("' + safePath + '")', onDone, onDone);
     } else {
       var toComp = this.importMode === "comp";
-      this.runJSX('Aether.importAsset("' + safePath + '", ' + toComp + ")");
+      this.runJSX('Aether.importAsset("' + safePath + '", ' + toComp + ")", onDone, onDone);
     }
   };
 
   AetherLibrary.prototype.importSelection = function (items) {
     var self = this;
-    var count = 0;
-    (items || []).forEach(function (it) {
-      if (!it.isDir && it.importable) {
-        self.importItem(it);
-        count++;
+    var queue = (items || []).filter(function (it) { return it && !it.isDir && it.importable; });
+    if (!queue.length) return;
+    var idx = 0;
+    function stepNext() {
+      if (idx >= queue.length) {
+        if (queue.length > 1) self.setStatus("Imported " + queue.length + " selected items", "ok");
+        return;
       }
-    });
-    if (count > 1) this.setStatus("Imported " + count + " selected items", "ok");
+      self.importItem(queue[idx++], stepNext);
+    }
+    stepNext();
   };
 
   window.AetherLibrary = AetherLibrary;

@@ -508,6 +508,8 @@ def main():
     ap.add_argument("--fps", type=float, default=24.0)
     ap.add_argument("--roi", default="0,0,1,1")
     ap.add_argument("--small", type=int, default=0)
+    ap.add_argument("--ai", type=int, default=0)
+    ap.add_argument("--subj-pt", default="", help="Optional normalized subject point 'x,y' for EdgeTAM tracking")
     ap.add_argument("--stretch", type=float, default=1.0)
     ap.add_argument("--src-w", type=int, default=0)
     ap.add_argument("--src-h", type=int, default=0)
@@ -517,6 +519,11 @@ def main():
     ff = get_ffmpeg_exe()
 
     if args.daemon:
+        try:
+            from model_manager import get_hardware_profile
+            _df_idle = 45.0 if get_hardware_profile()["is_low_vram"] else 120.0
+        except Exception:
+            _df_idle = 60.0
         print(json.dumps({"ready": True}), flush=True)
         q_in = queue.Queue()
 
@@ -532,7 +539,7 @@ def main():
 
         while True:
             try:
-                line = q_in.get(timeout=125.0)
+                line = q_in.get(timeout=_df_idle)
             except queue.Empty:
                 break
             if line is None:
@@ -550,6 +557,15 @@ def main():
             print(json.dumps(res), flush=True)
         return
 
+    subj_pt_parsed = None
+    if args.subj_pt:
+        try:
+            sp_parts = [float(x) for x in args.subj_pt.split(",") if x.strip()]
+            if len(sp_parts) >= 2:
+                subj_pt_parsed = [sp_parts[0], sp_parts[1]]
+        except Exception:
+            subj_pt_parsed = None
+
     try:
         res = process_job(ff, {
             "input": args.input,
@@ -558,6 +574,8 @@ def main():
             "fps": args.fps,
             "roi": args.roi,
             "small": args.small,
+            "ai": args.ai,
+            "subj_pt": subj_pt_parsed,
             "stretch": args.stretch,
             "src_w": args.src_w,
             "src_h": args.src_h,

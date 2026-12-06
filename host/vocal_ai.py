@@ -1,6 +1,7 @@
 import os
 import sys
 import wave
+import time
 import argparse
 import urllib.request
 import numpy as np
@@ -32,15 +33,39 @@ def ensure_model(filename, url, label):
     target = os.path.join(get_models_dir(), filename)
     if os.path.exists(target) and os.path.getsize(target) > 100000:
         return target
-    report(8, f"DOWNLOADING {label} MODEL (ONE-TIME)...")
+    report(8, f"DOWNLOADING {label.upper()} (CONNECTING)...")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     tmp = target + ".part"
+    t_start = time.monotonic()
+    t_last = t_start
+    bytes_last = 0
+    spd_mbps = 0.0
+    done = 0
     with urllib.request.urlopen(req, timeout=180) as resp, open(tmp, "wb") as f:
+        total = int(resp.headers.get("Content-Length") or 0)
         while True:
             buf = resp.read(262144)
             if not buf:
                 break
             f.write(buf)
+            done += len(buf)
+            now = time.monotonic()
+            dt_win = now - t_last
+            if dt_win >= 0.35 or (total > 0 and done >= total):
+                if dt_win > 0.05:
+                    inst = ((done - bytes_last) / 1048576.0) / dt_win
+                    spd_mbps = inst if spd_mbps <= 0 else (0.65 * spd_mbps + 0.35 * inst)
+                    t_last = now
+                    bytes_last = done
+                elif now - t_start > 0.05:
+                    spd_mbps = (done / 1048576.0) / (now - t_start)
+                done_mb = done / 1048576.0
+                if total > 0:
+                    tot_mb = max(0.1, total / 1048576.0)
+                    pct = 8 + int(10 * min(1.0, done / float(total)))
+                    report(pct, f"DOWNLOADING {label.upper()} ({done_mb:.1f} / {tot_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
+                else:
+                    report(12, f"DOWNLOADING {label.upper()} ({done_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
     os.replace(tmp, target)
     return target
 
@@ -97,14 +122,23 @@ def resample_2ch(audio, src_sr, dst_sr):
 
 
 def open_ort_session(model_path, prefer_gpu=True):
+    try:
+        vram_gb = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "8") or "8")
+    except ValueError:
+        vram_gb = 8
     opts = ort.SessionOptions()
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    opts.enable_mem_pattern = (vram_gb == 0 or vram_gb >= 8)
+    opts.execution_mode = ort.ExecutionMode.ORT_PARALLEL if vram_gb == 0 else ort.ExecutionMode.ORT_SEQUENTIAL
     avail = ort.get_available_providers()
     if prefer_gpu:
-        providers = [p for p in ["DmlExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"] if p in avail]
+        providers = []
+        if "CUDAExecutionProvider" in avail:
+            providers.append("CUDAExecutionProvider")
+        if "DmlExecutionProvider" in avail:
+            providers.append(("DmlExecutionProvider", {"device_id": 0}))
+        providers.append("CPUExecutionProvider")
     else:
-        providers = ["CPUExecutionProvider"]
-    if not providers:
         providers = ["CPUExecutionProvider"]
     try:
         sess = ort.InferenceSession(model_path, sess_options=opts, providers=providers)
@@ -221,9 +255,9 @@ def denoise_nsnet2_48k(audio_48k, model_path):
     n_samples = audio_48k.shape[1]
     out_2ch = np.zeros_like(audio_48k)
 
-    # Process in 30-second slices to stream progress & bound memory
+    # Process in bounded 30-second frame slices with GRU warmup overlap
     chunk_frames = 2800
-    chunk_samples = (chunk_frames - 1) * n_hop + n_win
+    ctx_frames = 128
 
     for ch in range(2):
         sig = audio_48k[ch]
@@ -234,7 +268,17 @@ def denoise_nsnet2_48k(audio_48k, model_path):
         pwr = np.maximum(spec.real ** 2 + spec.imag ** 2, 1e-12)
         feat = np.log10(pwr).astype(np.float32)
 
-        gains = sess.run([out_name], {in_name: feat[None, ...]})[0][0]
+        gains = np.empty((n_total, spec.shape[1]), dtype=np.float32)
+        num_chunks = max(1, int(np.ceil(n_total / float(chunk_frames))))
+        for ci, start_f in enumerate(range(0, n_total, chunk_frames)):
+            end_f = min(n_total, start_f + chunk_frames)
+            ctx_start = max(0, start_f - ctx_frames)
+            sub_gains = sess.run([out_name], {in_name: feat[ctx_start:end_f][None, ...]})[0][0]
+            trim_off = start_f - ctx_start
+            gains[start_f:end_f] = sub_gains[trim_off:]
+            pct = 12 + int(((ch * num_chunks + ci + 1) / float(2 * num_chunks)) * 80)
+            report(pct, f"DENOISING SCENE CH {ch + 1}/2 · {ci + 1}/{num_chunks} (NSNET2 AI)...")
+
         gains = np.clip(gains, 10 ** (-80 / 20), 1.0).astype(np.float32)
 
         out_spec = spec * gains
@@ -246,7 +290,6 @@ def denoise_nsnet2_48k(audio_48k, model_path):
             recon[s : s + n_win] += out_frames[fi]
 
         out_2ch[ch] = recon[n_hop : n_hop + n_samples]
-        report(45 + ch * 45, f"DENOISING SCENE CH {ch + 1}/2 (NSNET2 AI)...")
 
     return out_2ch
 

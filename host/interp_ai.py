@@ -25,22 +25,29 @@ import numpy as np
 from PIL import Image
 
 from aether_paths import find_core_file, get_writable_core_dir
-from model_manager import create_onnx_session, ensure_model, ensure_onnxruntime, get_ffmpeg_exe
+from model_manager import create_onnx_session, ensure_model, ensure_onnxruntime, get_ffmpeg_exe, get_hardware_profile
 
 ort = ensure_onnxruntime("RIFE AI")
 ort.set_default_logger_severity(3)
 
-# Scale flow budget with AETHER_VRAM_LIMIT_GB (4 / 6 / 8 / 0=No Limit) while keeping RIFE sharp
+_HW_PROFILE = get_hardware_profile()
+
+
+# Scale DirectML flow budget with AETHER_VRAM_LIMIT_GB (4 / 6 / 8 / 0=No Limit)
+# Keeping per-pass DirectML tensors <= 1.05 MP on 4 GB GPUs eliminates Shared GPU RAM spillover
+# while falling back to 1:1 overlapping tiles so 1080p+ sharpness is never downscaled.
 def _resolve_dml_max_pixels():
     try:
         v = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "8") or "8")
     except ValueError:
         v = 8
     if v == 0:
-        return 8294400  # Up to 4K native flow when No Limit
+        return 4194304  # Up to 4K native flow when No Limit
     if v >= 8:
-        return 3686400  # 2560x1440 native flow
-    return 2097152      # 1920x1088 native 1080p flow
+        return 2621440  # Full 1080p single-pass & ~1440p flow ceiling
+    if v >= 6:
+        return 1843200  # ~1600x1152 flow ceiling
+    return 1048576      # 4 GB VRAM sweet spot -> zero Shared GPU RAM thrashing
 
 
 DML_MAX_FLOW_PIXELS = _resolve_dml_max_pixels()
@@ -102,6 +109,7 @@ def probe_video(ffmpeg_exe, path):
     info = proc.stderr
     m_dim = re.search(r"Video:.*?,\s*(\d{2,5})x(\d{2,5})\b", info)
     m_fps = re.search(r"(\d+(?:\.\d+)?)\s*(?:fps|tbr)", info)
+    m_dur = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", info)
     m_pix = re.search(r"Video:[^,\n]*,\s*([a-zA-Z0-9_]+)", info)
     pix_fmt = m_pix.group(1).lower() if m_pix else ""
     is_rgb = pix_fmt.startswith(("rgb", "bgr", "gbr", "argb", "abgr"))
@@ -109,6 +117,11 @@ def probe_video(ffmpeg_exe, path):
     w = int(m_dim.group(1)) if m_dim else 1920
     h = int(m_dim.group(2)) if m_dim else 1080
     fps = float(m_fps.group(1)) if m_fps else 24.0
+    dur = (
+        int(m_dur.group(1)) * 3600 + int(m_dur.group(2)) * 60 + float(m_dur.group(3))
+        if m_dur
+        else 0.0
+    )
     color_meta = {"color_space": "", "color_primaries": "", "color_transfer": "", "color_range": ""}
     try:
         ffprobe_exe = get_ffprobe_exe(ffmpeg_exe)
@@ -130,7 +143,7 @@ def probe_video(ffmpeg_exe, path):
                 color_meta["color_range"] = str(st.get("color_range") or "")
     except Exception:
         pass
-    return w, h, fps, has_audio, is_rgb, color_meta
+    return w, h, fps, has_audio, dur, is_rgb, color_meta
 
 
 def resolve_encode_colors(height, meta):
@@ -154,55 +167,103 @@ def resolve_decode_colors(height, meta):
     return matrix, in_range
 
 
-def load_frames_from_video(ffmpeg_exe, video_path, start_s, dur_s, target_w, target_h, is_rgb=False, src_w=0, src_h=0, color_meta=None):
-    cmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error"]
-    if start_s > 0.0:
-        cmd += ["-ss", f"{start_s:.6f}"]
-    cmd += ["-i", video_path]
-    if dur_s > 0.0:
-        cmd += ["-t", f"{dur_s:.6f}"]
-    if not (is_rgb and src_w == target_w and src_h == target_h):
-        if is_rgb:
-            cmd += ["-vf", f"scale={target_w}:{target_h}:flags=bicubic+accurate_rnd+full_chroma_int"]
-        else:
-            in_matrix, in_range = resolve_decode_colors(src_h or target_h, color_meta)
-            cmd += ["-vf", f"scale={target_w}:{target_h}:flags=area+accurate_rnd+full_chroma_int:in_color_matrix={in_matrix}:in_range={in_range}:out_color_matrix=bt709:out_range=pc"]
-    cmd += [
-        "-pix_fmt", "rgb24",
-        "-f", "rawvideo",
-        "pipe:1",
-    ]
-    proc = subprocess.run(cmd, capture_output=True)
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.decode(errors="ignore") or "FFmpeg decode failed")
-    frame_bytes = target_w * target_h * 3
-    raw = proc.stdout
-    n_frames = len(raw) // frame_bytes
-    if n_frames < 1:
-        raise RuntimeError("No video frames decoded from clip span.")
-    return np.frombuffer(raw[: n_frames * frame_bytes], dtype=np.uint8).reshape((n_frames, target_h, target_w, 3)).copy()
+def _read_exact(stream, nbytes):
+    buf = bytearray()
+    while len(buf) < nbytes:
+        chunk = stream.read(nbytes - len(buf))
+        if not chunk:
+            break
+        buf.extend(chunk)
+    return bytes(buf)
 
 
-def load_frames_from_png_dir(ffmpeg_exe, frames_dir, target_w, target_h):
-    pngs = sorted(glob.glob(os.path.join(frames_dir, "*.png")))
-    if not pngs:
-        raise RuntimeError("No rendered frames found in AE capture folder.")
-    pattern = os.path.join(frames_dir, "f_%06d.png")
-    cmd = [
-        ffmpeg_exe, "-hide_banner", "-loglevel", "error",
-        "-framerate", "24", "-start_number", "0", "-i", pattern,
-        "-vf", f"scale={target_w}:{target_h}:flags=bicubic",
-        "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
-    ]
-    proc = subprocess.run(cmd, capture_output=True)
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.decode(errors="ignore") or "PNG decode failed")
+def iter_source_frames(ffmpeg_exe, target_w, target_h, video_path="", start_s=0.0, dur_s=0.0, frames_dir="", use_nvdec=False, ff_threads=4, is_rgb=False, src_w=0, src_h=0, color_meta=None):
+    """
+    O(1)-RAM streaming RGB24 frame generator.
+    Reads one frame at a time from FFmpeg pipe (optional NVDEC CUDA decode with automatic CPU fallback)
+    instead of decoding entire clips into gigabytes of system RAM up front.
+    """
     frame_bytes = target_w * target_h * 3
-    raw = proc.stdout
-    n_frames = len(raw) // frame_bytes
-    if n_frames < 1:
-        raise RuntimeError("No frames decoded from AE PNG cache.")
-    return np.frombuffer(raw[: n_frames * frame_bytes], dtype=np.uint8).reshape((n_frames, target_h, target_w, 3)).copy()
+
+    def _add_scale(cmd):
+        """Append color-aware scale filter to an input-side cmd, or skip when source is already native RGB24 at target size."""
+        if not (is_rgb and src_w == target_w and src_h == target_h):
+            if is_rgb:
+                cmd += ["-vf", f"scale={target_w}:{target_h}:flags=bicubic+accurate_rnd+full_chroma_int"]
+            else:
+                in_matrix, in_range = resolve_decode_colors(src_h or target_h, color_meta)
+                cmd += ["-vf", f"scale={target_w}:{target_h}:flags=area+accurate_rnd+full_chroma_int:in_color_matrix={in_matrix}:in_range={in_range}:out_color_matrix=bt709:out_range=pc"]
+
+    if frames_dir:
+        pngs = sorted(glob.glob(os.path.join(frames_dir, "*.png")))
+        if not pngs:
+            raise RuntimeError("No rendered frames found in AE capture folder.")
+        pattern = os.path.join(frames_dir, "f_%06d.png")
+        cmd = [
+            ffmpeg_exe, "-hide_banner", "-loglevel", "error",
+            "-threads", str(ff_threads),
+            "-framerate", "24", "-start_number", "0", "-i", pattern,
+        ]
+        _add_scale(cmd)
+        cmd += ["-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+        modes = [cmd]
+    else:
+        modes = []
+        if use_nvdec:
+            ncmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error", "-hwaccel", "cuda"]
+            if start_s > 0.0:
+                ncmd += ["-ss", f"{start_s:.6f}"]
+            ncmd += ["-i", video_path]
+            if dur_s > 0.0:
+                ncmd += ["-t", f"{dur_s:.6f}"]
+            _add_scale(ncmd)
+            ncmd += ["-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+            modes.append(ncmd)
+
+        ccmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error", "-threads", str(ff_threads)]
+        if start_s > 0.0:
+            ccmd += ["-ss", f"{start_s:.6f}"]
+        ccmd += ["-i", video_path]
+        if dur_s > 0.0:
+            ccmd += ["-t", f"{dur_s:.6f}"]
+        _add_scale(ccmd)
+        ccmd += ["-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+        modes.append(ccmd)
+
+    last_err = ""
+    for mode_idx, cmd in enumerate(modes):
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        yielded = 0
+        try:
+            while True:
+                raw = _read_exact(proc.stdout, frame_bytes)
+                if len(raw) < frame_bytes:
+                    break
+                yielded += 1
+                yield np.frombuffer(raw, dtype=np.uint8).reshape((target_h, target_w, 3)).copy()
+            proc.stdout.close()
+            err = proc.stderr.read().decode(errors="ignore")
+            rc = proc.wait()
+        finally:
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                    proc.wait()
+                except Exception:
+                    pass
+
+        if yielded > 0 and rc == 0:
+            return
+        if yielded > 0:
+            raise RuntimeError(err or f"FFmpeg decode exited with code {rc}")
+        last_err = err or f"FFmpeg decode failed (rc={rc})"
+        # If NVDEC produced 0 frames, fall through silently to CPU mode
+        if mode_idx + 1 < len(modes):
+            continue
+
+    raise RuntimeError(last_err or (
+        "No frames decoded from AE PNG cache." if frames_dir else "No video frames decoded from clip span."
+    ))
 
 
 def compute_flow_dims(w, h):
@@ -360,84 +421,110 @@ def prepare_flow_entry(rgb_u8, fw, fh, pw, ph):
     return flow_u8, ten
 
 
-def run_rife_tiled_1to1(sess, n0, n1, nt, t_shape, fa_u8, fb_u8, tf):
-    """Run RIFE at 1:1 native pixel resolution using overlapping tiles when frame > DML_MAX_FLOW_PIXELS."""
-    h, w = fa_u8.shape[:2]
-    # Pick tile size fitting inside DML_MAX_FLOW_PIXELS (mod-64 aligned)
-    max_side = int(math.sqrt(DML_MAX_FLOW_PIXELS))
-    tw = min(w, max(256, (max_side // 64) * 64))
-    th = min(h, max(256, (max_side // 64) * 64))
-    while tw * th > DML_MAX_FLOW_PIXELS and (tw > 256 or th > 256):
-        if tw >= th and tw > 256:
-            tw -= 64
-        elif th > 256:
-            th -= 64
+def build_tile_layout(w, h):
+    """Build aspect-aware 1:1 native pixel tiles fitting inside DML_MAX_FLOW_PIXELS with ~20% overlap."""
+    ph_full = ((h - 1) // 64 + 1) * 64
+    pw_full = ((w - 1) // 64 + 1) * 64
+    # If full height fits easily inside budget with a wide-enough horizontal tile (e.g. 960x1080 for 1080p),
+    # tile horizontally only so vertical band = 1 (halves DirectML dispatches vs square 1024x1024 tiles!).
+    if w >= h and h <= 1280 and (DML_MAX_FLOW_PIXELS // max(64, ph_full)) >= 640:
+        th = h
+        tw = min(w, max(256, ((DML_MAX_FLOW_PIXELS // max(64, ph_full)) // 64) * 64))
+    elif h > w and w <= 1280 and (DML_MAX_FLOW_PIXELS // max(64, pw_full)) >= 640:
+        tw = w
+        th = min(h, max(256, ((DML_MAX_FLOW_PIXELS // max(64, pw_full)) // 64) * 64))
+    else:
+        max_side = int(math.sqrt(DML_MAX_FLOW_PIXELS))
+        tw = min(w, max(256, (max_side // 64) * 64))
+        th = min(h, max(256, (max_side // 64) * 64))
+        while tw * th > DML_MAX_FLOW_PIXELS and (tw > 256 or th > 256):
+            if tw >= th and tw > 256:
+                tw -= 64
+            elif th > 256:
+                th -= 64
 
-    stride_x = max(128, tw // 2)
-    stride_y = max(128, th // 2)
-    xs = list(range(0, max(1, w - tw + 1), stride_x))
-    ys = list(range(0, max(1, h - th + 1), stride_y))
+    # 20% tile overlap (mod-64 friendly) cuts tile count in half compared to 50% stride while keeping smooth feathering
+    ov_x = max(64, min(tw // 4, ((int(tw * 0.20) // 32) or 1) * 32)) if tw < w else 0
+    ov_y = max(64, min(th // 4, ((int(th * 0.20) // 32) or 1) * 32)) if th < h else 0
+    stride_x = max(128, tw - ov_x)
+    stride_y = max(128, th - ov_y)
+
+    xs = [0] if tw >= w else list(range(0, max(1, w - tw + 1), stride_x))
+    ys = [0] if th >= h else list(range(0, max(1, h - th + 1), stride_y))
     if xs[-1] + tw < w:
         xs.append(max(0, w - tw))
     if ys[-1] + th < h:
         ys.append(max(0, h - th))
 
-    wy = np.hanning(th + 2)[1:-1].astype(np.float32)
-    wx = np.hanning(tw + 2)[1:-1].astype(np.float32)
+    # Raised cosine feathering over overlap edges; center weights stay flat 1.0
+    wy = np.ones(th, dtype=np.float32)
+    wx = np.ones(tw, dtype=np.float32)
+    if len(ys) > 1 and ov_y > 0:
+        ramp_y = (0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, ov_y, dtype=np.float32))).clip(1e-4, 1.0)
+        wy[:ov_y] = ramp_y
+        wy[-ov_y:] = ramp_y[::-1]
+    if len(xs) > 1 and ov_x > 0:
+        ramp_x = (0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, ov_x, dtype=np.float32))).clip(1e-4, 1.0)
+        wx[:ov_x] = ramp_x
+        wx[-ov_x:] = ramp_x[::-1]
     win = np.maximum(1e-4, wy[:, None] * wx[None, :])
+
+    tiles = []
+    for y0 in ys:
+        for x0 in xs:
+            ch = min(th, h - y0)
+            cw = min(tw, w - x0)
+            pw_t = ((cw - 1) // 64 + 1) * 64
+            ph_t = ((ch - 1) // 64 + 1) * 64
+            tiles.append((x0, y0, cw, ch, pw_t, ph_t, win[:ch, :cw]))
+    return tiles
+
+
+def prepare_pair_tiles(fa_u8, fb_u8, layout):
+    """Pre-convert all tile tensors once per keypair (reused across all 2X/4X/8X/16X intermediate slots)."""
+    prepared = []
+    for x0, y0, cw, ch, pw_t, ph_t, w_tile in layout:
+        ca = fa_u8[y0:y0 + ch, x0:x0 + cw]
+        cb = fb_u8[y0:y0 + ch, x0:x0 + cw]
+        _, ta = prepare_flow_entry(ca, cw, ch, pw_t, ph_t)
+        _, tb = prepare_flow_entry(cb, cw, ch, pw_t, ph_t)
+        prepared.append((x0, y0, cw, ch, ta, tb, w_tile))
+    return prepared
+
+
+def run_rife_tiled_1to1(sess, n0, n1, nt, t_shape, fa_u8, fb_u8, tf, prepared_tiles=None):
+    """Run RIFE at 1:1 native pixel resolution using overlapping tiles when frame > DML_MAX_FLOW_PIXELS."""
+    h, w = fa_u8.shape[:2]
+    if prepared_tiles is None:
+        prepared_tiles = prepare_pair_tiles(fa_u8, fb_u8, build_tile_layout(w, h))
 
     acc = np.zeros((3, h, w), dtype=np.float32)
     wsum = np.zeros((h, w), dtype=np.float32)
     tt = np.full(t_shape, tf, dtype=np.float32)
 
-    for y0 in ys:
-        for x0 in xs:
-            ca = fa_u8[y0:y0 + th, x0:x0 + tw]
-            cb = fb_u8[y0:y0 + th, x0:x0 + tw]
-            ch, cw = ca.shape[:2]
-            pw_t = ((cw - 1) // 64 + 1) * 64
-            ph_t = ((ch - 1) // 64 + 1) * 64
-            _, ta = prepare_flow_entry(ca, cw, ch, pw_t, ph_t)
-            _, tb = prepare_flow_entry(cb, cw, ch, pw_t, ph_t)
-            out_tile = sess.run(None, {n0: ta, n1: tb, nt: tt})[0][0, :, :ch, :cw]
-            if not np.isfinite(out_tile).all():
-                bad_t = ~np.isfinite(out_tile).all(axis=0)
-                fa_t = ca.astype(np.float32).transpose(2, 0, 1) * np.float32(1.0 / 255.0)
-                fb_t = cb.astype(np.float32).transpose(2, 0, 1) * np.float32(1.0 / 255.0)
-                blend_t = fa_t * np.float32(1.0 - tf) + fb_t * np.float32(tf)
-                out_tile = np.where(bad_t[None, :, :], blend_t, np.nan_to_num(out_tile, nan=0.0, posinf=1.0, neginf=0.0))
-            w_tile = win[:ch, :cw]
-            acc[:, y0:y0 + ch, x0:x0 + cw] += out_tile * w_tile[None, :, :]
-            wsum[y0:y0 + ch, x0:x0 + cw] += w_tile
+    for x0, y0, cw, ch, ta, tb, w_tile in prepared_tiles:
+        ca = fa_u8[y0:y0 + ch, x0:x0 + cw]
+        cb = fb_u8[y0:y0 + ch, x0:x0 + cw]
+        out_tile = sess.run(None, {n0: ta, n1: tb, nt: tt})[0][0, :, :ch, :cw]
+        if not np.isfinite(out_tile).all():
+            bad_t = ~np.isfinite(out_tile).all(axis=0)
+            fa_t = ca.astype(np.float32).transpose(2, 0, 1) * np.float32(1.0 / 255.0)
+            fb_t = cb.astype(np.float32).transpose(2, 0, 1) * np.float32(1.0 / 255.0)
+            blend_t = fa_t * np.float32(1.0 - tf) + fb_t * np.float32(tf)
+            out_tile = np.where(bad_t[None, :, :], blend_t, np.nan_to_num(out_tile, nan=0.0, posinf=1.0, neginf=0.0))
+        acc[:, y0:y0 + ch, x0:x0 + cw] += out_tile * w_tile[None, :, :]
+        wsum[y0:y0 + ch, x0:x0 + cw] += w_tile
 
     blended = acc / np.maximum(1e-6, wsum[None, :, :])
     return blended[None, ...]
 
 
-def box_max_filter_2d(arr_u8, radius=8):
-    """Fast 2D separable sliding max filter on subsampled flow map (<0.3ms)."""
-    h, w = arr_u8.shape[:2]
-    if h == 0 or w == 0:
-        return arr_u8
-    sub = arr_u8[::2, ::2]
-    sh, sw = sub.shape[:2]
-    r = max(1, radius // 2)
-    p = np.pad(sub, ((r, r), (r, r)), mode="edge")
-    mx = sub.copy()
-    for dy in range(-r, r + 1):
-        for dx in range(-r, r + 1):
-            if dy == 0 and dx == 0:
-                continue
-            mx = np.maximum(mx, p[r + dy : r + dy + sh, r + dx : r + dx + sw])
-    return np.asarray(Image.fromarray(mx).resize((w, h), Image.BILINEAR), dtype=np.uint8)
-
-
 def anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, fw, fh, w, h):
     """
-    High-fidelity frame finalizer (ZERO Image.blend ghosting, ZERO 16x16 block clipping):
+    High-fidelity frame finalizer (zero uint16/int16 frame copies, zero Image.blend ghosting):
     - Extracts crisp RIFE optical-flow output directly at flow dimensions (native 1080p / tiled 1:1)
     - Replaces any DirectML NaN/Inf optical-flow pixels with clean linear blend fallback (prevents black blocks)
-    - Preserves strictly identical static pixels (<=2/255 delta) losslessly from source fa_u8
+    - Preserves static pixels losslessly only when both source frames AND flow agree (unsigned uint8 abs-diff)
     """
     flow_f32 = out_t[0, :, :fh, :fw].transpose(1, 2, 0)
     bad_mask = ~np.isfinite(flow_f32).all(axis=2)
@@ -449,14 +536,19 @@ def anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, fw, fh,
     flow_u8 = np.clip(flow_f32 * np.float32(255.0) + np.float32(0.5), 0.0, 255.0).astype(np.uint8)
     if fw != w or fh != h:
         flow_u8 = np.asarray(Image.fromarray(flow_u8).resize((w, h), Image.LANCZOS), dtype=np.uint8)
-        static_mask = (
-            (np.abs(fa_u8.astype(np.int16) - fb_u8.astype(np.int16)).max(axis=2) <= 2)
-            & (np.abs(flow_u8.astype(np.int16) - fa_u8.astype(np.int16)).max(axis=2) <= 4)
-        )
-        if np.any(static_mask):
-            out_u8 = flow_u8.copy()
-            out_u8[static_mask] = fa_u8[static_mask]
-            return out_u8
+
+    # Pure uint8 abs-diff via maximum-minimum avoids 5x 12MB int16 intermediate buffers per 1080p frame
+    src_diff = (np.maximum(fa_u8, fb_u8) - np.minimum(fa_u8, fb_u8)).max(axis=2)
+    # flow_u8 is 2-channel (x/y flow, 128 = neutral); compare each channel to neutral to detect static flow
+    flow_diff = np.abs(flow_u8.astype(np.int16) - 128).max(axis=2)
+    static_mask = (
+        (src_diff <= 2)
+        & (flow_diff <= 4)
+    )
+    if np.any(static_mask):
+        out_u8 = flow_u8.copy()
+        out_u8[static_mask] = fa_u8[static_mask]
+        return out_u8
     return flow_u8
 
 
@@ -480,39 +572,47 @@ def main():
     args = ap.parse_args()
 
     ffmpeg = get_ffmpeg_exe()
+    ff_threads = _HW_PROFILE["ff_threads"]
+    use_nvdec = (os.environ.get("AETHER_DECODE_METHOD", "cpu") or "cpu").lower() == "nvdec"
     progress(4, "LOADING RIFE PRO GPU ENGINE...")
 
     color_meta = {}
+    is_rgb = False
+    vw = w = args.width or 1920
+    vh = h = args.height or 1080
+    est_in_frames = 60
     if args.frames_dir:
-        w = args.width or 1920
-        h = args.height or 1080
         w -= (w % 2)
         h -= (h % 2)
         src_fps = max(1.0, args.src_fps)
-        progress(10, "DECODING AE TIMELINE FRAMES...")
-        frames = load_frames_from_png_dir(ffmpeg, args.frames_dir, w, h)
+        pngs = sorted(glob.glob(os.path.join(args.frames_dir, "*.png")))
+        if not pngs:
+            raise RuntimeError("No rendered frames found in AE capture folder.")
+        est_in_frames = max(1, len(pngs))
         has_audio = bool(args.audio_src and os.path.exists(args.audio_src))
     else:
         if not args.input or not os.path.exists(args.input):
             raise FileNotFoundError("Input video not found.")
-        vw, vh, vfps, has_a, is_rgb, color_meta = probe_video(ffmpeg, args.input)
+        vw, vh, vfps, has_a, vdur, is_rgb, color_meta = probe_video(ffmpeg, args.input)
         w = (args.width or vw)
         h = (args.height or vh)
         w -= (w % 2)
         h -= (h % 2)
         src_fps = args.src_fps if args.src_fps > 0 else vfps
         has_audio = has_a
-        progress(10, f"DECODING CLIP ({w}x{h})...")
-        frames = load_frames_from_video(ffmpeg, args.input, args.start, args.dur, w, h, is_rgb=is_rgb, src_w=vw, src_h=vh, color_meta=color_meta)
+        span_s = args.dur if args.dur > 0.0 else max(0.25, vdur - args.start)
+        est_in_frames = max(1, int(round(span_s * max(1.0, src_fps))))
 
     fw, fh, pw, ph = compute_flow_dims(w, h)
+    use_tiling = (fw != w or fh != h)
+    tile_layout = build_tile_layout(w, h) if use_tiling else None
     model_path = get_model_path(args.model)
-    progress(15, f"INITIALIZING RIFE PRO ({fw}x{fh} FLOW · GPU)...")
+    flow_label = f"{w}x{h} TILED {len(tile_layout)}x" if use_tiling else f"{fw}x{fh} NATIVE"
+    progress(12, f"INITIALIZING RIFE PRO ({flow_label} · GPU)...")
     sess, n0, n1, nt, t_shape = load_rife_session(model_path)
 
     encs = probe_encoders(ffmpeg)
-    schedule = build_key_schedule(frames, args.mult, bool(args.dedup), args.scene)
-    total_out = len(schedule)
+    est_total_out = max(args.mult, est_in_frames * args.mult)
     out_fps = src_fps if args.slowmo else (src_fps * args.mult)
     timescale = max(90000, int(round(out_fps * 1000)))
 
@@ -536,13 +636,13 @@ def main():
         if encs["prores_aw"]:
             # 35x faster than software prores_ks while producing genuine AE-native ProRes 422 HQ
             enc_cmd += [
-                "-c:v", "prores_aw", "-profile:v", "3",
+                "-c:v", "prores_aw", "-profile:v", "3", "-threads", str(ff_threads),
                 "-pix_fmt", "yuv422p10le",
                 "-video_track_timescale", str(timescale),
             ] + color_tags + [tmp_vid]
         else:
             enc_cmd += [
-                "-c:v", "prores_ks", "-profile:v", "2", "-threads", "0",
+                "-c:v", "prores_ks", "-profile:v", "2", "-threads", str(ff_threads),
                 "-pix_fmt", "yuv422p10le",
                 "-video_track_timescale", str(timescale),
             ] + color_tags + [tmp_vid]
@@ -555,20 +655,21 @@ def main():
         elif pref_codec == "nvenc_h264" and encs["h264_nvenc"]:
             enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "10", "-b:v", "0", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
         elif pref_codec == "x265":
-            enc_cmd += ["-c:v", "libx265", "-preset", "fast", "-crf", "10", "-pix_fmt", "yuv420p10le" if bit_depth >= 10 else "yuv420p"] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "libx265", "-preset", "fast", "-threads", str(ff_threads), "-crf", "10", "-pix_fmt", "yuv420p10le" if bit_depth >= 10 else "yuv420p"] + color_tags + [tmp_vid]
         elif pref_codec == "amf" and encs.get("h264_amf"):
             enc_cmd += ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "10", "-qp_p", "10", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
         elif pref_codec == "qsv" and encs.get("h264_qsv"):
             enc_cmd += ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "12", "-pix_fmt", "nv12"] + color_tags + [tmp_vid]
-        elif encs["h264_nvenc"] and pref_codec not in ("x264",):
+        elif encs["h264_nvenc"] and pref_codec not in ("x264",) and bit_depth < 10:
             enc_cmd += ["-c:v", "h264_nvenc", "-preset", "p2", "-tune", "hq", "-rc", "vbr", "-cq", "10", "-b:v", "0", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
         else:
-            enc_cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "10", "-pix_fmt", "yuv420p"] + color_tags + [tmp_vid]
+            enc_cmd += ["-c:v", "libx264", "-preset", "fast", "-threads", str(ff_threads), "-crf", "10", "-pix_fmt", "yuv420p10le" if bit_depth >= 10 else "yuv420p"] + color_tags + [tmp_vid]
 
     enc_proc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    # Background producer-consumer pipeline overlaps anti-warp compositing & FFmpeg write with GPU inference
-    write_q = queue.Queue(maxsize=10)
+    # Bounded producer-consumer pipeline overlaps anti-warp compositing & FFmpeg write with GPU inference
+    q_cap = 4 if _HW_PROFILE["is_low_ram"] or DML_MAX_FLOW_PIXELS <= 1048576 else 8
+    write_q = queue.Queue(maxsize=q_cap)
     writer_err = [None]
 
     def writer_worker():
@@ -595,45 +696,116 @@ def main():
     w_thread.start()
 
     tensor_cache = {}
+    pair_tile_cache = {"key": None, "tiles": None}
+    emitted_count = [0]
+    last_pct = [16]
 
-    def get_tensor_entry(idx, keep_a, keep_b):
+    def emit_job(item):
+        if writer_err[0] is not None:
+            raise writer_err[0]
+        write_q.put(item)
+        emitted_count[0] += 1
+        pct = min(92, 16 + int(emitted_count[0] * 76 / max(1, est_total_out)))
+        if pct >= last_pct[0] + 2 or emitted_count[0] == est_total_out:
+            last_pct[0] = pct
+            progress(pct, f"RIFE {args.mult}X · FRAME {emitted_count[0]}/{est_total_out}")
+
+    def get_tensor_entry(idx, frame_u8, keep_a, keep_b):
         for k in list(tensor_cache.keys()):
             if k != keep_a and k != keep_b:
                 del tensor_cache[k]
         if idx not in tensor_cache:
-            tensor_cache[idx] = prepare_flow_entry(frames[idx], fw, fh, pw, ph)
+            tensor_cache[idx] = prepare_flow_entry(frame_u8, fw, fh, pw, ph)
         return tensor_cache[idx]
 
-    last_pct = 18
+    def run_span(a_idx, fa_u8, b_idx, fb_u8, is_cut, mad, p95, bfrac):
+        span_slots = (b_idx - a_idx) * args.mult
+        emit_job(("copy", fa_u8))
+        if is_cut:
+            for _ in range(1, span_slots):
+                emit_job(("copy", fa_u8))
+            return
+
+        is_hard_jump = mad >= 0.165 and bfrac >= 0.78 and p95 >= 0.42
+        if is_hard_jump:
+            for s in range(1, span_slots):
+                emit_job(("blend", fa_u8, fb_u8, float(s) / float(span_slots)))
+            return
+
+        if mad < 0.0016 and p95 < 0.006:
+            for _ in range(1, span_slots):
+                emit_job(("copy", fa_u8))
+            return
+
+        if not use_tiling:
+            fa_flow_u8, ta = get_tensor_entry(a_idx, fa_u8, a_idx, b_idx)
+            fb_flow_u8, tb = get_tensor_entry(b_idx, fb_u8, a_idx, b_idx)
+            for s in range(1, span_slots):
+                tf = float(s) / float(span_slots)
+                tt = np.full(t_shape, tf, dtype=np.float32)
+                out_t = sess.run(None, {n0: ta, n1: tb, nt: tt})[0]
+                emit_job(("interp", out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf))
+        else:
+            pair_key = (a_idx, b_idx)
+            if pair_tile_cache["key"] != pair_key:
+                pair_tile_cache["key"] = pair_key
+                pair_tile_cache["tiles"] = prepare_pair_tiles(fa_u8, fb_u8, tile_layout)
+            prepared_tiles = pair_tile_cache["tiles"]
+            for s in range(1, span_slots):
+                tf = float(s) / float(span_slots)
+                out_t = run_rife_tiled_1to1(sess, n0, n1, nt, t_shape, fa_u8, fb_u8, tf, prepared_tiles=prepared_tiles)
+                emit_job(("interp", out_t, fa_u8, fb_u8, fa_u8, fb_u8, tf))
+            pair_tile_cache["tiles"] = None
+
+    use_dedup = bool(args.dedup)
+    dedup_mad_gate = 0.0022
+    dedup_p95_gate = 0.0085
+    max_dedup_run = 4
+
     try:
-        for idx, job in enumerate(schedule):
-            if writer_err[0] is not None:
-                raise writer_err[0]
+        frame_stream = iter_source_frames(
+            ffmpeg, w, h,
+            video_path=args.input, start_s=args.start, dur_s=args.dur,
+            frames_dir=args.frames_dir, use_nvdec=use_nvdec, ff_threads=ff_threads,
+            is_rgb=is_rgb, src_w=vw, src_h=vh, color_meta=color_meta,
+        )
+        progress(15, f"STREAMING RIFE {args.mult}X · {flow_label}...")
+        anchor_idx = 0
+        anchor_frame = None
+        total_in = 0
 
-            jkind = job[0]
-            if jkind == "copy":
-                write_q.put(("copy", frames[job[1]]))
-            elif jkind == "blend":
-                _, ia, ib, tf = job
-                write_q.put(("blend", frames[ia], frames[ib], tf))
-            else:
-                _, ia, ib, tf = job
-                if fw == w and fh == h:
-                    fa_flow_u8, ta = get_tensor_entry(ia, ia, ib)
-                    fb_flow_u8, tb = get_tensor_entry(ib, ia, ib)
-                    tt = np.full(t_shape, tf, dtype=np.float32)
-                    out_t = sess.run(None, {n0: ta, n1: tb, nt: tt})[0]
-                    write_q.put(("interp", out_t, frames[ia], frames[ib], fa_flow_u8, fb_flow_u8, tf))
-                else:
-                    # 1:1 native-pixel overlapping RIFE tiling (zero frame downscaling!)
-                    out_t = run_rife_tiled_1to1(sess, n0, n1, nt, t_shape, frames[ia], frames[ib], tf)
-                    write_q.put(("interp", out_t, frames[ia], frames[ib], frames[ia], frames[ib], tf))
+        for idx, cur_frame in enumerate(frame_stream):
+            total_in = idx + 1
+            if idx == 0:
+                anchor_idx = 0
+                anchor_frame = cur_frame
+                continue
 
-            pct = 18 + int((idx + 1) * 74 / max(1, total_out))
-            if pct >= last_pct + 2 or idx + 1 == total_out:
-                last_pct = pct
-                progress(pct, f"RIFE {args.mult}X · FRAME {idx + 1}/{total_out}")
+            mad, p95, bfrac, hist_l1 = analyze_pair(anchor_frame, cur_frame)
+            is_cut = False
+            if args.scene > 0.0:
+                if mad >= args.scene:
+                    is_cut = True
+                elif hist_l1 >= 0.34 and bfrac >= 0.65 and mad >= 0.08:
+                    is_cut = True
+                elif bfrac >= 0.86 and mad >= 0.145:
+                    is_cut = True
 
+            if is_cut:
+                run_span(anchor_idx, anchor_frame, idx, cur_frame, True, mad, p95, bfrac)
+                anchor_idx = idx
+                anchor_frame = cur_frame
+            elif (not use_dedup) or mad >= dedup_mad_gate or p95 >= dedup_p95_gate or (idx - anchor_idx) >= max_dedup_run:
+                run_span(anchor_idx, anchor_frame, idx, cur_frame, False, mad, p95, bfrac)
+                anchor_idx = idx
+                anchor_frame = cur_frame
+
+        if anchor_frame is not None and total_in > 0:
+            rem_slots = (total_in - anchor_idx) * args.mult
+            for _ in range(rem_slots):
+                emit_job(("copy", anchor_frame))
+
+        total_out = emitted_count[0]
         write_q.put(None)
         w_thread.join()
         if writer_err[0] is not None:

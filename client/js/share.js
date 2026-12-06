@@ -151,15 +151,33 @@
         }
         var total = parseInt(res.headers["content-length"] || "0", 10);
         var got = 0;
-        var lastPct = -1;
+        var tStart = Date.now();
+        var tLast = tStart;
+        var bytesLast = 0;
+        var spdMbps = 0;
         var ws = fs.createWriteStream(destPartPath);
         res.on("data", function (chunk) {
           got += chunk.length;
-          if (total > 0 && onProgress) {
-            var pct = Math.min(96, Math.round(5 + (got / total) * 90));
-            if (pct >= lastPct + 3) {
-              lastPct = pct;
-              onProgress(pct, "Downloading tunnel (" + Math.round(got / (1024 * 1024)) + " MB)...");
+          var now = Date.now();
+          var dt = (now - tLast) / 1000;
+          if (dt >= 0.35 || (total > 0 && got >= total)) {
+            if (dt > 0.05) {
+              var inst = ((got - bytesLast) / 1048576) / dt;
+              spdMbps = spdMbps <= 0 ? inst : (0.65 * spdMbps + 0.35 * inst);
+              tLast = now;
+              bytesLast = got;
+            } else if ((now - tStart) / 1000 > 0.05) {
+              spdMbps = (got / 1048576) / ((now - tStart) / 1000);
+            }
+            var doneMb = (got / 1048576).toFixed(1);
+            if (onProgress) {
+              if (total > 0) {
+                var totMb = Math.max(0.1, total / 1048576).toFixed(1);
+                var pct = Math.min(96, Math.round(5 + (got / total) * 90));
+                onProgress(pct, "DOWNLOADING CLOUDFLARED TUNNEL (" + doneMb + " / " + totMb + " MB · " + spdMbps.toFixed(1) + " MB/s)...");
+              } else {
+                onProgress(25, "DOWNLOADING CLOUDFLARED TUNNEL (" + doneMb + " MB · " + spdMbps.toFixed(1) + " MB/s)...");
+              }
             }
           }
         });
@@ -386,6 +404,27 @@
       'foreach ($it in ($spec.items)) {',
       '  $p = $it.absPath; if (-not $p -or -not (Test-Path $p)) { continue }',
       '  $cat = SafeSeg $it.category "Footage"',
+      '  if ([bool]$it.isSeq -and ($it.seqDir -or (Split-Path -Parent $p))) {',
+      '    $seqDir = if ($it.seqDir) { $it.seqDir } else { Split-Path -Parent $p }',
+      '    if (Test-Path $seqDir) {',
+      '      $seqFolder = SafeSeg (Split-Path -Leaf $seqDir) "Sequence"',
+      '      $firstName = [IO.Path]::GetFileName($p)',
+      '      $firstArc = ""; $seqArcs = @()',
+      '      $filesInSeq = Get-ChildItem -LiteralPath $seqDir -File -ErrorAction SilentlyContinue | Sort-Object Name',
+      '      foreach ($sf in $filesInSeq) {',
+      '        if ($sf.Extension -notmatch "^\\.(png|jpe?g|tga|tif|tiff|exr|dpx|bmp|cin|sgi|iff)$") { continue }',
+      '        $cp = [IO.Path]::GetFullPath($sf.FullName); $k = $cp.ToLower()',
+      '        $arc = if ($srcToArc.ContainsKey($k)) { $srcToArc[$k] } else { $na = UniqueArc ("footage/$cat/$seqFolder/" + (SafeSeg $sf.Name "frame")); $srcToArc[$k] = $na; $entries += @{ src = $cp; arc = $na; size = $sf.Length }; $na }',
+      '        $seqArcs += $arc',
+      '        if (-not $firstArc -and $sf.Name.ToLower() -eq $firstName.ToLower()) { $firstArc = $arc }',
+      '      }',
+      '      if (-not $firstArc -and $seqArcs.Count -gt 0) { $firstArc = $seqArcs[0] }',
+      '      if ($firstArc) {',
+      '        $manifestItems += [PSCustomObject]@{ id = $it.id; name = $it.name; category = $cat; isSeq = $true; relZipPath = $firstArc; seqPaths = $seqArcs; srcBasename = $firstName; sha256 = ""; size = ($filesInSeq | Measure-Object -Property Length -Sum).Sum }',
+      '        continue',
+      '      }',
+      '    }',
+      '  }',
       '  $cp = [IO.Path]::GetFullPath($p); $k = $cp.ToLower()',
       '  $arc = if ($srcToArc.ContainsKey($k)) { $srcToArc[$k] } else { $na = UniqueArc ("footage/$cat/" + (SafeSeg ([IO.Path]::GetFileName($cp)) "asset")); $srcToArc[$k] = $na; $entries += @{ src = $cp; arc = $na; size = (Get-Item $cp).Length }; $na }',
       '  $manifestItems += [PSCustomObject]@{ id = $it.id; name = $it.name; category = $cat; isSeq = [bool]$it.isSeq; relZipPath = $arc; srcBasename = [IO.Path]::GetFileName($cp); sha256 = ""; size = (Get-Item $cp).Length }',
@@ -563,10 +602,13 @@
 
     ensureDirSync(binDir);
     var partPath = exePath + ".part";
+    if (window.AetherDlModal) window.AetherDlModal.reset();
     self.setProgress(5, "Downloading Cloudflare Quick Tunnel...", true);
     return downloadBinaryFollowRedirects(CLOUDFLARED_WIN_URL, partPath, function (pct, lbl) {
       self.setProgress(pct, lbl, true);
+      if (window.AetherDlModal) window.AetherDlModal.handleProgressLine(pct, lbl, "DOWNLOADING TUNNEL BINARY");
     }).then(function () {
+      if (window.AetherDlModal) window.AetherDlModal.hide();
       if (!fs.existsSync(partPath) || fs.statSync(partPath).size < 1024 * 1024) {
         throw new Error("Downloaded cloudflared.exe looks incomplete.");
       }
@@ -580,6 +622,9 @@
       if (fs.existsSync(exePath)) fs.unlinkSync(exePath);
       fs.renameSync(partPath, exePath);
       return exePath;
+    }, function (err) {
+      if (window.AetherDlModal) window.AetherDlModal.hide();
+      throw err;
     });
   };
 
@@ -865,15 +910,21 @@
           fromPeer: self.activeLease ? self.activeLease.peerName : "Peer"
         };
         if (kind === "project") {
-          self._extractAndRelinkProject(outPath, rawName, rec);
+          self._extractAndRelinkProject(outPath, rawName, rec).then(function () {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: true, filename: path.basename(outPath), size: written, sha256: sha }));
+          }, function (errExt) {
+            res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: false, msg: errExt ? errExt.message : "Failed extracting project bundle" }));
+          });
         } else {
           self.receivedItems.unshift(rec);
           if (self.autoAE) self._autoImportFile(rec);
           self.setStatus("Received " + rawName + " (" + formatBytes(written) + ") from peer.", "ok");
           self.emit();
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true, filename: path.basename(outPath), size: written, sha256: sha }));
         }
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, filename: path.basename(outPath), size: written, sha256: sha }));
       });
       ws.on("error", function (err) {
         res.writeHead(500, { "Content-Type": "application/json" });
@@ -961,12 +1012,13 @@
             self.emit();
             resolve(self.hostToken);
           }).catch(function (err) {
-            self.stopSession(true);
-            self.hostState = "error";
-            self.setProgress(0, "TUNNEL FAILED · TRY LAN MODE", false);
-            self.setStatus("Tunnel error: " + err.message, "error");
-            self.emit();
-            reject(err);
+            self.stopSession(true).then(function () {}, function () {}).then(function () {
+              self.hostState = "error";
+              self.setProgress(0, "TUNNEL FAILED · TRY LAN MODE", false);
+              self.setStatus("Tunnel error: " + err.message, "error");
+              self.emit();
+              reject(err);
+            });
           });
         });
       });

@@ -69,7 +69,7 @@ def cmd_core(args):
         marker = {}
         if marker_path and os.path.exists(marker_path):
             try:
-                with open(marker_path, "r", encoding="utf-8") as fh:
+                with open(marker_path, "r", encoding="utf-8-sig") as fh:
                     marker = json.load(fh)
             except Exception:
                 pass

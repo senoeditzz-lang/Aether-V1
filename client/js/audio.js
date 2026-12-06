@@ -152,19 +152,62 @@
       return;
     }
 
+    function decodeBufferBytes(buf, cleanupPath) {
+      try {
+        var ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+        var ctx = self._ensureCtx();
+        ctx.decodeAudioData(ab, function (decoded) {
+          if (cleanupPath) { try { nodeFs.unlinkSync(cleanupPath); } catch (eCl) {} }
+          self.origBuffer = decoded;
+          self._computePeaks();
+          self.detectBeats();
+          self.draw();
+          if (onDone) onDone(self.beats.length, decoded.duration);
+        }, function () {
+          if (cleanupPath) { try { nodeFs.unlinkSync(cleanupPath); } catch (eCl2) {} }
+          if (onError) onError("Codec unsupported by WebAudio — use ADD MARKERS (AE native).");
+        });
+      } catch (errDec) {
+        if (cleanupPath) { try { nodeFs.unlinkSync(cleanupPath); } catch (eCl3) {} }
+        if (onError) onError("Decode error: " + errDec.message);
+      }
+    }
+
     try {
+      var st = nodeFs.statSync(info.path);
+      var ext = nodePath ? nodePath.extname(info.path).toLowerCase() : "";
+      var isHeavyOrVideo = (st.size > 48 * 1024 * 1024) || /\.(mp4|mov|mkv|avi|webm|m4v|mxf|mts|ts|flv|wmv)$/i.test(ext);
+      var ffExe = (window.AetherCore && typeof window.AetherCore.findFfmpegExe === "function")
+        ? window.AetherCore.findFfmpegExe()
+        : "";
+
+      if (isHeavyOrVideo && nodeCp && ffExe && nodeOs && nodePath) {
+        var tmpWav = nodePath.join(nodeOs.tmpdir(), "aether_audio_dec_" + Date.now() + ".wav");
+        nodeCp.execFile(
+          ffExe,
+          ["-y", "-hide_banner", "-loglevel", "error", "-i", info.path, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", tmpWav],
+          { windowsHide: true, timeout: 120000 },
+          function (ffErr) {
+            if (!ffErr && nodeFs.existsSync(tmpWav)) {
+              try {
+                decodeBufferBytes(nodeFs.readFileSync(tmpWav), tmpWav);
+                return;
+              } catch (eReadWav) {
+                try { nodeFs.unlinkSync(tmpWav); } catch (eRm) {}
+              }
+            }
+            if (st.size <= 256 * 1024 * 1024) {
+              decodeBufferBytes(nodeFs.readFileSync(info.path), "");
+            } else if (onError) {
+              onError("File too large to decode directly in RAM — use ADD MARKERS (AE native).");
+            }
+          }
+        );
+        return;
+      }
+
       var buf = nodeFs.readFileSync(info.path);
-      var ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-      var ctx = this._ensureCtx();
-      ctx.decodeAudioData(ab, function (decoded) {
-        self.origBuffer = decoded;
-        self._computePeaks();
-        self.detectBeats();
-        self.draw();
-        if (onDone) onDone(self.beats.length, decoded.duration);
-      }, function () {
-        if (onError) onError("Codec unsupported by WebAudio — use ADD MARKERS (AE native).");
-      });
+      decodeBufferBytes(buf, "");
     } catch (err) {
       if (onError) onError("Read error: " + err.message);
     }
@@ -431,6 +474,7 @@
     if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
       spawnOpts.env = window.AetherCore.getSpawnEnv();
     }
+    if (window.AetherDlModal) window.AetherDlModal.reset();
     var child = nodeCp.spawn(pyExe, [scriptPath, tmpIn, finalOut, "--mode", this.vocalMode], spawnOpts);
 
     var bufOut = "";
@@ -441,22 +485,29 @@
       bufOut = lines.pop();
       for (var i = 0; i < lines.length; i++) {
         var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
-        if (m) onProgress(parseInt(m[1], 10), m[2]);
+        if (m) {
+          var vp = parseInt(m[1], 10);
+          onProgress(vp, m[2]);
+          if (window.AetherDlModal) window.AetherDlModal.handleProgressLine(vp, m[2], "DOWNLOADING VOCAL AI MODEL");
+        }
       }
     });
     child.stderr.on("data", function (chunk) {
       errOut += chunk.toString();
     });
 
-    child.on("error", function () {
+    child.on("error", function (spawnErr) {
+      if (window.AetherDlModal) window.AetherDlModal.hide();
       try { nodeFs.unlinkSync(tmpIn); } catch (e) {}
-      onFallback();
+      onFallback(spawnErr ? spawnErr.message : "Failed launching Python vocal engine.");
     });
 
     child.on("close", function (code) {
+      if (window.AetherDlModal) window.AetherDlModal.hide();
       try { nodeFs.unlinkSync(tmpIn); } catch (e) {}
       if (code !== 0 || !nodeFs.existsSync(finalOut)) {
-        onFallback();
+        var tailErr = (errOut || "").trim().split(/\r?\n/).filter(function (l) { return l.trim(); }).slice(-1)[0] || ("Python vocal engine exited with code " + code);
+        onFallback(tailErr);
         return;
       }
       try {
@@ -471,7 +522,7 @@
           if (onComplete) onComplete(finalOut);
         });
       } catch (eDec) {
-        onFallback();
+        onFallback(eDec ? eDec.message : "Failed decoding neural vocal output.");
       }
     });
   };
@@ -579,16 +630,18 @@
 
     onProgress(5, "INITIALIZING NEURAL ENGINE...");
 
-    this._runLocalNeuralEngine(onProgress, onComplete, function () {
+    this._runLocalNeuralEngine(onProgress, onComplete, function (neuralReason) {
+      var notifyFallback = function () {
+        if (neuralReason) {
+          onProgress(8, "AI FALLBACK (" + String(neuralReason).slice(0, 42).toUpperCase() + ")...");
+        }
+        self._runSTFTVocalIsolation(onProgress, onComplete, onError);
+      };
       self._tryExternalCLI(
         function (toolName) {
-          self._runExternalCLI(toolName, onProgress, onComplete, function () {
-            self._runSTFTVocalIsolation(onProgress, onComplete, onError);
-          });
+          self._runExternalCLI(toolName, onProgress, onComplete, notifyFallback);
         },
-        function () {
-          self._runSTFTVocalIsolation(onProgress, onComplete, onError);
-        }
+        notifyFallback
       );
     });
   };

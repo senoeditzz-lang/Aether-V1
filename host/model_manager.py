@@ -3,59 +3,53 @@
 import importlib
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
+import time
 import urllib.request
 
 from aether_paths import find_core_file, get_writable_core_dir
 
+# Prefer IPv4 for PyPI / HuggingFace CDNs when IPv6 routes stall on consumer ISPs (with clean IPv6 fallback)
+_ORIG_GETADDRINFO = socket.getaddrinfo
+
+
+def _aether_ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+    if family == 0:
+        try:
+            res = _ORIG_GETADDRINFO(host, port, socket.AF_INET, type, proto, flags)
+            if res:
+                return res
+        except OSError:
+            pass
+    return _ORIG_GETADDRINFO(host, port, family, type, proto, flags)
+
+
+socket.getaddrinfo = _aether_ipv4_getaddrinfo
+
 MODEL_CATALOG = {
     "rife": {
-        "rife_425_heavy": {
-            "name": "RIFE 4.25 Heavy",
-            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
-            "legacy": ["rife49_ens.onnx"],
-            "min_bytes": 100000,
-        },
         "rife_425": {
-            "name": "RIFE 4.25",
+            "name": "RIFE 4.9 Ensemble (HQ)",
             "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
             "legacy": ["rife49_ens.onnx"],
             "min_bytes": 100000,
         },
-        "rife_422": {
-            "name": "RIFE 4.22",
-            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
-            "legacy": ["rife49_ens.onnx"],
+        "rife_48_ens": {
+            "name": "RIFE 4.8 Ensemble",
+            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife48_ensemble_True_scale_1_sim.onnx",
             "min_bytes": 100000,
         },
         "rife_47_elexor": {
-            "name": "RIFE 4.7 Elexor",
-            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
-            "legacy": ["rife49_ens.onnx"],
-            "min_bytes": 100000,
-        },
-        "distil_drba": {
-            "name": "Distil DRBA",
-            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife49_ensemble_True_scale_1_sim.onnx",
-            "legacy": ["rife49_ens.onnx"],
-            "min_bytes": 100000,
-        },
-        "distil_drba_lite": {
-            "name": "Distil DRBA Lite",
-            "url": "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx",
-            "legacy": ["rife_v425lite.onnx"],
+            "name": "RIFE 4.7 Ensemble",
+            "url": "https://huggingface.co/yuvraj108c/rife-onnx/resolve/main/rife47_ensemble_True_scale_1_sim.onnx",
             "min_bytes": 100000,
         },
         "rife_425_lite": {
             "name": "RIFE 4.25 Lite",
-            "url": "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx",
-            "legacy": ["rife_v425lite.onnx"],
-            "min_bytes": 100000,
-        },
-        "rife_46": {
-            "name": "RIFE 4.6",
             "url": "https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/main/rife_v425lite.onnx",
             "legacy": ["rife_v425lite.onnx"],
             "min_bytes": 100000,
@@ -175,12 +169,222 @@ MODEL_CATALOG = {
             "min_bytes": 100000,
         },
     },
+    "roto": {
+        "edgetam_dml": {
+            "name": "EdgeTAM Interactive (ONNX)",
+            "filename": "edgetam_encoder.onnx",
+            "url": "https://huggingface.co/bukuroo/EdgeTAM-ONNX/resolve/main/edgetam_encoder.onnx",
+            "data_url": "https://huggingface.co/bukuroo/EdgeTAM-ONNX/resolve/main/edgetam_decoder.onnx",
+            "data_filename": "edgetam_decoder.onnx",
+            "min_bytes": 5000000,
+        },
+        "isnet_anime": {
+            "name": "ISNet-Anime 1024P",
+            "filename": "isnetis.onnx",
+            "url": "https://huggingface.co/skytnt/anime-seg/resolve/main/isnetis.onnx",
+            "legacy": ["isnetis.onnx"],
+            "min_bytes": 50000000,
+        },
+    },
 }
 
 RIFE_ALIASES = {
     "pro": "rife_425",
+    "rife_425_heavy": "rife_425",
+    "rife_422": "rife_425",
+    "distil_drba": "rife_425",
     "flash": "rife_425_lite",
+    "distil_drba_lite": "rife_425_lite",
+    "rife_46": "rife_425_lite",
 }
+
+WHISPER_CATALOG = {
+    "tiny": {
+        "name": "Whisper Tiny (Fast Draft)",
+        "repo": "Systran/faster-whisper-tiny",
+        "vocab": "vocabulary.txt",
+        "min_bin_bytes": 25000000,
+    },
+    "base": {
+        "name": "Whisper Base (Balanced)",
+        "repo": "Systran/faster-whisper-base",
+        "vocab": "vocabulary.txt",
+        "min_bin_bytes": 50000000,
+    },
+    "small": {
+        "name": "Whisper Small (Multi-Lang)",
+        "repo": "Systran/faster-whisper-small",
+        "vocab": "vocabulary.txt",
+        "min_bin_bytes": 150000000,
+    },
+    "medium": {
+        "name": "Whisper Medium (High Acc)",
+        "repo": "Systran/faster-whisper-medium",
+        "vocab": "vocabulary.txt",
+        "min_bin_bytes": 400000000,
+    },
+    "large-v3-turbo": {
+        "name": "Whisper Large-V3 Turbo (Studio)",
+        "repo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+        "vocab": "vocabulary.json",
+        "preproc": "preprocessor_config.json",
+        "min_bin_bytes": 500000000,
+    },
+}
+
+
+def _run_pip_stream(pkgs, pip_cache, no_deps=False, base_pct=6, span_pct=14, tag="AI", progress_cb=None):
+    pip_args = [
+        "pip", "install",
+        "--cache-dir", pip_cache,
+        "--no-warn-script-location",
+        "--progress-bar", "raw",
+    ]
+    if no_deps:
+        pip_args.append("--no-deps")
+    pip_args.extend(pkgs)
+
+    bootstrap = (
+        "import socket, runpy, sys; "
+        "_o=socket.getaddrinfo; "
+        "socket.getaddrinfo=lambda h,p,f=0,t=0,pr=0,fl=0: (_o(h,p,socket.AF_INET,t,pr,fl) if f==0 else _o(h,p,f,t,pr,fl)); "
+        f"sys.argv={pip_args!r}; "
+        "runpy.run_module('pip', run_name='__main__')"
+    )
+    cmd = [sys.executable, "-u", "-c", bootstrap]
+
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="ignore", env=env)
+    cur_pkg = "SPEECH ENGINE"
+    seen_pkgs = 0
+    tail_lines = []
+    t_last = time.monotonic()
+    b_last = 0
+    spd_mbps = 0.0
+
+    for raw_ln in iter(proc.stdout.readline, ""):
+        ln = raw_ln.strip()
+        if not ln:
+            continue
+        tail_lines.append(ln)
+        if len(tail_lines) > 12:
+            tail_lines.pop(0)
+        low = ln.lower()
+
+        m_raw = re.match(r"^Progress\s+(\d+)\s+of\s+(\d+)$", ln, re.I)
+        if m_raw:
+            cur_b = int(m_raw.group(1))
+            tot_b = int(m_raw.group(2))
+            if tot_b >= 262144:
+                now = time.monotonic()
+                dt = now - t_last
+                if dt >= 0.35 or cur_b >= tot_b:
+                    if dt > 0.05 and cur_b >= b_last:
+                        inst = ((cur_b - b_last) / 1048576.0) / dt
+                        spd_mbps = inst if spd_mbps <= 0 else (0.65 * spd_mbps + 0.35 * inst)
+                    t_last = now
+                    b_last = cur_b
+                    done_mb = cur_b / 1048576.0
+                    tot_mb = tot_b / 1048576.0
+                    pct = base_pct + int(span_pct * min(1.0, cur_b / float(max(1, tot_b))))
+                    if progress_cb:
+                        progress_cb(pct, f"DOWNLOADING {cur_pkg} ({done_mb:.1f} / {tot_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
+            continue
+
+        if low.startswith("collecting "):
+            pkg_tok = ln.split()[1].split("<")[0].split(">")[0].split("=")[0].strip()
+            cur_pkg = pkg_tok.upper()
+            seen_pkgs += 1
+            pct = base_pct + min(span_pct - 2, seen_pkgs)
+            if progress_cb:
+                progress_cb(pct, f"DOWNLOADING {cur_pkg} (WHISPER ENGINE)...")
+        elif low.startswith("downloading "):
+            tokens = ln.split()
+            whl_tok = tokens[1] if len(tokens) > 1 else ""
+            if whl_tok:
+                base_whl = whl_tok.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+                cur_pkg = base_whl.split("-")[0].replace("_", "-").upper()
+            t_last = time.monotonic()
+            b_last = 0
+            spd_mbps = 0.0
+            m_sz = re.search(r"\((\d+(?:\.\d+)?\s*(?:kB|MB|GB))\)", ln, re.I)
+            sz_str = m_sz.group(1).upper() if m_sz else ""
+            pct = base_pct + min(span_pct - 1, seen_pkgs + 1)
+            if progress_cb:
+                msg = f"DOWNLOADING {cur_pkg} ({sz_str})..." if sz_str else f"DOWNLOADING {cur_pkg}..."
+                progress_cb(pct, msg)
+        elif low.startswith("installing collected packages"):
+            if progress_cb:
+                progress_cb(base_pct + span_pct, "INSTALLING WHISPER SPEECH ENGINE...")
+
+    rc = proc.wait()
+    if rc != 0:
+        err_tail = " | ".join(tail_lines[-4:])
+        raise RuntimeError(f"[{tag}] Failed installing Whisper engine (exit {rc}): {err_tail}")
+
+
+def ensure_faster_whisper(tag="TEXT AI", progress_cb=None):
+    """
+    Install faster-whisper deps safely WITHOUT overwriting onnxruntime-directml!
+    Standard `pip install faster-whisper` pulls CPU `onnxruntime` and breaks DirectML GPU across RIFE/Depth/Roto.
+    """
+    try:
+        return importlib.import_module("faster_whisper")
+    except ImportError:
+        pass
+
+    pip_cache = get_writable_core_dir("cache", "pip")
+    os.makedirs(pip_cache, exist_ok=True)
+    if progress_cb:
+        progress_cb(4, "DOWNLOADING WHISPER ENGINE PACKAGES...")
+
+    # Pass 1: runtime dependencies (intentionally excludes plain `onnxruntime`; Core already has `onnxruntime-directml`)
+    deps = ["ctranslate2>=4.0,<5", "huggingface-hub>=0.21", "tokenizers>=0.13,<1", "av>=11", "tqdm"]
+    _run_pip_stream(deps, pip_cache, no_deps=False, base_pct=4, span_pct=10, tag=tag, progress_cb=progress_cb)
+    # Pass 2: faster-whisper itself with --no-deps so onnxruntime-directml stays untouched
+    _run_pip_stream(["faster-whisper>=1.0"], pip_cache, no_deps=True, base_pct=14, span_pct=4, tag=tag, progress_cb=progress_cb)
+
+    importlib.invalidate_caches()
+    return importlib.import_module("faster_whisper")
+
+
+def ensure_whisper_model(model_id, progress_cb=None):
+    """Download Whisper CTranslate2 model files into <Core>/models/whisper/<model_id>/ with live MB/s telemetry."""
+    if model_id not in WHISPER_CATALOG:
+        raise KeyError(f"Unknown Whisper model '{model_id}'.")
+    spec = WHISPER_CATALOG[model_id]
+    model_dir = get_writable_core_dir("models", "whisper", model_id)
+    os.makedirs(model_dir, exist_ok=True)
+
+    req_files = ["config.json", "tokenizer.json", spec["vocab"]]
+    if spec.get("preproc"):
+        req_files.append(spec["preproc"])
+    bin_path = os.path.join(model_dir, "model.bin")
+    ready_file = os.path.join(model_dir, ".ready.json")
+    min_bin = int(spec.get("min_bin_bytes", 20000000))
+
+    meta_ok = all(os.path.isfile(os.path.join(model_dir, f)) and os.path.getsize(os.path.join(model_dir, f)) > 2 for f in req_files)
+    if meta_ok and os.path.isfile(bin_path) and os.path.getsize(bin_path) >= min_bin:
+        if not os.path.isfile(ready_file):
+            with open(ready_file, "w", encoding="utf-8") as rfh:
+                json.dump({"id": model_id, "ready": True}, rfh)
+        return model_dir
+
+    repo = spec["repo"]
+    for mf in req_files:
+        dst_m = os.path.join(model_dir, mf)
+        if not (os.path.isfile(dst_m) and os.path.getsize(dst_m) > 2):
+            url_m = f"https://huggingface.co/{repo}/resolve/main/{mf}"
+            _download_atomic(url_m, dst_m, 2, f"{spec['name']} ({mf})", progress_cb=None)
+
+    if not (os.path.isfile(bin_path) and os.path.getsize(bin_path) >= min_bin):
+        url_bin = f"https://huggingface.co/{repo}/resolve/main/model.bin"
+        _download_atomic(url_bin, bin_path, min_bin, spec["name"], progress_cb=progress_cb)
+
+    with open(ready_file, "w", encoding="utf-8") as rfh:
+        json.dump({"id": model_id, "ready": True}, rfh)
+    return model_dir
 
 
 def get_ffmpeg_exe():
@@ -196,21 +400,24 @@ def get_ffmpeg_exe():
 
 
 def ensure_onnxruntime(tag="AI"):
-    """Install onnxruntime-directml once into Core venv if missing, then import onnxruntime."""
+    """Install/restore onnxruntime-directml once into Core venv on Windows if missing or overwritten by CPU ort."""
     try:
-        return importlib.import_module("onnxruntime")
+        ort = importlib.import_module("onnxruntime")
+        if os.name != "nt" or "DmlExecutionProvider" in set(ort.get_available_providers()) or "CUDAExecutionProvider" in set(ort.get_available_providers()):
+            return ort
     except ImportError:
         pass
 
-    print(f"[{tag}] Installing ONNX Runtime (DirectML) once for Core...", flush=True)
+    print(f"[{tag}] Ensuring ONNX Runtime (DirectML) for Core...", flush=True)
     cmd = [
         sys.executable,
         "-m",
         "pip",
         "install",
+        "--force-reinstall",
         "--no-cache-dir",
         "--no-warn-script-location",
-        "onnxruntime-directml",
+        "onnxruntime-directml==1.24.4",
     ]
     proc = subprocess.run(cmd, check=False)
     if proc.returncode != 0:
@@ -228,29 +435,62 @@ def _download_atomic(url, dst_path, min_bytes, label, progress_cb=None):
         except OSError:
             pass
 
-    req = urllib.request.Request(url, headers={"User-Agent": "Aether-Core/2.0"})
-    with urllib.request.urlopen(req, timeout=180) as resp, open(tmp, "wb") as out:
-        total = int(resp.headers.get("Content-Length") or 0)
-        done = 0
-        last_pct = -10
-        while True:
-            chunk = resp.read(262144)
-            if not chunk:
-                break
-            out.write(chunk)
-            done += len(chunk)
-            if total > 0:
-                pct = int(done * 100 / total)
-                if pct >= last_pct + 10 or pct == 100:
-                    last_pct = pct
-                    if progress_cb:
-                        progress_cb(pct, f"DOWNLOADING {label.upper()} ({pct}%)...")
-                    else:
-                        print(f"[{label}] {pct}%", flush=True)
+    urls = [url]
+    if "huggingface.co/" in url:
+        urls.append(url.replace("huggingface.co/", "hf-mirror.com/"))
 
-    if not os.path.isfile(tmp) or os.path.getsize(tmp) < min_bytes:
-        raise RuntimeError(f"Downloaded {label} is incomplete.")
-    os.replace(tmp, dst_path)
+    last_err = None
+    for try_url in urls:
+        try:
+            req = urllib.request.Request(try_url, headers={"User-Agent": "Aether-Core/2.0"})
+            with urllib.request.urlopen(req, timeout=180) as resp, open(tmp, "wb") as out:
+                total = int(resp.headers.get("Content-Length") or 0)
+                done = 0
+                t_start = time.monotonic()
+                t_last = t_start
+                bytes_last = 0
+                spd_mbps = 0.0
+                while True:
+                    chunk = resp.read(262144)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    done += len(chunk)
+                    now = time.monotonic()
+                    dt_win = now - t_last
+                    if dt_win >= 0.35 or (total > 0 and done >= total):
+                        if dt_win > 0.05:
+                            inst = ((done - bytes_last) / 1048576.0) / dt_win
+                            spd_mbps = inst if spd_mbps <= 0 else (0.65 * spd_mbps + 0.35 * inst)
+                            t_last = now
+                            bytes_last = done
+                        elif now - t_start > 0.05:
+                            spd_mbps = (done / 1048576.0) / (now - t_start)
+                        done_mb = done / 1048576.0
+                        tot_mb = (total / 1048576.0) if total > 0 else 0.0
+                        pct = int(done * 100 / total) if total > 0 else 50
+                        msg = (
+                            f"DOWNLOADING {label.upper()} ({done_mb:.1f} / {tot_mb:.1f} MB · {spd_mbps:.1f} MB/s)..."
+                            if total > 0
+                            else f"DOWNLOADING {label.upper()} ({done_mb:.1f} MB · {spd_mbps:.1f} MB/s)..."
+                        )
+                        if progress_cb:
+                            progress_cb(pct, msg)
+                        else:
+                            print(f"[{label}] {msg}", flush=True)
+
+            if os.path.isfile(tmp) and os.path.getsize(tmp) >= min_bytes:
+                os.replace(tmp, dst_path)
+                return
+            last_err = RuntimeError(f"Downloaded {label} is incomplete.")
+        except Exception as exc:
+            last_err = exc
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    raise RuntimeError(f"Failed downloading {label}: {last_err}")
 
 
 def ensure_model(task, model_id, progress_cb=None):
@@ -267,7 +507,7 @@ def ensure_model(task, model_id, progress_cb=None):
 
     model_dir = get_writable_core_dir("models", task, model_id)
     os.makedirs(model_dir, exist_ok=True)
-    onnx_path = os.path.join(model_dir, "model.onnx")
+    onnx_path = os.path.join(model_dir, spec.get("filename") or "model.onnx")
     ready_file = os.path.join(model_dir, ".ready.json")
 
     data_url = spec.get("data_url")
@@ -313,19 +553,77 @@ def ensure_model(task, model_id, progress_cb=None):
     return onnx_path
 
 
-def create_onnx_session(model_path, tag="AI"):
-    """Create an ONNX Runtime InferenceSession using GPU-first providers & VRAM Limit settings."""
-    ort = ensure_onnxruntime(tag)
-    ort.set_default_logger_severity(3)
+def get_hardware_profile():
+    """Return adaptive runtime limits (CPU threads, system RAM, VRAM limit) without throttling high-end rigs."""
     try:
         vram_gb = int(os.environ.get("AETHER_VRAM_LIMIT_GB", "8") or "8")
     except ValueError:
         vram_gb = 8
+    try:
+        cpu_threads = int(os.environ.get("AETHER_CPU_THREADS", "0") or "0")
+    except ValueError:
+        cpu_threads = 0
+    if cpu_threads <= 0:
+        cpu_threads = os.cpu_count() or 4
+
+    ram_gb = 0.0
+    try:
+        ram_gb = float(os.environ.get("AETHER_RAM_GB", "0") or "0")
+    except ValueError:
+        ram_gb = 0.0
+    if ram_gb <= 0 and os.name == "nt":
+        try:
+            import ctypes
+
+            class _MEMSTAT(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            st = _MEMSTAT()
+            st.dwLength = ctypes.sizeof(_MEMSTAT)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                ram_gb = st.ullTotalPhys / float(1024 ** 3)
+        except Exception:
+            pass
+    if ram_gb <= 0:
+        ram_gb = 16.0
+
+    # Leave 2 threads free for After Effects / OS responsiveness on 4-10 thread CPUs; allow 8+ on HEDT
+    ff_threads = max(2, min(8, cpu_threads - 2)) if cpu_threads <= 10 else min(12, cpu_threads - 4)
+    ort_threads = max(2, min(6, cpu_threads - 2)) if cpu_threads <= 8 else min(8, cpu_threads - 2)
+    return {
+        "vram_gb": vram_gb,
+        "cpu_threads": cpu_threads,
+        "ram_gb": round(ram_gb, 1),
+        "ff_threads": ff_threads,
+        "ort_threads": ort_threads,
+        "is_low_vram": (0 < vram_gb <= 4),
+        "is_low_ram": (ram_gb <= 18.0),
+    }
+
+
+def create_onnx_session(model_path, tag="AI"):
+    """Create an ONNX Runtime InferenceSession using GPU-first providers & adaptive HW profile."""
+    ort = ensure_onnxruntime(tag)
+    ort.set_default_logger_severity(3)
+    hw = get_hardware_profile()
+    vram_gb = hw["vram_gb"]
 
     so = ort.SessionOptions()
     so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     so.enable_mem_pattern = (vram_gb == 0 or vram_gb >= 8)
-    so.execution_mode = ort.ExecutionMode.ORT_PARALLEL if vram_gb == 0 else ort.ExecutionMode.ORT_SEQUENTIAL
+    so.execution_mode = ort.ExecutionMode.ORT_PARALLEL if (vram_gb == 0 or vram_gb >= 8) else ort.ExecutionMode.ORT_SEQUENTIAL
+    so.intra_op_num_threads = hw["ort_threads"]
+    so.inter_op_num_threads = 1 if hw["is_low_vram"] else 2
 
     avail = set(ort.get_available_providers())
     providers = []
@@ -357,7 +655,7 @@ def get_cache_stats():
                 fp = os.path.join(root, fn)
                 try:
                     total_bytes += os.path.getsize(fp)
-                    if fn.endswith(".onnx"):
+                    if fn.endswith((".onnx", ".safetensors", ".pth", ".pt")) or fn == "model.bin":
                         count += 1
                 except OSError:
                     pass

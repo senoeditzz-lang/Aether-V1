@@ -1438,16 +1438,24 @@ var Aether = (function () {
     var sel = comp.selectedLayers;
     if (sel.length < 2) return fail("Select 2+ layers to sequence.");
 
+    var sorted = [];
+    for (var s = 0; s < sel.length; s++) {
+      if (!sel[s].locked) sorted.push(sel[s]);
+    }
+    if (sorted.length < 2) return fail("Unlock at least 2 selected layers to sequence.");
+    sorted.sort(function (a, b) { return a.index - b.index; });
+
     app.beginUndoGroup("Aether: Sequence Layers");
     try {
-      var cursor = sel[0].inPoint;
-      for (var i = 0; i < sel.length; i++) {
-        var lyr = sel[i];
+      var cursor = sorted[0].inPoint;
+      for (var i = 0; i < sorted.length; i++) {
+        var lyr = sorted[i];
         var dur = lyr.outPoint - lyr.inPoint;
         lyr.startTime += (cursor - lyr.inPoint);
         cursor += dur;
       }
-      return ok("Sequenced " + sel.length + " layers.");
+      var skipped = sel.length - sorted.length;
+      return ok("Sequenced " + sorted.length + " layers" + (skipped > 0 ? (" (skipped " + skipped + " locked).") : "."));
     } catch (err) {
       return fail("Sequence error: " + err.toString());
     } finally {
@@ -1478,6 +1486,70 @@ var Aether = (function () {
     }
   }
 
+  function collectFxPropsRecursive(group, pathPrefix, outProps) {
+    for (var p = 1; p <= group.numProperties; p++) {
+      var sub = group.property(p);
+      if (!sub) continue;
+      var curPath = pathPrefix.slice(0);
+      curPath.push(sub.matchName || p);
+      if (sub.propertyType === PropertyType.NAMED_GROUP || sub.propertyType === PropertyType.INDEXED_GROUP) {
+        if (sub.numProperties > 0) collectFxPropsRecursive(sub, curPath, outProps);
+        continue;
+      }
+      try {
+        if (sub.propertyValueType === PropertyValueType.NO_VALUE || sub.propertyValueType === PropertyValueType.CUSTOM_VALUE) continue;
+        var entry = {
+          path: curPath,
+          matchName: sub.matchName,
+          value: null,
+          keys: null,
+          expression: "",
+          expressionEnabled: false
+        };
+        if (sub.numKeys > 0) {
+          var keys = [];
+          var isSpat = isSpatialProp(sub);
+          for (var k = 1; k <= sub.numKeys; k++) {
+            var kd = {
+              t: sub.keyTime(k),
+              v: sub.keyValue(k),
+              inType: sub.keyInInterpolationType(k),
+              outType: sub.keyOutInterpolationType(k)
+            };
+            try {
+              kd.inEase = sub.keyInTemporalEase(k);
+              kd.outEase = sub.keyOutTemporalEase(k);
+            } catch (eEase) {}
+            if (isSpat) {
+              try {
+                kd.inTan = sub.keyInSpatialTangent(k);
+                kd.outTan = sub.keyOutSpatialTangent(k);
+              } catch (eTan) {}
+            }
+            keys.push(kd);
+          }
+          entry.keys = keys;
+        } else {
+          entry.value = sub.value;
+        }
+        if (sub.canSetExpression) {
+          entry.expression = sub.expression || "";
+          entry.expressionEnabled = Boolean(sub.expressionEnabled);
+        }
+        outProps.push(entry);
+      } catch (eProp) {}
+    }
+  }
+
+  function resolveFxPropByPath(fxRoot, pathArr) {
+    var cur = fxRoot;
+    for (var i = 0; i < pathArr.length; i++) {
+      if (!cur) return null;
+      try { cur = cur.property(pathArr[i]); } catch (e) { return null; }
+    }
+    return cur;
+  }
+
   function copyEffects() {
     var comp = getActiveComp();
     if (!comp) return fail("Select an active composition.");
@@ -1491,15 +1563,8 @@ var Aether = (function () {
     for (var i = 1; i <= fxGroup.numProperties; i++) {
       var fx = fxGroup.property(i);
       var props = [];
-      for (var p = 1; p <= fx.numProperties; p++) {
-        var sub = fx.property(p);
-        try {
-          if (sub.propertyValueType !== PropertyValueType.NO_VALUE && sub.propertyValueType !== PropertyValueType.CUSTOM_VALUE) {
-            props.push({ matchName: sub.matchName, value: sub.value });
-          }
-        } catch (e) {}
-      }
-      copiedEffects.push({ matchName: fx.matchName, name: fx.name, props: props });
+      collectFxPropsRecursive(fx, [], props);
+      copiedEffects.push({ matchName: fx.matchName, name: fx.name, enabled: fx.enabled, props: props });
     }
     return ok("Copied " + copiedEffects.length + " effect(s).");
   }
@@ -1513,7 +1578,9 @@ var Aether = (function () {
 
     app.beginUndoGroup("Aether: Paste Effects");
     try {
+      var pastedLayers = 0;
       for (var i = 0; i < sel.length; i++) {
+        if (sel[i].locked) continue;
         var fxGroup = sel[i].property("ADBE Effect Parade");
         if (!fxGroup) continue;
         for (var e = 0; e < copiedEffects.length; e++) {
@@ -1521,17 +1588,44 @@ var Aether = (function () {
           var added = fxGroup.addProperty(item.matchName);
           if (!added) continue;
           added.name = item.name;
+          if (item.enabled !== undefined) {
+            try { added.enabled = Boolean(item.enabled); } catch (eEn) {}
+          }
           for (var p = 0; p < item.props.length; p++) {
+            var pd = item.props[p];
             try {
-              var targetProp = added.property(item.props[p].matchName);
-              if (targetProp && targetProp.canVaryOverTime) {
-                targetProp.setValue(item.props[p].value);
+              var targetProp = pd.path ? resolveFxPropByPath(added, pd.path) : added.property(pd.matchName);
+              if (!targetProp) continue;
+              if (pd.keys && pd.keys.length && targetProp.canVaryOverTime) {
+                while (targetProp.numKeys > 0) targetProp.removeKey(targetProp.numKeys);
+                for (var k = 0; k < pd.keys.length; k++) {
+                  targetProp.setValueAtTime(pd.keys[k].t, pd.keys[k].v);
+                }
+                for (var k2 = 0; k2 < pd.keys.length; k2++) {
+                  var kd = pd.keys[k2];
+                  var ki = targetProp.nearestKeyIndex(kd.t);
+                  if (kd.inTan && kd.outTan) {
+                    try { targetProp.setSpatialTangentsAtKey(ki, kd.inTan, kd.outTan); } catch (eST) {}
+                  }
+                  try { targetProp.setInterpolationTypeAtKey(ki, kd.inType, kd.outType); } catch (eIT) {}
+                  if (kd.inEase && kd.outEase) {
+                    try { targetProp.setTemporalEaseAtKey(ki, sanitizeEaseArr(kd.inEase), sanitizeEaseArr(kd.outEase)); } catch (eTE) {}
+                  }
+                }
+              } else if (pd.value !== null && targetProp.canVaryOverTime) {
+                targetProp.setValue(pd.value);
+              }
+              if (pd.expression && targetProp.canSetExpression) {
+                targetProp.expression = pd.expression;
+                targetProp.expressionEnabled = Boolean(pd.expressionEnabled);
               }
             } catch (err) {}
           }
         }
+        pastedLayers++;
       }
-      return ok("Pasted " + copiedEffects.length + " effect(s) to " + sel.length + " layer(s).");
+      if (!pastedLayers) return fail("Unlock at least 1 target layer to paste FX.");
+      return ok("Pasted " + copiedEffects.length + " effect(s) to " + pastedLayers + " layer(s).");
     } catch (err) {
       return fail("Paste FX error: " + err.toString());
     } finally {
@@ -2138,10 +2232,9 @@ var Aether = (function () {
       roiHeader = "  var bx0 = 0, by0 = 0, bw = w, bh = h;\n";
     }
 
-    // Evaluate sampleImage on a temporary text layer OUTSIDE the undo group
-    // so layer's Effects group is never mutated and Ctrl+Z never hits {invalid index in indexed group}.
     var uniqueTimes = [];
     var probeLyr = null;
+    var prevCompTime = comp.time;
     try {
       if (layer.timeRemapEnabled) layer.timeRemapEnabled = false;
       layer.timeRemapEnabled = true;
@@ -2239,6 +2332,7 @@ var Aether = (function () {
       if (probeLyr) {
         try { probeLyr.remove(); } catch (eRmProbe) {}
       }
+      try { if (comp.time !== prevCompTime) comp.time = prevCompTime; } catch (eRt) {}
     }
 
     var removedCount = totalFrames - uniqueTimes.length;
@@ -2505,6 +2599,7 @@ var Aether = (function () {
     var props = comp.selectedProperties;
     if (!props.length) return fail("Select 2+ keyframes on any property.");
 
+    var isInfluenceOnly = (String(mode || "velocity").toLowerCase() === "influence");
     var isLinearCurve = (Math.abs(x1) < 0.001 && Math.abs(y1) < 0.001 && Math.abs(x2 - 1) < 0.001 && Math.abs(y2 - 1) < 0.001);
     var outInf = clamp(x1 * 100, 0.1, 100);
     var inInf = clamp((1 - x2) * 100, 0.1, 100);
@@ -2544,7 +2639,7 @@ var Aether = (function () {
           var dt = prop.keyTime(k2) - prop.keyTime(k1);
           if (dt <= 0) continue;
 
-          if (isLinearCurve) {
+          if (isLinearCurve && !isInfluenceOnly) {
             prop.setInterpolationTypeAtKey(k1, prop.keyInInterpolationType(k1), KeyframeInterpolationType.LINEAR);
             prop.setInterpolationTypeAtKey(k2, KeyframeInterpolationType.LINEAR, prop.keyOutInterpolationType(k2));
             pairsApplied++;
@@ -2564,14 +2659,25 @@ var Aether = (function () {
           prop.setInterpolationTypeAtKey(k1, prop.keyInInterpolationType(k1), KeyframeInterpolationType.BEZIER);
           prop.setInterpolationTypeAtKey(k2, KeyframeInterpolationType.BEZIER, prop.keyOutInterpolationType(k2));
 
-          var curOut1 = prop.keyOutTemporalEase(k1);
+          var curOut1 = sanitizeEaseArr(prop.keyOutTemporalEase(k1));
           var curIn1 = sanitizeEaseArr(prop.keyInTemporalEase(k1));
+          var curIn2 = sanitizeEaseArr(prop.keyInTemporalEase(k2));
           var curOut2 = sanitizeEaseArr(prop.keyOutTemporalEase(k2));
 
           var newOut1 = [];
           var newIn2 = [];
 
-          if (spatial) {
+          if (isInfluenceOnly) {
+            // Preserve each keyframe's existing outgoing/incoming speed while applying timing influence
+            for (var dInf = 0; dInf < curOut1.length; dInf++) {
+              newOut1.push(new KeyframeEase(curOut1[dInf].speed, outInf));
+            }
+            for (var dInf2 = 0; dInf2 < curIn2.length; dInf2++) {
+              newIn2.push(new KeyframeEase(curIn2[dInf2].speed, inInf));
+            }
+            prop.setTemporalEaseAtKey(k1, curIn1, newOut1);
+            prop.setTemporalEaseAtKey(k2, newIn2, curOut2);
+          } else if (spatial) {
             var segLen = spatialSegmentLength(prop, k1, k2, v1, v2);
             var avgSpd = segLen / dt;
             var sOut = outSlope * avgSpd;
@@ -2808,24 +2914,28 @@ var Aether = (function () {
   }
 
   function findOrCreateProjectFolder(parentFolder, name) {
-    if (!parentFolder) return null;
-    for (var i = 1; i <= parentFolder.numItems; i++) {
-      var it = parentFolder.item(i);
-      if (it && (it instanceof FolderItem) && it.name === name) {
+    var parent = parentFolder || app.project.rootFolder;
+    for (var i = 1; i <= app.project.numItems; i++) {
+      var it = app.project.item(i);
+      if (it instanceof FolderItem && it.parentFolder === parent && it.name === name) {
         return it;
       }
     }
-    try {
-      return parentFolder.items.addFolder(name);
-    } catch (eF) {
-      return null;
+    var created = app.project.items.addFolder(name);
+    if (parent && parent !== app.project.rootFolder) {
+      try { created.parentFolder = parent; } catch (ePf) {}
     }
+    return created;
   }
 
-  function getAetherImportBin(subName) {
-    var rootBin = findOrCreateProjectFolder(app.project.rootFolder, "Aether");
-    if (!rootBin || !subName) return rootBin;
-    return findOrCreateProjectFolder(rootBin, subName) || rootBin;
+  function getAetherImportBin(subFolderName) {
+    try {
+      var root = findOrCreateProjectFolder(app.project.rootFolder, "Aether");
+      if (!subFolderName) return root;
+      return findOrCreateProjectFolder(root, subFolderName);
+    } catch (e) {
+      return null;
+    }
   }
 
   function importInterpolatedClip(filePath, targetLayerIndex, mult, enableTimeRemap, usedAEFrames, slowmo) {
@@ -2838,7 +2948,8 @@ var Aether = (function () {
     try {
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
-      try { footage.parentFolder = getAetherImportBin("RIFE"); } catch (eBin) {}
+      var bin = getAetherImportBin("RIFE");
+      if (bin) { try { footage.parentFolder = bin; } catch (eBin) {} }
       var newLyr = comp.layers.add(footage);
 
       if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
@@ -2849,11 +2960,11 @@ var Aether = (function () {
           newLyr.startTime = targetIn;
           newLyr.inPoint = targetIn;
           if (slowmo && footage.duration > 0) {
-            var slowOut = targetIn + footage.duration;
-            if (slowOut > comp.duration) {
-              comp.duration = slowOut;
+            var slowEnd = targetIn + footage.duration;
+            newLyr.outPoint = slowEnd;
+            if (slowEnd > comp.duration) {
+              try { comp.duration = slowEnd; } catch (eCd) {}
             }
-            newLyr.outPoint = slowOut;
           } else {
             newLyr.outPoint = targetOut;
           }
@@ -2899,8 +3010,9 @@ var Aether = (function () {
     try {
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
-      var passSub = (tag.toLowerCase().indexOf("depth") !== -1) ? "Depth Map" : ((tag.toLowerCase().indexOf("normal") !== -1) ? "Normal Map" : tag);
-      try { footage.parentFolder = getAetherImportBin(passSub); } catch (eBin) {}
+      var passLower = String(tag || "").toLowerCase();
+      var passBin = getAetherImportBin(passLower.indexOf("normal") !== -1 ? "Normal Map" : (passLower.indexOf("depth") !== -1 ? "Depth Map" : tag));
+      if (passBin) { try { footage.parentFolder = passBin; } catch (eBin) {} }
       var newLyr = comp.layers.add(footage);
 
       if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
@@ -3052,7 +3164,8 @@ var Aether = (function () {
 
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
-      try { footage.parentFolder = getAetherImportBin("Smart Roto"); } catch (eBin) {}
+      var rotoBin = getAetherImportBin("Smart Roto");
+      if (rotoBin) { try { footage.parentFolder = rotoBin; } catch (eBin) {} }
       if (!isLuma && footage && footage.mainSource && typeof AlphaMode !== "undefined") {
         try { footage.mainSource.alphaMode = AlphaMode.STRAIGHT; } catch (eAl) {}
       }
@@ -3195,7 +3308,6 @@ var Aether = (function () {
         ["Lossless", "avi"],
         ["Apple ProRes 422 HQ", "mov"],
         ["Apple ProRes 422", "mov"],
-        ["Match Source - High bitrate", "mp4"],
         ["H.264", "mp4"]
       ];
       for (var li = 0; li < ladder.length && !template; li++) {
@@ -3581,7 +3693,8 @@ var Aether = (function () {
     try {
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
-      try { footage.parentFolder = getAetherImportBin("Audio"); } catch (eBin) {}
+      var audioBin = getAetherImportBin("Audio");
+      if (audioBin) { try { footage.parentFolder = audioBin; } catch (eBin) {} }
       var newLyr = comp.layers.add(footage);
       if (targetLayerIndex > 0 && targetLayerIndex <= comp.numLayers) {
         var ref = comp.layer(targetLayerIndex + 1); // shifted by 1 after add
@@ -4018,15 +4131,36 @@ var Aether = (function () {
     return app.project.items.addFolder(name);
   }
 
+  function isStillImageFootage(item) {
+    if (!(item instanceof FootageItem)) return false;
+    try {
+      if (item.mainSource && item.mainSource instanceof SolidSource) return false;
+      if (item.mainSource && item.mainSource.isStill === true) return true;
+    } catch (e1) {}
+    try {
+      if (item.file && item.file.name) {
+        if (/\.(png|jpe?g|webp|bmp|tiff?|psd|ai|eps|svg|tga|exr|hdr|dng|ico)$/i.test(item.file.name)) {
+          if (item.duration === 0 && !item.hasAudio) return true;
+        }
+      }
+    } catch (e2) {}
+    return false;
+  }
+
   function organizeProject() {
     if (!app.project || app.project.numItems === 0) return fail("Project is empty.");
 
     app.beginUndoGroup("Aether: Organize Project");
     try {
-      var fComps = getOrCreateFolder("01_Comps");
-      var fFootage = getOrCreateFolder("02_Footage");
-      var fAudio = getOrCreateFolder("03_Audio");
-      var fSolids = getOrCreateFolder("04_Solids");
+      var catFolders = {};
+      var createdNames = [];
+      function ensureCat(name) {
+        if (!catFolders[name]) {
+          catFolders[name] = getOrCreateFolder(name);
+          createdNames.push(name);
+        }
+        return catFolders[name];
+      }
 
       var moved = 0;
       var rootItems = [];
@@ -4040,15 +4174,44 @@ var Aether = (function () {
       for (var j = 0; j < rootItems.length; j++) {
         var item = rootItems[j];
         if (item instanceof CompItem) {
-          item.parentFolder = fComps; moved++;
+          item.parentFolder = ensureCat("01_Comps");
+          moved++;
         } else if (item instanceof FootageItem) {
-          if (item.mainSource instanceof SolidSource) item.parentFolder = fSolids;
-          else if (item.hasAudio && !item.hasVideo) item.parentFolder = fAudio;
-          else item.parentFolder = fFootage;
+          if (item.mainSource instanceof SolidSource) {
+            item.parentFolder = ensureCat("05_Solids");
+          } else if (item.hasAudio && !item.hasVideo) {
+            item.parentFolder = ensureCat("03_Audio");
+          } else if (isStillImageFootage(item)) {
+            item.parentFolder = ensureCat("04_Images");
+          } else {
+            item.parentFolder = ensureCat("02_Footage");
+          }
           moved++;
         }
       }
-      return ok("Organized " + moved + " project item(s).");
+
+      // Remove any empty Aether organizer folders (keeps project panel synchronized with live contents)
+      var managedNames = {
+        "01_Comps": 1, "02_Footage": 1, "03_Audio": 1,
+        "04_Images": 1, "04_Solids": 1, "05_Solids": 1
+      };
+      var removedEmpty = 0;
+      for (var k = app.project.numItems; k >= 1; k--) {
+        var fld = app.project.item(k);
+        if (fld instanceof FolderItem && fld.parentFolder === app.project.rootFolder && managedNames[fld.name] && fld.numItems === 0) {
+          try { fld.remove(); removedEmpty++; } catch (eRm) {}
+        }
+      }
+
+      if (moved === 0 && removedEmpty > 0) {
+        return ok("Removed " + removedEmpty + " empty organizer folder(s).");
+      }
+      if (moved === 0) {
+        return ok("All project items already organized.");
+      }
+      var summary = "Organized " + moved + " item(s) (" + createdNames.join(", ") + ")";
+      if (removedEmpty > 0) summary += " · pruned " + removedEmpty + " empty folder(s)";
+      return ok(summary + ".");
     } catch (err) {
       return fail("Organize error: " + err.toString());
     } finally {
@@ -4121,7 +4284,8 @@ var Aether = (function () {
     try {
       var item = app.project.importFile(new ImportOptions(f));
       if (binName) {
-        try { item.parentFolder = getAetherImportBin(binName); } catch (eBin) {}
+        var bin = getAetherImportBin(String(binName));
+        if (bin) { try { item.parentFolder = bin; } catch (eBin) {} }
       }
       if (toComp && comp) {
         var lyr = comp.layers.add(item);
@@ -4231,10 +4395,10 @@ var Aether = (function () {
         });
       }
 
-      // Include any Aether-created temp / pasted / cleaned assets in project folder
+      // Include lightweight Aether-created pasted/temp assets in project folder, skipping heavy render caches
       if (projDir && projDir.exists) {
         var subs = projDir.getFiles(function (f) {
-          return (f instanceof Folder) && /^Aether/i.test(f.displayName);
+          return (f instanceof Folder) && /^Aether(?:_Pasted|_Shared)?$/i.test(f.displayName);
         });
         for (var s = 0; s < subs.length; s++) {
           var subFiles = subs[s].getFiles();
@@ -4724,6 +4888,815 @@ var Aether = (function () {
     }
   }
 
+  // =========================================================================
+  // TEXT AI ENGINE: Smart Separator, Native AE Animator & Auto Captions
+  // =========================================================================
+  function txParseSpec(specJson) {
+    if (typeof specJson === "object" && specJson !== null) return specJson;
+    var s = String(specJson || "");
+    if (!s) return null;
+    try {
+      if (typeof JSON !== "undefined" && typeof JSON.parse === "function") {
+        return JSON.parse(s);
+      }
+    } catch (eJ) {}
+    try { return eval("(" + s + ")"); } catch (eE) {}
+    return null;
+  }
+
+  function txSnapTime(t, fd) {
+    if (!fd || fd <= 0) return t;
+    return Math.round(t / fd) * fd;
+  }
+
+  function txApplyRangeEase(prop, t1, t2, curve) {
+    if (!prop || prop.numKeys < 2) return;
+    try {
+      var x1 = (curve && curve.length >= 4) ? Math.max(0.01, Math.min(0.99, Number(curve[0]) || 0.25)) : 0.22;
+      var y1 = (curve && curve.length >= 4) ? Number(curve[1]) : 1.0;
+      var x2 = (curve && curve.length >= 4) ? Math.max(0.01, Math.min(0.99, Number(curve[2]) || 0.25)) : 0.32;
+      var y2 = (curve && curve.length >= 4) ? Number(curve[3]) : 1.0;
+      var infOut = Math.max(0.1, Math.min(100.0, x1 * 100.0));
+      var infIn = Math.max(0.1, Math.min(100.0, (1.0 - x2) * 100.0));
+      var v1 = Number(prop.keyValue(1)) || 0;
+      var v2 = Number(prop.keyValue(prop.numKeys)) || 0;
+      var dv = v2 - v1;
+      var dt = Math.max(0.01, Number(t2) - Number(t1));
+      var slopeOut = (dv * (y1 / Math.max(0.05, x1))) / dt;
+      var slopeIn = (dv * ((1.0 - y2) / Math.max(0.05, 1.0 - x2))) / dt;
+      var eOut = new KeyframeEase(slopeOut, infOut);
+      var eIn = new KeyframeEase(slopeIn, infIn);
+      prop.setTemporalEaseAtKey(1, [new KeyframeEase(0, 10)], [eOut]);
+      prop.setTemporalEaseAtKey(prop.numKeys, [eIn], [new KeyframeEase(0, 10)]);
+    } catch (eEase) {}
+  }
+
+  function txRemoveAetherAnimators(textLyr) {
+    try {
+      var textPropGrp = textLyr.property("ADBE Text Properties");
+      if (!textPropGrp) return 0;
+      var anims = textPropGrp.property("ADBE Text Animators");
+      if (!anims) return 0;
+      var removed = 0;
+      for (var i = anims.numProperties; i >= 1; i--) {
+        var an = anims.property(i);
+        if (an && String(an.name || "").indexOf("Aether Anim") === 0) {
+          an.remove();
+          removed++;
+        }
+      }
+      return removed;
+    } catch (eRm) { return 0; }
+  }
+
+  function txConfigureSelector(sel, basedOnVal, dir, shapeVal, easeHi, easeLo, inT, endInT, outT, animateOut, outDur, curve, wavePeak) {
+    var adv = sel.property("ADBE Text Range Advanced");
+    if (adv) {
+      try { (adv.property("ADBE Text Range Type2") || adv.property("Based On")).setValue(basedOnVal); } catch (eA1) {}
+      var shProp = adv.property("ADBE Text Range Shape") || adv.property("Shape");
+      if (shProp) {
+        var useShape = shapeVal || 3;
+        if (!wavePeak && useShape === 3 && dir === "reverse") useShape = 4;
+        else if (!wavePeak && useShape === 3 && dir === "center") useShape = 2;
+        try { shProp.setValue(useShape); } catch (eSh) {}
+      }
+      try { (adv.property("ADBE Text Range Ease High") || adv.property("Ease High")).setValue(Math.round(easeHi)); } catch (eEH) {}
+      try { (adv.property("ADBE Text Range Ease Low") || adv.property("Ease Low")).setValue(Math.round(easeLo)); } catch (eEL) {}
+      if (dir === "random") {
+        try { (adv.property("ADBE Text Range Randomize Order") || adv.property("Randomize Order")).setValue(1); } catch (eRnd) {}
+      }
+    }
+    var offProp = sel.property("ADBE Text Percent Offset");
+    if (offProp) {
+      var sVal = (dir === "reverse") ? 100 : -100;
+      var eVal = (dir === "reverse") ? -100 : 100;
+      offProp.setValueAtTime(inT, sVal);
+      offProp.setValueAtTime(endInT, eVal);
+      if (animateOut && !wavePeak) {
+        var durOut = Math.max(0.04, Math.min((outT - endInT) * 0.9, Number(outDur) || 0.28));
+        var startOutT = outT - durOut;
+        if (startOutT > endInT + 0.02) {
+          offProp.setValueAtTime(startOutT, eVal);
+          offProp.setValueAtTime(outT, sVal);
+        }
+      }
+      txApplyRangeEase(offProp, inT, endInT, curve);
+    }
+  }
+
+  function txAddAnimatorGroup(anims, name, buildFn) {
+    var grp = anims.addProperty("ADBE Text Animator");
+    grp.name = name;
+    buildFn(grp.property("ADBE Text Animator Properties"), grp.property("ADBE Text Selectors"));
+    return grp;
+  }
+
+  function txApplyAnimatorToLayer(lyr, spec, comp) {
+    if (!lyr || !(lyr instanceof TextLayer)) return false;
+    var preset = String(spec.preset || "none");
+    if (preset === "none" || preset === "") return false;
+
+    var fd = comp.frameDuration > 0 ? comp.frameDuration : (1 / (comp.frameRate || 24));
+    var inT = lyr.inPoint;
+    var outT = lyr.outPoint;
+    var durIn = Math.max(fd * 2, Math.min((outT - inT) * 0.88, Number(spec.durationSec) || 0.42));
+    var endInT = txSnapTime(inT + durIn, fd);
+    if (endInT <= inT) endInT = inT + fd * 2;
+    var leadEndT = txSnapTime(inT + Math.max(fd * 2, durIn * 0.58), fd);
+    if (leadEndT > endInT) leadEndT = endInT;
+
+    if (spec.removeExisting !== false) {
+      txRemoveAetherAnimators(lyr);
+    }
+
+    var textPropGrp = lyr.property("ADBE Text Properties");
+    var anims = textPropGrp.property("ADBE Text Animators");
+    var scope = String(spec.scope || "chars");
+    var basedOnVal = (scope === "words") ? 3 : ((scope === "lines") ? 4 : 1);
+    var dir = String(spec.direction || "forward");
+    var inten = Math.max(0.4, Math.min(2.0, Number(spec.intensity) || 1.0));
+    var curve = (spec.useBezier && spec.curve && spec.curve.length >= 4) ? spec.curve : [0.14, 1.0, 0.24, 1.0];
+    var animOut = !!spec.animateOut;
+    var outDur = txSnapTime(Number(spec.outDurationSec) || 0.28, fd);
+
+    if (preset === "typewriter") {
+      txAddAnimatorGroup(anims, "Aether Anim · typewriter", function (props, sels) {
+        var tOp = props.addProperty("ADBE Text Opacity");
+        if (tOp) tOp.setValue(0);
+        var tSel = sels.addProperty("ADBE Text Selector");
+        var tAdv = tSel.property("ADBE Text Range Advanced");
+        if (tAdv) {
+          try { (tAdv.property("ADBE Text Range Type2") || tAdv.property("Based On")).setValue(basedOnVal); } catch (eTA1) {}
+          try { (tAdv.property("ADBE Text Range Smoothness") || tAdv.property("Smoothness")).setValue(0); } catch (eTA2) {}
+          if (dir === "random") {
+            try { (tAdv.property("ADBE Text Range Randomize Order") || tAdv.property("Randomize Order")).setValue(1); } catch (eTA3) {}
+          }
+        }
+        var tStart = tSel.property("ADBE Text Percent Start");
+        var tEnd = tSel.property("ADBE Text Percent End");
+        if (dir === "reverse") {
+          if (tEnd) { tEnd.setValueAtTime(inT, 100); tEnd.setValueAtTime(endInT, 0); }
+        } else {
+          if (tStart) { tStart.setValueAtTime(inT, 0); tStart.setValueAtTime(endInT, 100); }
+        }
+      });
+      return true;
+    }
+
+    if (preset === "glitch") {
+      txAddAnimatorGroup(anims, "Aether Anim · glitch", function (props, sels) {
+        var gPos = props.addProperty("ADBE Text Position 3D");
+        if (gPos) gPos.setValue([28 * inten, 12 * inten, 0]);
+        var gScl = props.addProperty("ADBE Text Scale 3D");
+        if (gScl) gScl.setValue([100 + 26 * inten, Math.max(55, 100 - 20 * inten), 100]);
+        var gSkew = props.addProperty("ADBE Text Skew");
+        if (gSkew) gSkew.setValue(22 * inten);
+        var gTrk = props.addProperty("ADBE Text Tracking Amount");
+        if (gTrk) gTrk.setValue(16 * inten);
+        var gOp = props.addProperty("ADBE Text Opacity");
+        if (gOp) gOp.setValue(0);
+
+        var wSel = sels.addProperty("ADBE Text Wiggly Selector");
+        if (wSel) {
+          try { (wSel.property("ADBE Text Wiggly Min Amount") || wSel.property("Min Amount")).setValue(0); } catch (eW1) {}
+          var wMax = wSel.property("ADBE Text Wiggly Max Amount") || wSel.property("Max Amount");
+          if (wMax) {
+            try {
+              wMax.setValueAtTime(inT, 100);
+              wMax.setValueAtTime(endInT, 0);
+            } catch (eW2) {}
+          }
+          try { (wSel.property("ADBE Text Wiggly Freq") || wSel.property("Wiggles/Second")).setValue(22); } catch (eW3) {}
+          var wBased = wSel.property("ADBE Text Selector Based On") || wSel.property("Based On");
+          if (wBased) { try { wBased.setValue(basedOnVal); } catch (eWB) {} }
+        }
+        var rSelG = sels.addProperty("ADBE Text Selector");
+        var gAdv = rSelG.property("ADBE Text Range Advanced");
+        if (gAdv) {
+          try { (gAdv.property("ADBE Text Range Type2") || gAdv.property("Based On")).setValue(basedOnVal); } catch (eGA1) {}
+          try { (gAdv.property("ADBE Text Range Smoothness") || gAdv.property("Smoothness")).setValue(0); } catch (eGA2) {}
+          try { (gAdv.property("ADBE Text Range Randomize Order") || gAdv.property("Randomize Order")).setValue(1); } catch (eGA3) {}
+        }
+        var gStart = rSelG.property("ADBE Text Percent Start");
+        if (gStart) {
+          gStart.setValueAtTime(inT, 0);
+          gStart.setValueAtTime(leadEndT, 100);
+        }
+      });
+      return true;
+    }
+
+    if (preset === "pop_bounce") {
+      // Group 1: Crisp leading opacity + 28% -> 100% scale rise
+      txAddAnimatorGroup(anims, "Aether Anim · Pop Reveal", function (props, sels) {
+        var rScl = props.addProperty("ADBE Text Scale 3D");
+        if (rScl) rScl.setValue([28, 28, 100]);
+        var rOp = props.addProperty("ADBE Text Opacity");
+        if (rOp) rOp.setValue(0);
+        var sel1 = sels.addProperty("ADBE Text Selector");
+        txConfigureSelector(sel1, basedOnVal, dir, 3, 0, 90, inT, leadEndT, outT, animOut, outDur, curve, false);
+      });
+      // Group 2: Smooth overshoot crest wave (peaks cleanly past 100% then settles!)
+      txAddAnimatorGroup(anims, "Aether Anim · Pop Bounce", function (props, sels) {
+        var peakScl = Math.round(100 + 24 * inten);
+        var bScl = props.addProperty("ADBE Text Scale 3D");
+        if (bScl) bScl.setValue([peakScl, peakScl, 100]);
+        var sel2 = sels.addProperty("ADBE Text Selector");
+        txConfigureSelector(sel2, basedOnVal, dir, 6, 40, 40, inT, endInT, outT, false, 0, [0.22, 1.0, 0.36, 1.0], true);
+      });
+      return true;
+    }
+
+    if (preset === "elastic_drop") {
+      // Group 1: Drop from above + slight alternating tilt + sharp opacity snap
+      txAddAnimatorGroup(anims, "Aether Anim · Drop Entry", function (props, sels) {
+        var dPos = props.addProperty("ADBE Text Position 3D");
+        if (dPos) dPos.setValue([0, -72 * inten, 0]);
+        var dRot = props.addProperty("ADBE Text Rotation");
+        if (dRot) dRot.setValue(-10 * inten);
+        var dOp = props.addProperty("ADBE Text Opacity");
+        if (dOp) dOp.setValue(0);
+        var sel1 = sels.addProperty("ADBE Text Selector");
+        txConfigureSelector(sel1, basedOnVal, dir, 3, 0, 100, inT, endInT, outT, animOut, outDur, curve, false);
+      });
+      // Group 2: Overshoot squash dip past baseline
+      txAddAnimatorGroup(anims, "Aether Anim · Drop Settle", function (props, sels) {
+        var bPos = props.addProperty("ADBE Text Position 3D");
+        if (bPos) bPos.setValue([0, 16 * inten, 0]);
+        var bScl = props.addProperty("ADBE Text Scale 3D");
+        if (bScl) bScl.setValue([100 + 12 * inten, Math.max(80, 100 - 10 * inten), 100]);
+        var sel2 = sels.addProperty("ADBE Text Selector");
+        txConfigureSelector(sel2, basedOnVal, dir, 6, 35, 45, inT, endInT, outT, false, 0, curve, true);
+      });
+      return true;
+    }
+
+    if (preset === "word_focus") {
+      // Spotlight pulse wave sweeping across letters/words with subtle tracking open
+      txAddAnimatorGroup(anims, "Aether Anim · Spotlight Reveal", function (props, sels) {
+        var fOp = props.addProperty("ADBE Text Opacity");
+        if (fOp) fOp.setValue(0);
+        var fBlur = props.addProperty("ADBE Text Blur");
+        if (fBlur) fBlur.setValue([8 * inten, 8 * inten]);
+        var sel1 = sels.addProperty("ADBE Text Selector");
+        txConfigureSelector(sel1, basedOnVal, dir, 3, 0, 80, inT, leadEndT, outT, animOut, outDur, curve, false);
+      });
+      txAddAnimatorGroup(anims, "Aether Anim · Spotlight Wave", function (props, sels) {
+        var wScl = props.addProperty("ADBE Text Scale 3D");
+        if (wScl) wScl.setValue([Math.round(100 + 18 * inten), Math.round(100 + 18 * inten), 100]);
+        var wTrk = props.addProperty("ADBE Text Tracking Amount");
+        if (wTrk) wTrk.setValue(6 * inten);
+        var sel2 = sels.addProperty("ADBE Text Selector");
+        txConfigureSelector(sel2, basedOnVal, dir, 6, 30, 30, inT, endInT, outT, false, 0, curve, true);
+      });
+      return true;
+    }
+
+    // Two-stage Crisp Opacity Lead + Kinetic Motion Settle for Slide/Whip/Cinema/3D Flip
+    txAddAnimatorGroup(anims, "Aether Anim · " + preset + " Reveal", function (props, sels) {
+      var rOp = props.addProperty("ADBE Text Opacity");
+      if (rOp) rOp.setValue(0);
+      var selR = sels.addProperty("ADBE Text Selector");
+      txConfigureSelector(selR, basedOnVal, dir, 3, 0, 45, inT, leadEndT, outT, animOut, outDur, curve, false);
+    });
+
+    txAddAnimatorGroup(anims, "Aether Anim · " + preset, function (props, sels) {
+      if (preset === "slide_blur") {
+        var sbPos = props.addProperty("ADBE Text Position 3D");
+        if (sbPos) sbPos.setValue([0, 54 * inten, 0]);
+        var sbScl = props.addProperty("ADBE Text Scale 3D");
+        if (sbScl) sbScl.setValue([Math.round(100 - 10 * inten), Math.round(100 + 12 * inten), 100]);
+        var sbBlur = props.addProperty("ADBE Text Blur");
+        if (sbBlur) sbBlur.setValue([0, 24 * inten]);
+      } else if (preset === "whip_slide" || preset === "slide_left") {
+        var slPos = props.addProperty("ADBE Text Position 3D");
+        if (slPos) slPos.setValue([-92 * inten, 0, 0]);
+        var slSkew = props.addProperty("ADBE Text Skew");
+        if (slSkew) slSkew.setValue(16 * inten);
+        var slBlur = props.addProperty("ADBE Text Blur");
+        if (slBlur) slBlur.setValue([28 * inten, 0]);
+      } else if (preset === "cinematic_fade" || preset === "tracking_reveal" || preset === "fade_up") {
+        var trk = props.addProperty("ADBE Text Tracking Amount");
+        if (trk) trk.setValue(34 * inten);
+        var trScl = props.addProperty("ADBE Text Scale 3D");
+        if (trScl) trScl.setValue([94, 94, 100]);
+        var trBlur = props.addProperty("ADBE Text Blur");
+        if (trBlur) trBlur.setValue([12 * inten, 12 * inten]);
+      } else if (preset === "flip_3d") {
+        try { lyr.threeDPerChar = true; } catch (e3d) {}
+        var fRotX = props.addProperty("ADBE Text Rotation X");
+        if (fRotX) fRotX.setValue(-92);
+        else {
+          var fRot = props.addProperty("ADBE Text Rotation");
+          if (fRot) fRot.setValue(35);
+        }
+        var fRotY = props.addProperty("ADBE Text Rotation Y");
+        if (fRotY) fRotY.setValue(20 * inten);
+        var fPos = props.addProperty("ADBE Text Position 3D");
+        if (fPos) fPos.setValue([0, 20 * inten, 36 * inten]);
+      }
+
+      var selM = sels.addProperty("ADBE Text Selector");
+      txConfigureSelector(selM, basedOnVal, dir, 3, 0, 100, inT, endInT, outT, animOut, outDur, curve, false);
+    });
+    return true;
+  }
+
+  function textApplyAnimation(specJson) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var spec = txParseSpec(specJson);
+    if (!spec) return fail("Invalid animation settings.");
+
+    var sel = comp.selectedLayers;
+    var targets = [];
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i] instanceof TextLayer) targets.push(sel[i]);
+    }
+    if (!targets.length) return fail("Select one or more text layers.");
+
+    app.beginUndoGroup("Aether Text AI: Animate");
+    var count = 0;
+    try {
+      for (var j = 0; j < targets.length; j++) {
+        if (txApplyAnimatorToLayer(targets[j], spec, comp)) count++;
+      }
+      return ok("Animated " + count + " text layer(s) (" + (spec.preset || "preset") + ").");
+    } catch (errAnim) {
+      return fail("Text animation error: " + errAnim.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function textRemoveAnimation() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    app.beginUndoGroup("Aether Text AI: Clear Animation");
+    var removed = 0;
+    try {
+      for (var i = 0; i < sel.length; i++) {
+        if (sel[i] instanceof TextLayer) removed += txRemoveAetherAnimators(sel[i]);
+      }
+      if (!removed) return fail("No Aether Text Animators found on selected layers.");
+      return ok("Removed " + removed + " Aether animator(s).");
+    } catch (errRm) {
+      return fail("Clear animation error: " + errRm.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function txLocalToCompPoint(lyr, pt, atTime) {
+    // Convert layer local [x, y] to composition 2D point accurately using Anchor/Scale/Rotation
+    var ap = lyr.property("ADBE Transform Group").property("ADBE Anchor Point").valueAtTime(atTime, false);
+    var pos = lyr.property("ADBE Transform Group").property("ADBE Position").valueAtTime(atTime, false);
+    var scl = lyr.property("ADBE Transform Group").property("ADBE Scale").valueAtTime(atTime, false);
+    var rot = 0;
+    try { rot = Number(lyr.property("ADBE Transform Group").property("ADBE Rotate Z").valueAtTime(atTime, false)) || 0; } catch (eR) {}
+
+    var dx = (pt[0] - ap[0]) * (scl[0] / 100.0);
+    var dy = (pt[1] - ap[1]) * (scl[1] / 100.0);
+    var rad = rot * Math.PI / 180.0;
+    var cosR = Math.cos(rad);
+    var sinR = Math.sin(rad);
+    return [pos[0] + dx * cosR - dy * sinR, pos[1] + dx * sinR + dy * cosR];
+  }
+
+  function textSeparateLayer(specJson) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var spec = txParseSpec(specJson) || {};
+    var mode = String(spec.mode || "chars"); // chars | words | lines
+    var centerAnchor = (spec.centerAnchor !== false);
+    var createNull = !!spec.createNull;
+    var origMode = String(spec.originalMode || "hide"); // hide | delete | keep
+    var staggerFrames = Math.max(0, Math.min(30, parseInt(spec.staggerFrames || 0, 10) || 0));
+
+    var sel = comp.selectedLayers;
+    var srcLayers = [];
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i] instanceof TextLayer) srcLayers.push(sel[i]);
+    }
+    if (!srcLayers.length) return fail("Select one or more text layers to separate.");
+
+    var tRef = comp.time;
+    var fd = comp.frameDuration > 0 ? comp.frameDuration : (1 / (comp.frameRate || 24));
+    var totalCreated = 0;
+
+    app.beginUndoGroup("Aether Text AI: Separate Text (" + mode + ")");
+    try {
+      for (var s = 0; s < srcLayers.length; s++) {
+        var origLyr = srcLayers[s];
+        var tEval = Math.max(origLyr.inPoint, Math.min(origLyr.outPoint - fd * 0.5, tRef));
+        var origProp = txGetDocumentProp(origLyr);
+        var origDoc = origProp.value;
+        var rawText = String(origDoc.text || "");
+        if (!rawText.replace(/[\r\n\s]+/g, "").length) continue;
+
+        var normText = rawText.replace(/\r\n/g, "\r").replace(/\n/g, "\r");
+        var lines = normText.split("\r");
+
+        var origRect = origLyr.sourceRectAtTime(tEval, false);
+        var origPos = origLyr.property("ADBE Transform Group").property("ADBE Position").valueAtTime(tEval, false);
+        var origScl = origLyr.property("ADBE Transform Group").property("ADBE Scale").valueAtTime(tEval, false);
+        var origRot = 0;
+        try { origRot = Number(origLyr.property("ADBE Transform Group").property("ADBE Rotate Z").valueAtTime(tEval, false)) || 0; } catch (eRot) {}
+        var origParent = null;
+        try { origParent = origLyr.parent; } catch (ePar) {}
+
+        // Build left-justified clone for exact prefix width & line spacing measurement
+        var meas = origLyr.duplicate();
+        meas.name = "__aether_meas_tmp__";
+        try { meas.parent = null; } catch (eMP) {}
+        var measXf = meas.property("ADBE Transform Group");
+        try { measXf.property("ADBE Position").dimensionsSeparated = false; } catch (eSD0) {}
+        measXf.property("ADBE Anchor Point").setValue([0, 0]);
+        measXf.property("ADBE Position").setValue([0, 0]);
+        measXf.property("ADBE Scale").setValue([100, 100]);
+        try { measXf.property("ADBE Rotate Z").setValue(0); } catch (eMR) {}
+
+        var measProp = txGetDocumentProp(meas);
+        var measDoc = measProp.value;
+        try { measDoc.justification = ParagraphJustification.LEFT_JUSTIFY; } catch (eJust) {}
+
+        // Measure line leading directly if multiple lines exist
+        var lineLeading = Number(origDoc.fontSize || 48) * 1.2;
+        try {
+          if (origDoc.autoLeading === false && origDoc.leading > 0) lineLeading = Number(origDoc.leading);
+          measDoc.text = "Hg";
+          measProp.setValue(measDoc);
+          var r1L = meas.sourceRectAtTime(tEval, false);
+          measDoc.text = "Hg\rHg";
+          measProp.setValue(measDoc);
+          var r2L = meas.sourceRectAtTime(tEval, false);
+          var dyMeas = (r2L.top + r2L.height) - (r1L.top + r1L.height);
+          if (dyMeas > 1) lineLeading = dyMeas;
+        } catch (eLead) {}
+
+        // Compute horizontal anchor alignment shift per line compared to original layer
+        var tokens = [];
+        for (var li = 0; li < lines.length; li++) {
+          var lineStr = lines[li];
+          if (!lineStr.replace(/\s+/g, "").length) continue;
+
+          measDoc.text = lineStr;
+          measProp.setValue(measDoc);
+          var lRect = meas.sourceRectAtTime(tEval, false);
+          var lineOffsetX = origRect.left - lRect.left;
+          try {
+            if (origDoc.justification === ParagraphJustification.CENTER_JUSTIFY) {
+              lineOffsetX = (origRect.left + origRect.width * 0.5) - (lRect.left + lRect.width * 0.5);
+            } else if (origDoc.justification === ParagraphJustification.RIGHT_JUSTIFY) {
+              lineOffsetX = (origRect.left + origRect.width) - (lRect.left + lRect.width);
+            }
+          } catch (eJChk) {}
+
+          if (mode === "lines") {
+            tokens.push({
+              text: lineStr,
+              lineIdx: li,
+              lineOffsetX: lineOffsetX,
+              prefixEnd: lineStr.length
+            });
+          } else if (mode === "words") {
+            var posW = 0;
+            while (posW < lineStr.length) {
+              while (posW < lineStr.length && /\s/.test(lineStr.charAt(posW))) posW++;
+              if (posW >= lineStr.length) break;
+              var endW = posW;
+              while (endW < lineStr.length && !/\s/.test(lineStr.charAt(endW))) endW++;
+              tokens.push({
+                text: lineStr.substring(posW, endW),
+                lineIdx: li,
+                lineOffsetX: lineOffsetX,
+                prefixEnd: endW
+              });
+              posW = endW;
+            }
+          } else {
+            // chars
+            for (var ci = 0; ci < lineStr.length; ci++) {
+              var ch = lineStr.charAt(ci);
+              if (/\s/.test(ch)) continue;
+              tokens.push({
+                text: ch,
+                lineIdx: li,
+                lineOffsetX: lineOffsetX,
+                prefixEnd: ci + 1
+              });
+            }
+          }
+        }
+
+        if (!tokens.length) {
+          meas.remove();
+          continue;
+        }
+
+        // Optional Null parent placed at original layer's world/parent-space origin
+        var ctrlNull = null;
+        if (createNull) {
+          ctrlNull = comp.layers.addNull();
+          ctrlNull.name = "TEXT CTRL · " + origLyr.name;
+          ctrlNull.inPoint = origLyr.inPoint;
+          ctrlNull.outPoint = origLyr.outPoint;
+          if (origParent) ctrlNull.parent = origParent;
+          ctrlNull.property("ADBE Transform Group").property("ADBE Position").setValue(origPos);
+          ctrlNull.property("ADBE Transform Group").property("ADBE Scale").setValue(origScl);
+          try { ctrlNull.property("ADBE Transform Group").property("ADBE Rotate Z").setValue(origRot); } catch (eNR) {}
+          ctrlNull.moveBefore(origLyr);
+        }
+
+        var anchorRefIdx = ctrlNull ? ctrlNull.index : origLyr.index;
+        var createdLayers = [];
+
+        for (var tk = 0; tk < tokens.length; tk++) {
+          var tok = tokens[tk];
+          var lStr = lines[tok.lineIdx];
+          var xOriginLocal = tok.lineOffsetX;
+          var rTok = null;
+
+          if (mode !== "lines") {
+            measDoc.text = lStr.substring(0, tok.prefixEnd);
+            measProp.setValue(measDoc);
+            var rPref = meas.sourceRectAtTime(tEval, false);
+
+            measDoc.text = tok.text;
+            measProp.setValue(measDoc);
+            rTok = meas.sourceRectAtTime(tEval, false);
+
+            xOriginLocal = tok.lineOffsetX + (rPref.left + rPref.width) - (rTok.left + rTok.width);
+          } else {
+            measDoc.text = tok.text;
+            measProp.setValue(measDoc);
+            rTok = meas.sourceRectAtTime(tEval, false);
+          }
+
+          var yOriginLocal = tok.lineIdx * lineLeading;
+
+          var newLyr = origLyr.duplicate();
+          newLyr.name = (mode === "chars" ? "Chr_" : (mode === "words" ? "Wrd_" : "Ln_")) + (tk + 1) + " · " + tok.text;
+          var nProp = txGetDocumentProp(newLyr);
+          var nDoc = nProp.value;
+          try { nDoc.justification = ParagraphJustification.LEFT_JUSTIFY; } catch (eNJ) {}
+          nDoc.text = tok.text;
+          nProp.setValue(nDoc);
+
+          var nAnchor = centerAnchor ? [rTok.left + rTok.width * 0.5, rTok.top + rTok.height * 0.5] : [0, 0];
+          var localTargetPt = [xOriginLocal + nAnchor[0], yOriginLocal + nAnchor[1]];
+
+          if (ctrlNull) {
+            try { newLyr.parent = null; } catch (eNP0) {}
+            var nlXf = newLyr.property("ADBE Transform Group");
+            try { nlXf.property("ADBE Position").dimensionsSeparated = false; } catch (eSD1) {}
+            var origAnchorVal = origLyr.property("ADBE Transform Group").property("ADBE Anchor Point").valueAtTime(tEval, false);
+            nlXf.property("ADBE Anchor Point").setValue(nAnchor);
+            nlXf.property("ADBE Position").setValue([
+              localTargetPt[0] - origAnchorVal[0],
+              localTargetPt[1] - origAnchorVal[1]
+            ]);
+            nlXf.property("ADBE Scale").setValue([100, 100]);
+            try { nlXf.property("ADBE Rotate Z").setValue(0); } catch (eNR0) {}
+            newLyr.parent = ctrlNull;
+          } else {
+            var compPt = txLocalToCompPoint(origLyr, localTargetPt, tEval);
+            var nlXf2 = newLyr.property("ADBE Transform Group");
+            try { nlXf2.property("ADBE Position").dimensionsSeparated = false; } catch (eSD2) {}
+            nlXf2.property("ADBE Anchor Point").setValue(nAnchor);
+            nlXf2.property("ADBE Position").setValue(compPt);
+            nlXf2.property("ADBE Scale").setValue(origScl);
+            try { nlXf2.property("ADBE Rotate Z").setValue(origRot); } catch (eNR1) {}
+            if (origParent) newLyr.parent = origParent;
+          }
+
+          if (staggerFrames > 0) {
+            var shiftT = tk * staggerFrames * fd;
+            var origIn = newLyr.inPoint;
+            var origOut = newLyr.outPoint;
+            newLyr.startTime += shiftT;
+            newLyr.inPoint = origIn + shiftT;
+            newLyr.outPoint = Math.max(origIn + shiftT + fd, origOut);
+          }
+
+          createdLayers.push(newLyr);
+          totalCreated++;
+        }
+
+        // Order layers top-to-bottom cleanly above original/control null
+        for (var k = createdLayers.length - 1; k >= 0; k--) {
+          try { createdLayers[k].moveBefore(comp.layer(anchorRefIdx)); } catch (eMv) {}
+          createdLayers[k].selected = true;
+        }
+
+        meas.remove();
+        if (origMode === "delete") {
+          origLyr.remove();
+        } else if (origMode === "hide") {
+          origLyr.enabled = false;
+          origLyr.selected = false;
+        }
+      }
+
+      if (!totalCreated) return fail("No text tokens found to separate.");
+      return ok("Separated into " + totalCreated + " layer(s) (" + mode + ").", { created: totalCreated });
+    } catch (errSep) {
+      return fail("Separate text failed: " + errSep.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
+  function textGetBeatMarkers() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var times = [];
+    try {
+      var lyr = findAudioLayer(comp);
+      if (lyr) {
+        var mProp = lyr.property("ADBE Marker");
+        for (var i = 1; i <= mProp.numKeys; i++) times.push(mProp.keyTime(i));
+      }
+      if (!times.length && comp.markerProperty) {
+        for (var j = 1; j <= comp.markerProperty.numKeys; j++) times.push(comp.markerProperty.keyTime(j));
+      }
+    } catch (eM) {}
+    return ok("Found " + times.length + " marker(s).", { times: times });
+  }
+
+  function textBuildCaptions(specJson) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var spec = txParseSpec(specJson);
+    if (!spec || !spec.chunks || !spec.chunks.length) return fail("No caption chunks provided.");
+
+    var fd = comp.frameDuration > 0 ? comp.frameDuration : (1 / (comp.frameRate || 24));
+    var baseOffset = Number(spec.baseOffset) || 0;
+    var chunks = spec.chunks;
+    var styleSpec = spec.styleSpec || {};
+
+    // Check if user selected an existing TextLayer to act as caption typography template
+    var tplDoc = null;
+    var tplPos = [comp.width * 0.5, comp.height * 0.80];
+    try {
+      var sel = comp.selectedLayers;
+      for (var si = 0; si < sel.length; si++) {
+        if (sel[si] instanceof TextLayer) {
+          tplDoc = txGetDocumentProp(sel[si]).value;
+          tplPos = sel[si].property("ADBE Transform Group").property("ADBE Position").valueAtTime(comp.time, false);
+          break;
+        }
+      }
+    } catch (eTpl) {}
+
+    var beatTimes = [];
+    if (spec.snapBeats) {
+      try {
+        var aLyr = findAudioLayer(comp);
+        if (aLyr) {
+          var aMk = aLyr.property("ADBE Marker");
+          for (var bi = 1; bi <= aMk.numKeys; bi++) beatTimes.push(aMk.keyTime(bi));
+        }
+      } catch (eBt) {}
+    }
+
+    app.beginUndoGroup("Aether Text AI: Build Captions");
+    var created = 0;
+    try {
+      var firstCreated = null;
+      for (var i = 0; i < chunks.length; i++) {
+        var ch = chunks[i];
+        var txt = String(ch.text || "").replace(/\s+$/, "");
+        if (!txt) continue;
+
+        var sT = txSnapTime(Math.max(0, baseOffset + Number(ch.start || 0)), fd);
+        if (beatTimes.length) {
+          var bestDt = 0.14;
+          for (var b = 0; b < beatTimes.length; b++) {
+            var d = Math.abs(beatTimes[b] - sT);
+            if (d < bestDt) { bestDt = d; sT = txSnapTime(beatTimes[b], fd); }
+          }
+        }
+        var eT = txSnapTime(Math.max(sT + fd * 2, baseOffset + Number(ch.end || 0)), fd);
+        if (i + 1 < chunks.length) {
+          var nextStart = txSnapTime(Math.max(0, baseOffset + Number(chunks[i + 1].start || 0)), fd);
+          if (eT > nextStart && nextStart > sT + fd) eT = nextStart;
+        }
+
+        var lyr = comp.layers.addText(txt);
+        lyr.name = "CAP " + (i + 1) + " · " + txt.substring(0, 22);
+        lyr.startTime = sT;
+        lyr.inPoint = sT;
+        lyr.outPoint = eT;
+
+        var prop = txGetDocumentProp(lyr);
+        var doc = prop.value;
+        if (tplDoc) {
+          try { doc.font = tplDoc.font; } catch (eF0) {}
+          try { doc.fontSize = tplDoc.fontSize; } catch (eF1) {}
+          try { doc.fillColor = tplDoc.fillColor; } catch (eF2) {}
+          try { doc.applyStroke = tplDoc.applyStroke; doc.strokeColor = tplDoc.strokeColor; doc.strokeWidth = tplDoc.strokeWidth; } catch (eF3) {}
+          try { doc.justification = tplDoc.justification; } catch (eF4) {}
+        } else {
+          try { doc.fontSize = Math.max(24, Number(styleSpec.fontSize) || Math.round(comp.height * 0.056)); } catch (eS1) {}
+          try { doc.fillColor = hexToAeColor(styleSpec.fillColor || "#FFFFFF"); doc.applyFill = true; } catch (eS2) {}
+          if (styleSpec.strokeWidth > 0) {
+            try { doc.applyStroke = true; doc.strokeColor = hexToAeColor(styleSpec.strokeColor || "#000000"); doc.strokeWidth = Number(styleSpec.strokeWidth); } catch (eS3) {}
+          }
+          try { doc.justification = ParagraphJustification.CENTER_JUSTIFY; } catch (eS4) {}
+        }
+        doc.text = txt;
+        prop.setValue(doc);
+
+        var rectT = Math.min(eT - fd * 0.5, sT + fd);
+        var rect = lyr.sourceRectAtTime(rectT, false);
+        lyr.property("ADBE Transform Group").property("ADBE Anchor Point").setValue([
+          rect.left + rect.width * 0.5,
+          rect.top + rect.height * 0.5
+        ]);
+        lyr.property("ADBE Transform Group").property("ADBE Position").setValue(tplPos);
+
+        // Optional active-word Karaoke accent highlight via native Range Selector (Units=Index, Based On=Words)
+        if (spec.karaokeHighlight && ch.words && ch.words.length > 0) {
+          try {
+            var kGrp = lyr.property("ADBE Text Properties").property("ADBE Text Animators").addProperty("ADBE Text Animator");
+            kGrp.name = "Aether Karaoke Highlight";
+            var kProps = kGrp.property("ADBE Text Animator Properties");
+            var kFill = kProps.addProperty("ADBE Text Fill Color");
+            if (kFill) {
+              var kc = hexToAeColor(spec.accentColor || "#FF4D2A");
+              kFill.setValue([kc[0], kc[1], kc[2], 1]);
+            }
+            var kScl = kProps.addProperty("ADBE Text Scale 3D");
+            if (kScl) kScl.setValue([114, 114, 100]);
+
+            var kSel = kGrp.property("ADBE Text Selectors").addProperty("ADBE Text Selector");
+            var kAdv = kSel.property("ADBE Text Range Advanced");
+            if (kAdv) {
+              try { (kAdv.property("ADBE Text Range Units") || kAdv.property("Units")).setValue(2); } catch (eKU) {} // 2 = Index
+              try { (kAdv.property("ADBE Text Range Type2") || kAdv.property("Based On")).setValue(3); } catch (eKB) {} // 3 = Words
+            }
+            var kStart = kSel.property("ADBE Text Index Start") || kSel.property("Start");
+            var kEnd = kSel.property("ADBE Text Index End") || kSel.property("End");
+            if (kStart && kEnd) {
+              for (var wi = 0; wi < ch.words.length; wi++) {
+                var wt = txSnapTime(Math.max(sT, Math.min(eT - fd, baseOffset + Number(ch.words[wi].start || 0))), fd);
+                kStart.setValueAtTime(wt, wi);
+                kEnd.setValueAtTime(wt, wi + 1);
+              }
+              for (var ki = 1; ki <= kStart.numKeys; ki++) {
+                try { kStart.setInterpolationTypeAtKey(ki, KeyframeInterpolationType.HOLD, KeyframeInterpolationType.HOLD); } catch (eKH1) {}
+                try { kEnd.setInterpolationTypeAtKey(ki, KeyframeInterpolationType.HOLD, KeyframeInterpolationType.HOLD); } catch (eKH2) {}
+              }
+            }
+          } catch (eKar) {}
+        }
+
+        // Apply selected Text Animation Preset natively
+        if (spec.animSpec && spec.animSpec.preset && spec.animSpec.preset !== "none") {
+          txApplyAnimatorToLayer(lyr, spec.animSpec, comp);
+        }
+
+        // Optional static Shape Layer Pill Backdrop (zero per-frame expression overhead!)
+        if (spec.createBox) {
+          try {
+            var padX = Math.max(8, Number(spec.boxPadX) || 28);
+            var padY = Math.max(4, Number(spec.boxPadY) || 14);
+            var rad = Math.max(0, Number(spec.boxRadius) || 16);
+            var boxLyr = comp.layers.addShape();
+            boxLyr.name = "CAP BOX " + (i + 1);
+            boxLyr.startTime = sT;
+            boxLyr.inPoint = sT;
+            boxLyr.outPoint = eT;
+            var vecGrp = boxLyr.property("ADBE Root Vectors Group");
+            var grp = vecGrp.addProperty("ADBE Vector Group");
+            var rectSh = grp.property("ADBE Vectors Group").addProperty("ADBE Vector Shape - Rect");
+            (rectSh.property("ADBE Vector Rect Size") || rectSh.property("Size")).setValue([rect.width + padX * 2, rect.height + padY * 2]);
+            (rectSh.property("ADBE Vector Rect Roundness") || rectSh.property("Roundness")).setValue(rad);
+            var fillSh = grp.property("ADBE Vectors Group").addProperty("ADBE Vector Graphic - Fill");
+            var bc = hexToAeColor(spec.boxColor || "#0B0D14");
+            (fillSh.property("ADBE Vector Fill Color") || fillSh.property("Color")).setValue([bc[0], bc[1], bc[2], 1]);
+            boxLyr.property("ADBE Transform Group").property("ADBE Opacity").setValue(Math.max(10, Math.min(100, Number(spec.boxOpacity) || 84)));
+            boxLyr.property("ADBE Transform Group").property("ADBE Position").setValue(tplPos);
+            boxLyr.parent = lyr;
+            boxLyr.property("ADBE Transform Group").property("ADBE Position").setValue([rect.left + rect.width * 0.5, rect.top + rect.height * 0.5]);
+            boxLyr.moveAfter(lyr);
+          } catch (eBox) {}
+        }
+
+        if (!firstCreated) firstCreated = lyr;
+        created++;
+      }
+
+      return ok("Generated " + created + " caption layer(s) in composition.", { created: created });
+    } catch (errCap) {
+      return fail("Build captions failed: " + errCap.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
   function hexToAeColor(hexStr) {
     var s = String(hexStr || "").replace(/[^0-9a-fA-F]/g, "");
     if (s.length === 3) {
@@ -4822,14 +5795,25 @@ var Aether = (function () {
     }
   }
 
+  function parseEs3JsonArray(rawJson) {
+    if (typeof rawJson !== "string") return [];
+    var s = rawJson.replace(/^\s+|\s+$/g, "");
+    if (s.charAt(0) !== "[") return [];
+    try {
+      var parsed = eval("(" + s + ")");
+      return (parsed && parsed instanceof Array) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
   function applyGradientToLayer(hexListJson) {
     var comp = getActiveComp();
     if (!comp) return fail("Open an active composition first.");
     var sel = comp.selectedLayers;
     if (!sel || !sel.length) return fail("Select one or more layers to apply Gradient.");
 
-    var colors = [];
-    try { colors = JSON.parse(hexListJson); } catch (e) {}
+    var colors = parseEs3JsonArray(hexListJson);
     if (!colors || colors.length < 2) return fail("Gradient needs at least 2 colors.");
 
     app.beginUndoGroup("Aether Color AI: Apply Gradient");
@@ -4878,8 +5862,7 @@ var Aether = (function () {
   function applyPaletteNull(hexListJson, title) {
     var comp = getActiveComp();
     if (!comp) return fail("Open an active composition first.");
-    var colors = [];
-    try { colors = JSON.parse(hexListJson); } catch (e) {}
+    var colors = parseEs3JsonArray(hexListJson);
     if (!colors || !colors.length) return fail("No palette colors to create.");
 
     app.beginUndoGroup("Aether Color AI: Palette Null");
@@ -4997,6 +5980,11 @@ var Aether = (function () {
     textToFront: textToFront,
     textGetFonts: textGetFonts,
     textGetCompFonts: textGetCompFonts,
+    textSeparateLayer: textSeparateLayer,
+    textApplyAnimation: textApplyAnimation,
+    textRemoveAnimation: textRemoveAnimation,
+    textBuildCaptions: textBuildCaptions,
+    textGetBeatMarkers: textGetBeatMarkers,
     applyColorToLayer: applyColorToLayer,
     applyGradientToLayer: applyGradientToLayer,
     applyPaletteNull: applyPaletteNull,

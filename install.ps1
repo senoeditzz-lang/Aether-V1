@@ -1,5 +1,5 @@
 param(
-    [string]$TargetDir = "$env:LOCALAPPDATA\AetherCore",
+    [string]$TargetDir = "$env:LOCALAPPDATA\Aether",
     [string]$Repository = "senoeditzz-lang/Aether-V1",
     [string]$Branch = "main",
     [switch]$AddToPath,
@@ -28,7 +28,22 @@ try {
         New-Item -ItemType Directory -Path $stageHost -Force | Out-Null
 
         $rawBase = "https://raw.githubusercontent.com/$Repository/$Branch/host"
-        foreach ($fileName in @("install_core.ps1", "requirements.txt", "aether_cli.py", "core_deps.py", "aether_paths.py", "depth_normal_ai.py", "interp_ai.py", "roto_ai.py", "vocal_ai.py")) {
+        foreach ($fileName in @(
+            "install_core.ps1",
+            "requirements.txt",
+            "aether_cli.py",
+            "aether_paths.py",
+            "deadframe_ai.py",
+            "depth_normal_ai.py",
+            "hw_probe.py",
+            "interp_ai.py",
+            "media_tools.py",
+            "model_manager.py",
+            "pick_folder.ps1",
+            "roto_ai.py",
+            "share_tools.py",
+            "vocal_ai.py"
+        )) {
             $dst = Join-Path $stageHost $fileName
             try {
                 Invoke-WebRequest -Uri "$rawBase/$fileName" -OutFile $dst -UseBasicParsing -TimeoutSec 30

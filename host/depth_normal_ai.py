@@ -8,12 +8,14 @@ Streams 'PROGRESS:<pct>:<status>' lines for real-time CEP UI progress.
 import argparse
 import glob
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 
@@ -22,6 +24,7 @@ import numpy as np
 from PIL import Image
 
 from aether_paths import find_core_file, get_writable_core_dir
+from model_manager import get_hardware_profile
 
 # Keep all HuggingFace, Xet, Torch, Timm, Pip, and Temp caches strictly inside active Core (never C:\Users\...\.cache)
 _cache_root = get_writable_core_dir("cache")
@@ -303,6 +306,10 @@ def download_file_stream(url, dest_path, label, base_pct=5, span_pct=20):
     with urllib.request.urlopen(req, timeout=60) as resp:
         total = int(resp.headers.get("Content-Length") or 0)
         done = 0
+        t_start = time.monotonic()
+        t_last = t_start
+        bytes_last = 0
+        spd_mbps = 0.0
         with open(part, "wb") as out:
             while True:
                 chunk = resp.read(262144)
@@ -310,9 +317,23 @@ def download_file_stream(url, dest_path, label, base_pct=5, span_pct=20):
                     break
                 out.write(chunk)
                 done += len(chunk)
-                if total > 0:
-                    pct = base_pct + int(span_pct * min(1.0, done / float(total)))
-                    progress(pct, f"DOWNLOADING {label} ({done // (1024 * 1024)}/{max(1, total // (1024 * 1024))} MB)...")
+                now = time.monotonic()
+                dt_win = now - t_last
+                if dt_win >= 0.35 or (total > 0 and done >= total):
+                    if dt_win > 0.05:
+                        inst = ((done - bytes_last) / 1048576.0) / dt_win
+                        spd_mbps = inst if spd_mbps <= 0 else (0.65 * spd_mbps + 0.35 * inst)
+                        t_last = now
+                        bytes_last = done
+                    elif now - t_start > 0.05:
+                        spd_mbps = (done / 1048576.0) / (now - t_start)
+                    done_mb = done / 1048576.0
+                    if total > 0:
+                        tot_mb = max(0.1, total / 1048576.0)
+                        pct = base_pct + int(span_pct * min(1.0, done / float(total)))
+                        progress(pct, f"DOWNLOADING {label.upper()} ({done_mb:.1f} / {tot_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
+                    else:
+                        progress(base_pct, f"DOWNLOADING {label.upper()} ({done_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
     if os.path.exists(dest_path):
         os.remove(dest_path)
     os.replace(part, dest_path)
@@ -472,16 +493,73 @@ def ensure_model_downloaded(task, model_id, spec):
         ensure_backend_packages(backend, spec)
 
     code_dir = ensure_code_repo(spec)
+    has_weights = False
+    if os.path.isdir(model_dir):
+        for _r, _d, _fs in os.walk(model_dir):
+            if any(fn.endswith((".safetensors", ".bin", ".pth", ".pt", ".onnx")) for fn in _fs):
+                has_weights = True
+                break
+    code_ok = (not spec.get("code_name")) or (bool(code_dir) and os.path.isdir(code_dir))
 
-    if not os.path.exists(ready_file) or not ready_meta.get("deps_ok"):
-        if not os.path.exists(ready_file):
+    if not os.path.exists(ready_file) or not ready_meta.get("deps_ok") or not has_weights or not code_ok:
+        if not os.path.exists(ready_file) or not has_weights:
             progress(18, f"DOWNLOADING {spec['name'].upper()} WEIGHTS...")
             from huggingface_hub import snapshot_download
+
+            class _HfTqdm:
+                def __init__(self, *a, **kw):
+                    self.total = int(kw.get("total") or 0)
+                    self.n = int(kw.get("initial") or 0)
+                    self._t0 = time.monotonic()
+                    self._tlast = self._t0
+                    self._blast = self.n
+                    self._spd = 0.0
+                    self._desc = str(kw.get("desc") or spec["name"]).strip()
+                    self._disabled = bool(kw.get("disable", False))
+
+                def update(self, n=1):
+                    self.n += n
+                    if self._disabled or self.total < 1048576:
+                        return
+                    now = time.monotonic()
+                    dt = now - self._tlast
+                    if dt >= 0.4 or self.n >= self.total:
+                        if dt > 0.05:
+                            inst = ((self.n - self._blast) / 1048576.0) / dt
+                            self._spd = inst if self._spd <= 0 else (0.65 * self._spd + 0.35 * inst)
+                            self._tlast = now
+                            self._blast = self.n
+                        elif now - self._t0 > 0.05:
+                            self._spd = (self.n / 1048576.0) / (now - self._t0)
+                        done_mb = self.n / 1048576.0
+                        tot_mb = max(0.1, self.total / 1048576.0)
+                        pct = 12 + int(10 * min(1.0, self.n / float(self.total)))
+                        lbl = spec["name"].upper()
+                        progress(pct, f"DOWNLOADING {lbl} ({done_mb:.1f} / {tot_mb:.1f} MB · {self._spd:.1f} MB/s)...")
+
+                def close(self):
+                    pass
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    self.close()
+
+                @classmethod
+                def get_lock(cls):
+                    return None
+
+                @classmethod
+                def set_lock(cls, lock):
+                    pass
+
             snapshot_download(
                 repo_id=spec["repo"],
                 local_dir=model_dir,
                 cache_dir=os.path.join(_cache_root, "huggingface", "hub"),
                 local_dir_use_symlinks=False,
+                tqdm_class=_HfTqdm,
             )
         with open(ready_file, "w", encoding="utf-8") as fh:
             json.dump({"id": model_id, "task": task, "repo": spec["repo"], "deps_ok": True}, fh)
@@ -551,56 +629,77 @@ def _read_exact(stream, n_bytes):
 
 
 def iter_stream_chunks(ffmpeg_exe, video_path, frames_dir, start_s, dur_s, target_w, target_h, fps, chunk_size):
+    hw = get_hardware_profile()
+    ff_thr = str(hw["ff_threads"])
+    use_nvdec = (os.environ.get("AETHER_DECODE_METHOD", "cpu") or "cpu").lower() == "nvdec"
     if frames_dir and os.path.isdir(frames_dir):
-        cmd = [
-            ffmpeg_exe, "-hide_banner", "-loglevel", "error",
+        cmds = [[
+            ffmpeg_exe, "-hide_banner", "-loglevel", "error", "-threads", ff_thr,
             "-framerate", f"{fps:.6f}", "-i", os.path.join(frames_dir, "f_%06d.png"),
-            "-vf", f"scale={target_w}:{target_h}:flags=lanczos",
+            "-vf", f"scale={target_w}:{target_h}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:out_range=pc",
             "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
-        ]
+        ]]
     else:
-        cmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error"]
+        tail = []
         if start_s and start_s > 0.0005:
-            cmd += ["-ss", f"{start_s:.6f}"]
-        cmd += ["-i", video_path]
+            tail += ["-ss", f"{start_s:.6f}"]
+        tail += ["-i", video_path]
         if dur_s and dur_s > 0:
-            cmd += ["-t", f"{dur_s:.6f}"]
-        cmd += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:out_range=pc", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+            tail += ["-t", f"{dur_s:.6f}"]
+        tail += ["-vf", f"scale={target_w}:{target_h}:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:out_range=pc", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+        cpu_cmd = [ffmpeg_exe, "-hide_banner", "-loglevel", "error", "-threads", ff_thr] + tail
+        if use_nvdec and not str(video_path).lower().endswith(".mov"):
+            cmds = [[ffmpeg_exe, "-hide_banner", "-loglevel", "error", "-hwaccel", "cuda"] + tail, cpu_cmd]
+        else:
+            cmds = [cpu_cmd]
 
-    dec = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     frame_bytes = target_w * target_h * 3
-    try:
-        while True:
-            buf = []
-            for _ in range(chunk_size):
-                raw = _read_exact(dec.stdout, frame_bytes)
-                if len(raw) < frame_bytes:
-                    break
-                buf.append(np.frombuffer(raw, dtype=np.uint8).reshape(target_h, target_w, 3))
-            if not buf:
-                break
-            yield np.stack(buf, axis=0)
-    finally:
+    for attempt_idx, cmd in enumerate(cmds):
+        dec = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        yielded = 0
         try:
-            dec.stdout.close()
-        except Exception:
-            pass
-        err = dec.stderr.read().decode(errors="ignore")
-        dec.wait()
-        if dec.returncode != 0 and err:
+            while True:
+                buf = []
+                for _ in range(chunk_size):
+                    raw = _read_exact(dec.stdout, frame_bytes)
+                    if len(raw) < frame_bytes:
+                        break
+                    buf.append(np.frombuffer(raw, dtype=np.uint8).reshape(target_h, target_w, 3))
+                if not buf:
+                    break
+                yielded += len(buf)
+                yield np.stack(buf, axis=0)
+        finally:
+            try:
+                dec.stdout.close()
+            except Exception:
+                pass
+            err = dec.stderr.read().decode(errors="ignore")
+            rc = dec.wait()
+        if yielded > 0:
+            if rc != 0 and err:
+                raise RuntimeError(err)
+            return
+        if attempt_idx + 1 < len(cmds):
+            continue
+        if rc != 0 and err:
             raise RuntimeError(err)
 
 
 class PassStreamWriter:
-    def __init__(self, ffmpeg_exe, task, out_path, fps, w, h, bit_depth="16bit", strength="medium", out_w=None, out_h=None):
+    def __init__(self, ffmpeg_exe, task, out_path, fps, w, h, bit_depth="16bit", strength="medium", out_w=None, out_h=None, invert=False, smooth=True, flip_y=False):
         self.task = task
         self.is_16 = (task == "depth" and bit_depth == "16bit")
         self.scale_xy = {"soft": 0.65, "medium": 1.0, "sharp": 1.5}.get(strength, 1.0)
+        self.invert = bool(invert)
+        self.smooth = bool(smooth)
+        self.flip_y = bool(flip_y)
         self.lo = None
         self.hi = None
 
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         in_pix = "rgb48le" if self.is_16 else "rgb24"
+        ff_thr = str(get_hardware_profile()["ff_threads"])
         enc_codec = (os.environ.get("AETHER_ENCODE_CODEC", "x264") or "x264").lower()
         use_prores = out_path.lower().endswith(".mov") or enc_codec == "prores"
         if use_prores:
@@ -610,9 +709,9 @@ class PassStreamWriter:
                 has_aw = "prores_aw" in enc_out
             except Exception:
                 has_aw = False
-            vcodec = ["-c:v", "prores_aw" if has_aw else "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]
+            vcodec = ["-c:v", "prores_aw" if has_aw else "prores_ks", "-profile:v", "3", "-threads", ff_thr, "-pix_fmt", "yuv422p10le"]
         elif enc_codec == "x265":
-            vcodec = ["-c:v", "libx265", "-crf", "10", "-preset", "fast", "-pix_fmt", "yuv420p10le" if self.is_16 else "yuv420p"]
+            vcodec = ["-c:v", "libx265", "-crf", "10", "-preset", "fast", "-threads", ff_thr, "-pix_fmt", "yuv420p10le" if self.is_16 else "yuv420p"]
         elif enc_codec == "nvenc_hevc":
             vcodec = ["-c:v", "hevc_nvenc", "-preset", "p2", "-rc", "vbr", "-cq", "10", "-b:v", "0", "-pix_fmt", "p010le" if self.is_16 else "yuv420p"]
         elif enc_codec == "nvenc_h264":
@@ -622,7 +721,7 @@ class PassStreamWriter:
         elif enc_codec == "qsv":
             vcodec = ["-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "12", "-pix_fmt", "nv12"]
         else:
-            vcodec = ["-c:v", "libx264", "-crf", "10", "-preset", "fast", "-pix_fmt", "yuv420p"]
+            vcodec = ["-c:v", "libx264", "-crf", "10", "-preset", "fast", "-threads", ff_thr, "-pix_fmt", "yuv420p"]
 
         vf_args = []
         if out_w and out_h and (out_w != w or out_h != h):
@@ -641,13 +740,15 @@ class PassStreamWriter:
         if self.task == "depth":
             cur_lo = float(np.percentile(arr, 0.5))
             cur_hi = float(np.percentile(arr, 99.5))
-            if self.lo is None:
+            if not self.smooth or self.lo is None:
                 self.lo, self.hi = cur_lo, cur_hi
             else:
                 self.lo = 0.88 * self.lo + 0.12 * cur_lo
                 self.hi = 0.88 * self.hi + 0.12 * cur_hi
             denom = max(1e-6, self.hi - self.lo)
             norm = np.clip(np.nan_to_num((arr - self.lo) / denom, nan=0.0, posinf=1.0, neginf=0.0), 0.0, 1.0)
+            if self.invert:
+                norm = 1.0 - norm
             if self.is_16:
                 g16 = (norm * 65535.0 + 0.5).astype(np.uint16)
                 self.proc.stdin.write(np.stack([g16, g16, g16], axis=-1).tobytes())
@@ -656,6 +757,8 @@ class PassStreamWriter:
                 self.proc.stdin.write(np.stack([g8, g8, g8], axis=-1).tobytes())
         else:
             nrm = arr.copy()
+            if self.flip_y:
+                nrm[..., 1] = -nrm[..., 1]
             if abs(self.scale_xy - 1.0) > 1e-3:
                 nrm[..., 0] *= self.scale_xy
                 nrm[..., 1] *= self.scale_xy
@@ -696,9 +799,9 @@ def _cuda_amp_ctx():
     return nullcontext()
 
 
-def _make_tile_grid_and_window(h, w, tile_sz):
-    """50%-overlap tile grid with true zero-edge raised-cosine window (no box seams)."""
-    stride = max(64, tile_sz // 2)
+def _make_tile_grid_and_window(h, w, tile_sz, stride_frac=0.68):
+    """Overlapping tile grid with raised-cosine feather window (balanced speed + zero box seams)."""
+    stride = max(64, int(tile_sz * stride_frac))
     ys = list(range(0, max(1, h - tile_sz + 1), stride))
     xs = list(range(0, max(1, w - tile_sz + 1), stride))
     if ys[-1] + tile_sz < h:
@@ -800,6 +903,77 @@ def _depth_to_normal(d_map, out_w, out_h, bevel_gain):
     return np.stack([nx / mag, ny / mag, nz / mag], axis=-1)
 
 
+class _SafeOnnxSession:
+    """GPU-first ONNX session with automatic CPU recovery on DirectML crashes or silent zero-tensor outputs."""
+
+    def __init__(self, model_path, tag="ONNX", allow_dml=True):
+        from model_manager import create_onnx_session, ensure_onnxruntime, get_hardware_profile
+        self.model_path = model_path
+        self.tag = tag
+        if not allow_dml:
+            ort = ensure_onnxruntime(tag)
+            ort.set_default_logger_severity(3)
+            if "CUDAExecutionProvider" in set(ort.get_available_providers()):
+                self.sess, self.ort = create_onnx_session(model_path, tag=tag)
+            else:
+                # Some 5D temporal ONNX graphs (e.g. VDA) silently zero-out or TDR on DirectML; run optimized CPU instead
+                hw = get_hardware_profile()
+                so = ort.SessionOptions()
+                so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                so.intra_op_num_threads = hw["ort_threads"]
+                so.inter_op_num_threads = 1
+                self.sess = ort.InferenceSession(model_path, sess_options=so, providers=["CPUExecutionProvider"])
+                self.ort = ort
+        else:
+            self.sess, self.ort = create_onnx_session(model_path, tag=tag)
+        provs = self.sess.get_providers()
+        self.on_cpu = (provs == ["CPUExecutionProvider"])
+
+    def _switch_to_cpu(self, reason="GPU BUSY"):
+        from model_manager import get_hardware_profile
+        hw = get_hardware_profile()
+        try:
+            del self.sess
+        except Exception:
+            pass
+        so = self.ort.SessionOptions()
+        so.graph_optimization_level = self.ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        so.intra_op_num_threads = hw["ort_threads"]
+        so.inter_op_num_threads = 1
+        self.sess = self.ort.InferenceSession(self.model_path, sess_options=so, providers=["CPUExecutionProvider"])
+        self.on_cpu = True
+        progress(22, f"{self.tag}: {reason} — CONTINUING ON CPU...")
+
+    def get_inputs(self):
+        return self.sess.get_inputs()
+
+    def get_outputs(self):
+        return self.sess.get_outputs()
+
+    def run(self, output_names, feed):
+        try:
+            outs = self.sess.run(output_names, feed)
+            # Detect DirectML silent all-zero/constant kernel failure when input is non-constant
+            if (not self.on_cpu) and outs and getattr(outs[0], "size", 0) > 64:
+                first_out = outs[0].astype(np.float32, copy=False)
+                if not np.isfinite(first_out).all() or float(first_out.max() - first_out.min()) < 1e-6:
+                    first_in = next(iter(feed.values()))
+                    if getattr(first_in, "size", 0) > 64 and float(first_in.max() - first_in.min()) > 1e-4:
+                        self._switch_to_cpu("DIRECTML DEGENERATE OUTPUT")
+                        return self.sess.run(output_names, feed)
+            return outs
+        except Exception as exc:
+            err_s = str(exc)
+            is_dml_err = any(
+                tok in err_s
+                for tok in ("887A0006", "887A0005", "8007000E", "Dml", "DML", "DEVICE_HUNG", "DEVICE_REMOVED")
+            )
+            if self.on_cpu or not is_dml_err:
+                raise
+            self._switch_to_cpu("GPU BUSY")
+            return self.sess.run(output_names, feed)
+
+
 def _run_da2_single(rgb_u8, tw, th, sess, in_name, in_dtype, mean, std):
     im = Image.fromarray(rgb_u8).resize((tw, th), Image.BICUBIC)
     x = (np.asarray(im, dtype=np.float32) / 255.0 - mean) / std
@@ -838,9 +1012,8 @@ def _run_da2_tiled(rgb_u8, sess, in_name, in_dtype, mean, std, tile_sz=518, out_
 def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram_cfg):
     backend = spec["backend"]
     if backend in ("onnx_da2", "onnx_da2_normal"):
-        from model_manager import create_onnx_session
         vram_gb = vram_cfg.get("limit_gb", 8)
-        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="DEPTH/NORMAL AI")
+        sess = _SafeOnnxSession(os.path.join(model_dir, "model.onnx"), tag="DEPTH/NORMAL AI")
         in_name = sess.get_inputs()[0].name
         in_dtype = np.float16 if ("float16" in str(sess.get_inputs()[0].type).lower()) else np.float32
         mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -863,7 +1036,8 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         def infer(chunk):
             res = []
             for i in range(chunk.shape[0]):
-                pred = _run_da2_single(chunk[i], hi_w, hi_h, sess, in_name, in_dtype, mean, std)
+                rgb = chunk[i]
+                pred = _run_da2_single(rgb, hi_w, hi_h, sess, in_name, in_dtype, mean, std)
                 d_map = resize_map(pred, out_w, out_h)
                 if backend == "onnx_da2_normal":
                     res.append(_depth_to_normal(d_map, out_w, out_h, bevel_gain))
@@ -874,8 +1048,7 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         return 1, infer
 
     if backend == "onnx_metric3d":
-        from model_manager import create_onnx_session
-        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="METRIC3D ONNX")
+        sess = _SafeOnnxSession(os.path.join(model_dir, "model.onnx"), tag="METRIC3D ONNX")
         in_meta = sess.get_inputs()[0]
         in_name = in_meta.name
         in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
@@ -921,9 +1094,9 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         return 1, infer
 
     if backend == "onnx_vda":
-        from model_manager import create_onnx_session
         vram_gb = vram_cfg.get("limit_gb", 8)
-        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="VDA ONNX")
+        # Video Depth Anything 5D temporal attention fails / zeros on DirectML; use CUDA if present else multi-thread CPU
+        sess = _SafeOnnxSession(os.path.join(model_dir, "model.onnx"), tag="VDA ONNX", allow_dml=False)
         in_meta = sess.get_inputs()[0]
         in_name = in_meta.name
         in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
@@ -965,8 +1138,7 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         return req_t, infer
 
     if backend == "onnx_da3":
-        from model_manager import create_onnx_session
-        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="DA3 ONNX")
+        sess = _SafeOnnxSession(os.path.join(model_dir, "model.onnx"), tag="DA3 ONNX")
         in_meta = sess.get_inputs()[0]
         in_name = in_meta.name
         in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
@@ -995,8 +1167,7 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         return 1, infer
 
     if backend == "onnx_moge2":
-        from model_manager import create_onnx_session
-        sess, _ = create_onnx_session(os.path.join(model_dir, "model.onnx"), tag="MOGE2 ONNX")
+        sess = _SafeOnnxSession(os.path.join(model_dir, "model.onnx"), tag="MOGE2 ONNX")
         in_meta = sess.get_inputs()[0]
         in_name = in_meta.name
         in_dtype = np.float16 if ("float16" in str(in_meta.type).lower()) else np.float32
@@ -1522,7 +1693,7 @@ def load_backend_with_auto_deps(task, model_dir, code_dir, spec, fps, w, h, vram
                 return [_run_tiled_generic(chunk[i], single_fn, tile_sz=prop_tile, out_w=w, out_h=h) for i in range(chunk.shape[0])]
             return base_infer(chunk)
         return 1, wrapped_infer
-    if backend in ("onnx_vda", "vda", "depthcrafter", "normalcrafter"):
+    if backend in ("vda", "depthcrafter", "normalcrafter"):
         def wrapped_vid_infer(chunk):
             if max(w, h) > 640:
                 return _run_tiled_video_chunk(chunk, base_infer, tile_sz=prop_tile, out_w=w, out_h=h)
@@ -1546,6 +1717,9 @@ def main():
     ap.add_argument("--bit-depth", default="16bit")
     ap.add_argument("--strength", default="medium")
     ap.add_argument("--res-div", type=int, default=1, choices=[1, 2, 3, 4])
+    ap.add_argument("--invert", type=int, default=0)
+    ap.add_argument("--smooth", type=int, default=1)
+    ap.add_argument("--flip-y", type=int, default=0)
     ap.add_argument("--vram-limit-gb", type=int, default=-1)
     args = ap.parse_args()
 
@@ -1586,7 +1760,21 @@ def main():
     progress(20, f"LOADING {spec['name'].upper()} INTO VRAM...")
     chunk_size, infer_fn = load_backend_with_auto_deps(args.task, model_dir, code_dir, spec, fps, infer_w, infer_h, vram_cfg)
 
-    writer = PassStreamWriter(ffmpeg_exe, args.task, args.output, fps, infer_w, infer_h, args.bit_depth, args.strength, out_w=w, out_h=h)
+    writer = PassStreamWriter(
+        ffmpeg_exe,
+        args.task,
+        args.output,
+        fps,
+        infer_w,
+        infer_h,
+        args.bit_depth,
+        args.strength,
+        out_w=w,
+        out_h=h,
+        invert=bool(args.invert),
+        smooth=bool(args.smooth),
+        flip_y=bool(args.flip_y),
+    )
     done_frames = 0
     try:
         for chunk in iter_stream_chunks(ffmpeg_exe, args.input, args.frames_dir, args.start, args.dur, infer_w, infer_h, fps, chunk_size):
@@ -1600,6 +1788,13 @@ def main():
             else:
                 progress(60, f"{spec['name'].upper()} · {done_frames} FRAMES")
             del chunk, outputs
+            if vram_cfg.get("limit_gb", 0) <= 4 and "torch" in sys.modules:
+                try:
+                    tmod = sys.modules["torch"]
+                    if tmod.cuda.is_available():
+                        tmod.cuda.empty_cache()
+                except Exception:
+                    pass
     finally:
         writer.close()
 

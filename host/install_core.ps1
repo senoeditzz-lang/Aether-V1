@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$TargetDir,
@@ -32,7 +32,7 @@ function Emit-Step {
         [string]$Detail = ""
     )
     $clamped = [Math]::Max(0, [Math]::Min(100, $Pct))
-    Write-Output ("STEP:{0}:{1}:{2}" -f $clamped, $Label, $Detail)
+    [Console]::Out.WriteLine(("STEP:{0}:{1}:{2}" -f $clamped, $Label, $Detail))
 }
 
 function Emit-Log {
@@ -40,7 +40,7 @@ function Emit-Log {
     if ($null -ne $Message) {
         $txt = [string]$Message
         if ($txt.Trim().Length -gt 0) {
-            Write-Output ("LOG:" + $txt.TrimEnd())
+            [Console]::Out.WriteLine(("LOG:" + $txt.TrimEnd()))
         }
     }
 }
@@ -142,18 +142,26 @@ function Invoke-FileDownload {
             [long]$done = 0
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
             $lastEmitMs = 0
+            $lastBytes = 0
+            [double]$spdMbps = 0.0
             while (($read = $inStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
                 $outStream.Write($buffer, 0, $read)
                 $done += $read
                 $elapsedMs = $sw.ElapsedMilliseconds
-                if ($SpanPct -gt 0 -and ($elapsedMs - $lastEmitMs) -ge 450) {
+                if ($SpanPct -gt 0 -and ($elapsedMs - $lastEmitMs) -ge 380) {
+                    $dtSec = ($elapsedMs - $lastEmitMs) / 1000.0
+                    if ($dtSec -gt 0.05) {
+                        $inst = (($done - $lastBytes) / 1MB) / $dtSec
+                        $spdMbps = if ($spdMbps -le 0) { $inst } else { (0.65 * $spdMbps + 0.35 * $inst) }
+                    }
                     $lastEmitMs = $elapsedMs
+                    $lastBytes = $done
                     if ($total -gt 0) {
                         $frac = [Math]::Min(1.0, $done / [double]$total)
                         $curPct = [int]($BasePct + ($SpanPct * $frac))
-                        Emit-Step $curPct $Label ("{0} / {1}" -f (Format-Size $done), (Format-Size $total))
+                        Emit-Step $curPct $Label ("{0} / {1} · {2:N1} MB/s" -f (Format-Size $done), (Format-Size $total), $spdMbps)
                     } else {
-                        Emit-Step $BasePct $Label (Format-Size $done)
+                        Emit-Step $BasePct $Label ("{0} · {1:N1} MB/s" -f (Format-Size $done), $spdMbps)
                     }
                 }
             }
@@ -323,7 +331,7 @@ function Update-VenvPaths {
         elseif ($ln -match '^\s*executable\s*=') { $out += "executable = $pyExe" }
         else { $out += $ln }
     }
-    [System.IO.File]::WriteAllText($pyvenv, ($out -join "`r`n") + "`r`n", [System.Text.Encoding]::UTF8)
+    [System.IO.File]::WriteAllText($pyvenv, ($out -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Try-InstallFromReleaseManifest {
@@ -459,7 +467,7 @@ try {
             coreDir = $TargetDir
             installedAt = $nowIso
         }
-        [System.IO.File]::WriteAllText((Join-Path $TargetDir ".aether_core.json"), ($markerObj | ConvertTo-Json -Depth 4) + "`n", [System.Text.Encoding]::UTF8)
+        [System.IO.File]::WriteAllText((Join-Path $TargetDir ".aether_core.json"), ($markerObj | ConvertTo-Json -Depth 4) + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
         $cfgObj = @{
             scope = "user"
@@ -471,12 +479,12 @@ try {
         }
         $cfgJson = ($cfgObj | ConvertTo-Json -Depth 4) + "`n"
         try {
-            [System.IO.File]::WriteAllText((Join-Path $ExtDir "core_location.json"), $cfgJson, [System.Text.Encoding]::UTF8)
+            [System.IO.File]::WriteAllText((Join-Path $ExtDir "core_location.json"), $cfgJson, (New-Object System.Text.UTF8Encoding($false)))
         } catch {
             $fallbackPtr = Join-Path (Join-Path ($env:LOCALAPPDATA) "Aether") "core_location.json"
             $fbParent = Split-Path -Parent $fallbackPtr
             if (-not (Test-Path -LiteralPath $fbParent)) { New-Item -ItemType Directory -Path $fbParent -Force | Out-Null }
-            [System.IO.File]::WriteAllText($fallbackPtr, $cfgJson, [System.Text.Encoding]::UTF8)
+            [System.IO.File]::WriteAllText($fallbackPtr, $cfgJson, (New-Object System.Text.UTF8Encoding($false)))
         }
 
         Emit-Step 95 "Cleaning Up Previous Core Folder" $PreviousCoreDir
@@ -513,7 +521,13 @@ try {
 
     $bundleVersion = $null
     if (-not $SkipReleaseBundle -and ($Mode -in @("Install", "Reinstall", "Update"))) {
-        $bundleVersion = Try-InstallFromReleaseManifest -CoreRoot $TargetDir -TempDir $tempRoot -RepoSlug $Repository
+        $rawVer = Try-InstallFromReleaseManifest -CoreRoot $TargetDir -TempDir $tempRoot -RepoSlug $Repository
+        if ($rawVer -is [System.Array]) {
+            $rawVer = @($rawVer | Where-Object { $_ -and ([string]$_) -notmatch '^(STEP|LOG|DONE_CORE):' }) | Select-Object -Last 1
+        }
+        if ($rawVer) {
+            $bundleVersion = [string]$rawVer
+        }
     }
 
     $venvDir = Join-Path $TargetDir "venv"
@@ -658,7 +672,7 @@ try {
     Write-CoreCliLaunchers -CoreRoot $TargetDir -ExtRoot $ExtDir
 
     $markerPath = Join-Path $TargetDir ".aether_core.json"
-    [System.IO.File]::WriteAllText($markerPath, ($markerObj | ConvertTo-Json -Depth 4) + "`n", [System.Text.Encoding]::UTF8)
+    [System.IO.File]::WriteAllText($markerPath, ($markerObj | ConvertTo-Json -Depth 4) + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
     $cfgObj = @{
         scope = "user"
@@ -670,14 +684,14 @@ try {
     }
     $cfgJson = ($cfgObj | ConvertTo-Json -Depth 4) + "`n"
     try {
-        [System.IO.File]::WriteAllText((Join-Path $ExtDir "core_location.json"), $cfgJson, [System.Text.Encoding]::UTF8)
+        [System.IO.File]::WriteAllText((Join-Path $ExtDir "core_location.json"), $cfgJson, (New-Object System.Text.UTF8Encoding($false)))
     } catch {
         $fallbackPtr = Join-Path (Join-Path ($env:LOCALAPPDATA) "Aether") "core_location.json"
         $fbParent = Split-Path -Parent $fallbackPtr
         if (-not (Test-Path -LiteralPath $fbParent)) {
             New-Item -ItemType Directory -Path $fbParent -Force | Out-Null
         }
-        [System.IO.File]::WriteAllText($fallbackPtr, $cfgJson, [System.Text.Encoding]::UTF8)
+        [System.IO.File]::WriteAllText($fallbackPtr, $cfgJson, (New-Object System.Text.UTF8Encoding($false)))
     }
 
     if ($DeletePrevious -and -not [string]::IsNullOrWhiteSpace($PreviousCoreDir) -and ($PreviousCoreDir.ToLowerInvariant() -ne $TargetDir.ToLowerInvariant())) {

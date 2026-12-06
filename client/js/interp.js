@@ -206,6 +206,7 @@
         if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
           spawnOpts.env = window.AetherCore.getSpawnEnv();
         }
+        if (window.AetherDlModal) window.AetherDlModal.reset();
         var child = nodeCp.spawn(pyExe, args, spawnOpts);
         self.childProc = child;
 
@@ -221,15 +222,18 @@
               var rawPct = parseInt(m[1], 10);
               var uiPct = Math.round(18 + rawPct * 0.79);
               onProgress(Math.min(97, uiPct), m[2]);
+              if (window.AetherDlModal) window.AetherDlModal.handleProgressLine(rawPct, m[2], "DOWNLOADING RIFE MODEL");
             }
           }
         });
         child.stderr.on("data", function (chunk) { errLog += chunk.toString(); });
         child.on("error", function (err) {
+          if (window.AetherDlModal) window.AetherDlModal.hide();
           cleanupPreRender();
           failOut("Spawn failed: " + err.message);
         });
         child.on("close", function (code) {
+          if (window.AetherDlModal) window.AetherDlModal.hide();
           self.childProc = null;
           cleanupPreRender();
           if (self.aborted) {

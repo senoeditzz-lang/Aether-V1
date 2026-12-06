@@ -414,6 +414,17 @@
     base.AETHER_BIT_DEPTH = String(getBitDepth());
     base.AETHER_DECODE_METHOD = getDecodeMethod();
     base.AETHER_ENCODE_CODEC = getEncodeCodec();
+    if (nodeOs) {
+      try {
+        if (typeof nodeOs.cpus === "function") {
+          var cpuList = nodeOs.cpus();
+          if (cpuList && cpuList.length) base.AETHER_CPU_THREADS = String(cpuList.length);
+        }
+        if (typeof nodeOs.totalmem === "function") {
+          base.AETHER_RAM_GB = String(Math.round((nodeOs.totalmem() / (1024 * 1024 * 1024)) * 10) / 10);
+        }
+      } catch (eHw) {}
+    }
     if (extraEnv && typeof extraEnv === "object") {
       Object.assign(base, extraEnv);
     }

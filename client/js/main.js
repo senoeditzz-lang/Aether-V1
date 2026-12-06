@@ -58,8 +58,21 @@
     star:     '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>',
     plus:     '<path d="M12 5v14M5 12h14"/>',
     home:     '<path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>',
-    lock:     '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-    roto:     '<circle cx="12" cy="12" r="8" stroke-dasharray="3.5 2.5"/><path d="M9 12.2l2 2 4.5-4.8" />'
+    roto:     '<circle cx="12" cy="12" r="8" stroke-dasharray="3.5 2.5"/><path d="M9 12.2l2 2 4.5-4.8" />',
+    workspace:'<rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/>',
+    sparkles: '<path d="M12 2.5l2.3 6.7 6.7 2.3-6.7 2.3L12 20.5l-2.3-6.7L3 11.5l6.7-2.3Z" fill="currentColor" fill-opacity="0.16"/><path d="M12 2.5l2.3 6.7 6.7 2.3-6.7 2.3L12 20.5l-2.3-6.7L3 11.5l6.7-2.3Z"/>',
+    layers:   '<polygon points="12 3 21 7.5 12 12 3 7.5" fill="currentColor" fill-opacity="0.16"/><polygon points="12 3 21 7.5 12 12 3 7.5"/><path d="M3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"/>',
+    curve:    '<path d="M4 19C9.5 19 8.5 5 20 5"/><circle cx="8.5" cy="14" r="1.8" fill="currentColor"/><circle cx="15.5" cy="9" r="1.8" fill="currentColor"/>',
+    palette:  '<circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="14" cy="9" r="1.3" fill="currentColor"/><circle cx="15.5" cy="13.5" r="1.3" fill="currentColor"/><circle cx="10.5" cy="15.2" r="1.3" fill="currentColor"/>',
+    captions: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 13h4M13 13h4M7 16h6"/>',
+    upload:   '<path d="M12 15.5V4M7.5 8.5L12 4l4.5 4.5M4 19.5h16"/>',
+    sequence: '<rect x="3" y="4.5" width="8" height="3.2" rx="1"/><rect x="7.5" y="10.4" width="9" height="3.2" rx="1"/><rect x="12" y="16.3" width="9" height="3.2" rx="1"/>',
+    check:    '<polyline points="4.5 12.5 9.5 17.5 19.5 6.5"/>',
+    split:    '<path d="M12 4v16M4 7h4.5M4 12h4.5M4 17h4.5M15.5 7H20M15.5 12H20M15.5 17H20"/>',
+    scissors: '<path d="M4 4l16 16M4 20l16-16M8 8l4-4m-4 0l-4-4M16 16l4 4m-4 0l-4 4"/>',
+    search:   '<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>',
+    repeat:   '<path d="M4 12v-1a4 4 0 0 1 4-4h3M20 12v1a4 4 0 0 1-4 4h-3"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>'
   };
 
   // Optional classic 7x7 Dot-Matrix Icon Bitmaps
@@ -112,9 +125,21 @@
     star:     ["0001000","0011100","0111110","0011100","0111110","0011100","0001000"],
     plus:     ["0000100","0000100","0000100","1111111","0000100","0000100","0000100"],
     home:     ["0001000","0011100","0111110","0101010","0101010","0001000","0001000"],
-    lock:     ["0001110","0010001","0010001","0111110","0111110","0111110","0111110"],
-    shield:   ["0111110","1000001","1001001","1001001","1001001","0111110","0001000"],
-    roto:     ["0111110","1000001","1001001","1011101","1001001","1000001","0111110"]
+    roto:     ["0111110","1000001","1001001","1011101","1001001","1000001","0111110"],
+    workspace:["1110111","1110111","1110111","0000000","1110111","1110111","1110111"],
+    sparkles: ["0001000","0011100","0101010","1110111","0101010","0011100","0001000"],
+    layers:   ["0011100","0100010","1111111","0000000","1111111","0000000","1111111"],
+    curve:    ["0000111","0001000","0011100","0001000","0001000","1110000","0000000"],
+    palette:  ["0111110","1010101","1000001","1010011","1001001","0111110","0000000"],
+    captions: ["1111111","1000001","1000001","1011011","1011101","1000001","1111111"],
+    upload:   ["1111111","0011100","0101010","1001001","0001000","0001000","0001000"],
+    sequence: ["1111000","0000000","0011110","0000000","0001111","0000000","0000000"],
+    check:    ["0000000","0000001","0000010","1000100","0101000","0010000","0000000"],
+    split:    ["1101011","0001000","1101011","0001000","1101011","0001000","1101011"],
+    scissors: ["1000001","0100010","0010100","0001000","0010100","0100010","1000001"],
+    search:   ["0011100","0100010","1000001","1000001","1000011","0100110","0011100"],
+    repeat:   ["0001000","0011100","0110010","1011001","1101100","1000010","0100110"],
+    settings: ["0011100","0101010","1010101","1010101","1010101","0101010","0011100"]
   };
 
   function makeIconSVG(name) {
@@ -154,6 +179,16 @@
   // Base Surface Palettes
   var SURFACE_THEMES = [
     {
+      id: "vision_warm", name: "Vision Warm", swatch: "#292431",
+      bg: "22, 20, 26", s1: "38, 34, 46", s2: "52, 47, 63", s3: "68, 62, 82", well: "14, 12, 18",
+      ivory: "#FFFFFF", dim: "#CAC6D2", muted: "#8C8798"
+    },
+    {
+      id: "vision_cool", name: "Vision Cool", swatch: "#1D2434",
+      bg: "16, 20, 31", s1: "28, 35, 50", s2: "40, 49, 68", s3: "54, 65, 89", well: "10, 13, 21",
+      ivory: "#F8FAFC", dim: "#B8C4D8", muted: "#7C8AA3"
+    },
+    {
       id: "obsidian", name: "Obsidian", swatch: "#141418",
       bg: "13, 13, 15", s1: "21, 21, 25", s2: "29, 29, 35", s3: "39, 39, 47", well: "10, 10, 12",
       ivory: "#F5F3EE", dim: "#ABA9A3", muted: "#76746F"
@@ -187,14 +222,15 @@
 
   // Accent Colors
   var THEMES = [
-    { id: "orange", name: "Orange", accent: "#FF4D2A", fg: "#0D0D0E" },
-    { id: "red",    name: "Crimson",accent: "#E6192E", fg: "#F5F3EE" },
-    { id: "lime",   name: "Lime",   accent: "#A3E635", fg: "#0D0D0E" },
-    { id: "cobalt", name: "Cobalt", accent: "#3B82F6", fg: "#F5F3EE" },
-    { id: "cyan",   name: "Cyan",   accent: "#06B6D4", fg: "#0D0D0E" },
-    { id: "violet", name: "Violet", accent: "#8B5CF6", fg: "#F5F3EE" },
-    { id: "sakura", name: "Sakura", accent: "#EC4899", fg: "#F5F3EE" },
-    { id: "mono",   name: "Mono",   accent: "#F5F3EE", fg: "#0D0D0E" }
+    { id: "iridescent", name: "Iridescent", accent: "#C7B8FF", mid: "#F5C6EC", end: "#FFD8B8", fg: "#16141C", swatchBg: "linear-gradient(135deg, #C7B8FF 0%, #F5C6EC 52%, #FFD8B8 100%)" },
+    { id: "orange", name: "Orange",  accent: "#FF4D2A", mid: "#FF7E5F", end: "#FFB88C", fg: "#0D0D0E" },
+    { id: "red",    name: "Crimson", accent: "#C81428", mid: "#E6192E", end: "#FB3B58", fg: "#F5F3EE" },
+    { id: "lime",   name: "Lime",    accent: "#A3E635", mid: "#BEF264", end: "#E2F89C", fg: "#0D0D0E" },
+    { id: "cobalt", name: "Cobalt",  accent: "#1D4ED8", mid: "#2563EB", end: "#4F46E5", fg: "#F5F3EE" },
+    { id: "cyan",   name: "Cyan",    accent: "#06B6D4", mid: "#38BDF8", end: "#A5F3FC", fg: "#0D0D0E" },
+    { id: "violet", name: "Violet",  accent: "#6D28D9", mid: "#7C3AED", end: "#9333EA", fg: "#F5F3EE" },
+    { id: "sakura", name: "Sakura",  accent: "#BE185D", mid: "#DB2777", end: "#EC4899", fg: "#F5F3EE" },
+    { id: "mono",   name: "Mono",    accent: "#F5F3EE", mid: "#E4E4E7", end: "#D4D4D8", fg: "#0D0D0E" }
   ];
 
   var MAIN_TAB_LABELS = { workspace: "WORKSPACE", ai: "A.I TOOLS", assets: "ASSETS" };
@@ -207,17 +243,32 @@
     video_ai: "VIDEO AI",
     audio_ai: "AUDIO AI",
     color_ai: "COLOR AI",
+    text_ai: "TEXT AI",
     library: "Library",
     assets: "Downloader",
     preview: "Preview"
   };
+  var TAB_ICONS = {
+    layers: "layers",
+    motion: "curve",
+    text: "text",
+    project: "props",
+    share: "share",
+    video_ai: "film",
+    audio_ai: "audio",
+    color_ai: "palette",
+    text_ai: "captions",
+    library: "folder",
+    assets: "download",
+    preview: "play"
+  };
   var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "text", "project", "share"];
-  var AI_SUB_ORDER = ["video_ai", "audio_ai", "color_ai"];
-  var AI_SUB_CAT = { video_ai: "video", audio_ai: "audio", color_ai: "color" };
+  var AI_SUB_ORDER = ["video_ai", "audio_ai", "color_ai", "text_ai"];
+  var AI_SUB_CAT = { video_ai: "video", audio_ai: "audio", color_ai: "color", text_ai: "text" };
   var ASSETS_SUB_ORDER = ["assets", "library", "preview"];
 
   function isAiSubTab(id) {
-    return id === "video_ai" || id === "audio_ai" || id === "color_ai";
+    return id === "video_ai" || id === "audio_ai" || id === "color_ai" || id === "text_ai";
   }
 
   function aiCatForSubId(subId) {
@@ -234,6 +285,7 @@
     if (rawId === "ai" || rawId === "video_ai") return "video_ai";
     if (rawId === "audio" || rawId === "audio_ai") return "audio_ai";
     if (rawId === "color" || rawId === "color_ai") return "color_ai";
+    if (rawId === "text_ai") return "text_ai";
     if (rawId === "assets" || rawId === "downloader") return "assets";
     if (TAB_LABELS[rawId]) return rawId;
     return "";
@@ -241,9 +293,10 @@
 
   function defaultPrefs() {
     return {
-      theme: "orange",
-      customAccent: "#FF4D2A",
-      surfaceTheme: "obsidian",
+      theme: "iridescent",
+      customAccent: "#C7B8FF",
+      surfaceTheme: "vision_warm",
+      visionDefaultApplied: true,
       tabOrder: WORKSPACE_DEFAULT_ORDER.slice(),
       startTabMode: "first",
       lastMainTab: "workspace",
@@ -253,16 +306,20 @@
       scale: 1,
       fxCap: 16,
       iconStyle: "vector",
-      corners: "standard",
+      btnMode: "adaptive",
+      compWidget: "time",
+      compWidgetMediaPath: "",
+      compWidgetMediaName: "",
+      corners: "round",
       compact: false,
       glassBlur: true,
       bgPath: "",
       bgName: "",
       bgType: "",
-      bgOpacity: 85,
+      bgOpacity: 88,
       bgBlur: 6,
-      panelAlpha: 72,
-      bgDim: 30,
+      panelAlpha: 64,
+      bgDim: 22,
       bgFit: "cover",
       bgPaused: false
     };
@@ -295,6 +352,18 @@
       var out = {};
       for (var k in def) {
         out[k] = (p[k] !== undefined && p[k] !== null) ? p[k] : def[k];
+      }
+      if (!p || p.visionDefaultApplied !== true) {
+        out.surfaceTheme = "vision_warm";
+        out.theme = "iridescent";
+        out.customAccent = "#C7B8FF";
+        out.corners = "round";
+        out.panelAlpha = 64;
+        out.bgOpacity = 88;
+        out.bgDim = 22;
+        out.glassBlur = true;
+        out.visionDefaultApplied = true;
+        try { writeStore(KEY_PREFS, JSON.stringify(out)); } catch (eMig) {}
       }
       var cleanOrder = [];
       if (Array.isArray(out.tabOrder)) {
@@ -433,6 +502,8 @@
     modalTargetLibId: "",
     modalEditCurveId: "",
     dfSmallMov: true,
+    dfAiMode: false,
+    dfSubjectPt: null,  // null | { x, y } normalized 0..1 comp space
     dfSubjectROI: null, // null | { x0, y0, x1, y1 } normalized 0..1 comp space
     dfRunning: false,
     dfAbort: false,
@@ -472,6 +543,48 @@
     return lum > 0.62 ? "#0D0D0E" : "#F5F3EE";
   }
 
+  function deriveTriToneFromHex(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+    if (!m) return { mid: "#F5C6EC", end: "#FFD8B8" };
+    var r = parseInt(m[1].substr(0, 2), 16);
+    var g = parseInt(m[1].substr(2, 2), 16);
+    var b = parseInt(m[1].substr(4, 2), 16);
+    var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    function mix(tr, tg, tb, t) {
+      var nr = Math.round(r + (tr - r) * t);
+      var ng = Math.round(g + (tg - g) * t);
+      var nb = Math.round(b + (tb - b) * t);
+      return "#" + ((1 << 24) + (nr << 16) + (ng << 8) + nb).toString(16).slice(1).toUpperCase();
+    }
+    if (lum <= 0.62) {
+      return {
+        mid: mix(56, 30, 96, 0.24),
+        end: mix(28, 16, 54, 0.44)
+      };
+    }
+    return {
+      mid: mix(245, 198, 236, 0.45),
+      end: mix(255, 216, 184, 0.62)
+    };
+  }
+
+  function syncRangeTrack(el) {
+    if (!el || el.type !== "range") return;
+    var min = parseFloat(el.min); if (!isFinite(min)) min = 0;
+    var max = parseFloat(el.max); if (!isFinite(max) || max <= min) max = 100;
+    var val = parseFloat(el.value); if (!isFinite(val)) val = min;
+    var pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+    el.style.setProperty("--rng-pct", pct.toFixed(1) + "%");
+  }
+
+  function syncAllRangeTracks() {
+    document.querySelectorAll('input[type="range"]').forEach(syncRangeTrack);
+  }
+
+  document.addEventListener("input", function (e) {
+    if (e.target && e.target.type === "range") syncRangeTrack(e.target);
+  });
+
   function toFileUrl(p) {
     var str = String(p || "");
     if (!str) return "";
@@ -479,6 +592,45 @@
     var norm = str.replace(/\\/g, "/");
     if (norm[0] !== "/") norm = "/" + norm;
     return "file://" + encodeURI(norm).replace(/#/g, "%23").replace(/\?/g, "%3F");
+  }
+
+  function syncResponsiveShell(w, h) {
+    var sh = document.getElementById("aether-shell");
+    if (!sh) return false;
+    var cw = w || sh.clientWidth || window.innerWidth || 0;
+    var ch = h || sh.clientHeight || window.innerHeight || 0;
+    var scaleNow = (state && state.prefs && state.prefs.scale) ? Number(state.prefs.scale) : 1;
+    var isSpatial = cw >= 235;
+    var isRailXs = isSpatial && cw < 420;
+    var isBento2Col = cw >= 580;
+    var railReserve = isSpatial ? (isBento2Col ? 104 : (isRailXs ? 50 : 62)) : 0;
+    var contentW = Math.max(0, cw - railReserve);
+    var effW = contentW / (scaleNow > 0 ? scaleNow : 1);
+    var prefIconsOnly = Boolean(state && state.prefs && state.prefs.btnMode === "icons");
+    var isAdapt = effW < 365;
+    var isIconMode = prefIconsOnly || (effW < 290);
+    var changed = (sh.classList.contains("is-spatial-rail") !== isSpatial)
+      || (sh.classList.contains("is-rail-xs") !== isRailXs)
+      || (sh.classList.contains("is-bento-2col") !== isBento2Col)
+      || (sh.classList.contains("is-adapt-fluid") !== isAdapt)
+      || (sh.classList.contains("is-icon-mode") !== isIconMode)
+      || (sh.classList.contains("is-icon-only-pref") !== prefIconsOnly);
+    sh.classList.toggle("is-tight", effW < 215);
+    sh.classList.toggle("is-narrow", effW < 245);
+    sh.classList.toggle("is-adapt-fluid", isAdapt);
+    sh.classList.toggle("is-icon-mode", isIconMode);
+    sh.classList.toggle("is-icon-only-pref", prefIconsOnly);
+    sh.classList.toggle("is-wide", cw >= 460);
+    sh.classList.toggle("is-xl", cw >= 660);
+    sh.classList.toggle("is-spatial-rail", isSpatial);
+    sh.classList.toggle("is-rail-xs", isRailXs);
+    sh.classList.toggle("is-bento-2col", isBento2Col);
+    sh.classList.toggle("is-short", ch > 0 && ch < 500);
+    var autoFit = effW < 285
+      ? Math.max(0.84, effW / 285)
+      : (cw > 520 ? Math.min(1.12, 1 + (cw - 520) / 2200) : 1);
+    document.documentElement.style.setProperty("--panel-fit", autoFit.toFixed(3));
+    return changed;
   }
 
   // Status Toast
@@ -544,6 +696,42 @@
   var bgImgEl = document.getElementById("aether-bg-img");
   var bgVideoEl = document.getElementById("aether-bg-video");
   var lastBgAppliedKey = "";
+  var perfAiBusyJobs = {};
+
+  function isAnyAiBusy() {
+    for (var k in perfAiBusyJobs) {
+      if (Object.prototype.hasOwnProperty.call(perfAiBusyJobs, k) && perfAiBusyJobs[k]) return true;
+    }
+    return false;
+  }
+
+  function syncPerfPauseState() {
+    var sh = document.getElementById("aether-shell");
+    var isHidden = typeof document !== "undefined" && Boolean(document.hidden);
+    var shouldPause = isHidden || isAnyAiBusy();
+    if (sh) sh.classList.toggle("is-perf-paused", shouldPause);
+    if (bgVideoEl && state && state.prefs && state.prefs.bgType === "video" && bgVideoEl.getAttribute("src")) {
+      if (shouldPause || state.prefs.bgPaused) {
+        try { if (!bgVideoEl.paused) bgVideoEl.pause(); } catch (eVp) {}
+      } else {
+        try {
+          var prRes = bgVideoEl.play();
+          if (prRes && prRes.catch) prRes.catch(function () {});
+        } catch (eVr) {}
+      }
+    }
+  }
+
+  function setPerfAiBusy(jobKey, active) {
+    var wasBusy = isAnyAiBusy();
+    if (active) perfAiBusyJobs[jobKey] = true;
+    else delete perfAiBusyJobs[jobKey];
+    syncPerfPauseState();
+    if (wasBusy && !isAnyAiBusy() && typeof isCompToolsVisible === "function" && isCompToolsVisible()) {
+      compWatchIdleMs = 450;
+      if (typeof scheduleCompWatch === "function") scheduleCompWatch(120);
+    }
+  }
 
   function stopBgVideo() {
     try { bgVideoEl.pause(); } catch (e) {}
@@ -562,7 +750,8 @@
     var hasBg = Boolean(activeUrl && (p.bgType === "image" || p.bgType === "video"));
 
     sh.classList.toggle("has-custom-bg", hasBg);
-    root.setProperty("--panel-alpha", hasBg ? String(Math.max(0.15, Math.min(0.98, p.panelAlpha / 100))) : "1");
+    var alphaVal = Math.max(0.2, Math.min(0.96, (Number(p.panelAlpha) || 64) / 100));
+    root.setProperty("--panel-alpha", String(alphaVal));
 
     var blurPx = Math.max(0, Math.min(32, Number(p.bgBlur) || 0));
     var overscan = blurPx > 0 ? (1 + blurPx * 0.0055).toFixed(3) : "1";
@@ -590,18 +779,15 @@
         bgVideoEl.loop = true;
         bgVideoEl.src = activeUrl;
         bgVideoEl.style.display = "block";
-        if (!p.bgPaused) {
+        if (!p.bgPaused && !(typeof document !== "undefined" && document.hidden) && !isAnyAiBusy()) {
           var pr = bgVideoEl.play();
           if (pr && pr.catch) pr.catch(function () {});
         }
       }
     } else if (hasBg && p.bgType === "video") {
-      if (p.bgPaused) bgVideoEl.pause();
-      else {
-        var pr2 = bgVideoEl.play();
-        if (pr2 && pr2.catch) pr2.catch(function () {});
-      }
+      syncPerfPauseState();
     }
+    syncPerfPauseState();
   }
 
   bgImgEl.addEventListener("error", function () {
@@ -652,28 +838,44 @@
     root.setProperty("--text-dim", surf.dim);
     root.setProperty("--text-muted", surf.muted);
 
-    var activeAccent = "#FF4D2A";
+    var activeAccent = "#C7B8FF";
+    var accentMid = "#F5C6EC";
+    var accentEnd = "#FFD8B8";
     if (p.theme === "custom") {
-      activeAccent = p.customAccent || "#FF4D2A";
+      activeAccent = p.customAccent || "#C7B8FF";
+      var tri = deriveTriToneFromHex(activeAccent);
+      accentMid = tri.mid;
+      accentEnd = tri.end;
       root.setProperty("--accent", activeAccent);
+      root.setProperty("--accent-mid", accentMid);
+      root.setProperty("--accent-end", accentEnd);
       root.setProperty("--accent-fg", contrastFgForHex(activeAccent));
     } else {
       var t = THEMES.filter(function (x) { return x.id === p.theme; })[0] || THEMES[0];
       activeAccent = t.accent;
+      accentMid = t.mid || t.accent;
+      accentEnd = t.end || t.accent;
       root.setProperty("--accent", activeAccent);
+      root.setProperty("--accent-mid", accentMid);
+      root.setProperty("--accent-end", accentEnd);
       root.setProperty("--accent-fg", t.fg);
     }
     var mHex = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(activeAccent);
     if (mHex) {
       var ar = parseInt(mHex[1], 16), ag = parseInt(mHex[2], 16), ab = parseInt(mHex[3], 16);
-      root.setProperty("--accent-soft", "rgba(" + ar + "," + ag + "," + ab + ",0.2)");
-      root.setProperty("--accent-glow", "rgba(" + ar + "," + ag + "," + ab + ",0.38)");
+      root.setProperty("--accent-rgb", ar + ", " + ag + ", " + ab);
+      root.setProperty("--accent-soft", "rgba(" + ar + "," + ag + "," + ab + ",0.22)");
+      root.setProperty("--accent-glow", "rgba(" + ar + "," + ag + "," + ab + ",0.36)");
+    }
+    var mEndHex = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(accentEnd);
+    if (mEndHex) {
+      root.setProperty("--accent-end-rgb", parseInt(mEndHex[1], 16) + ", " + parseInt(mEndHex[2], 16) + ", " + parseInt(mEndHex[3], 16));
     }
 
     root.setProperty("--ui-scale", String(p.scale || 1));
 
-    var rMap = { sharp: ["5px", "4px", "5px"], standard: ["12px", "8px", "10px"], round: ["16px", "12px", "13px"] };
-    var rad = rMap[p.corners] || rMap.standard;
+    var rMap = { sharp: ["8px", "6px", "6px"], standard: ["16px", "12px", "12px"], round: ["24px", "18px", "16px"] };
+    var rad = rMap[p.corners] || rMap.round;
     root.setProperty("--r-card", rad[0]);
     root.setProperty("--r-btn", rad[1]);
     root.setProperty("--r-tile", rad[2]);
@@ -688,6 +890,13 @@
     }
 
     applyBackgroundVisuals();
+    syncAllRangeTracks();
+    if (typeof renderCompWidget === "function") renderCompWidget();
+    var scaleChangedMode = syncResponsiveShell();
+    if (scaleChangedMode) {
+      positionTabIndicator(true);
+      requestAnimationFrame(function () { positionTabIndicator(true); });
+    }
 
     if (lastRenderedIconStyle !== p.iconStyle) {
       lastRenderedIconStyle = p.iconStyle;
@@ -711,8 +920,6 @@
 
   function syncShiftUI() {
     var active = state.shiftHeld || state.shiftLocked;
-    var btnShift = document.getElementById("btn-shift-toggle");
-    if (btnShift) btnShift.classList.toggle("is-active", active);
     var fixedShift = document.getElementById("shift-indicator-fixed");
     if (fixedShift) fixedShift.classList.toggle("is-active", active);
     var parentStat = document.getElementById("create-parent-status");
@@ -768,24 +975,25 @@
     }
   }
 
-  function positionTabIndicator(instantSub) {
+  function positionTabIndicator(instantAll) {
+    var snap = Boolean(instantAll);
     positionGlidingPill(
       document.getElementById("main-nav"),
       document.getElementById("main-nav-pill"),
       ".main-tab.active",
-      false
+      snap
     );
     positionGlidingPill(
       document.getElementById("seg-nav"),
       document.getElementById("seg-nav-pill"),
       ".nav-tab.active",
-      Boolean(instantSub)
+      snap
     );
     positionGlidingPill(
       document.getElementById("ap-switch-nav"),
       document.getElementById("ap-switch-pill"),
       ".ap-switch-tab.active",
-      false
+      snap
     );
   }
 
@@ -1224,7 +1432,7 @@
     pillEl: document.getElementById("seg-nav-pill"),
     itemSelector: ".nav-tab",
     clearAfterCommit: false,
-    getActiveRgb: function () { return [13, 13, 14]; },
+    getActiveRgb: function (cs) { return parseCssRgb(cs.getPropertyValue("--rgb-bg"), [13, 13, 14]); },
     onScrub: function (info) {
       scrubPagerPanels(info, function (b) { return b ? b.getAttribute("data-tabid") : ""; });
     },
@@ -1271,13 +1479,39 @@
     return state.prefs.tabOrder;
   }
 
+  function syncLeftRail() {
+    var rail = document.getElementById("left-circular-rail");
+    if (!rail) return;
+    var ov = document.getElementById("settings-overlay");
+    var setOpen = Boolean(ov && ov.classList.contains("open"));
+    rail.querySelectorAll(".rail-item[data-pillar]").forEach(function (btn) {
+      var pil = btn.getAttribute("data-pillar");
+      var on = setOpen ? (pil === "settings") : (pil === state.activeMainTab);
+      btn.classList.toggle("active", on);
+    });
+  }
+
   function renderMainTabs() {
     var mainNav = document.getElementById("main-nav");
     if (!mainNav) return;
     mainNav.querySelectorAll(".main-tab").forEach(function (btn) {
       btn.classList.toggle("active", btn.getAttribute("data-main") === state.activeMainTab);
     });
+    syncLeftRail();
   }
+
+  document.querySelectorAll("#left-circular-rail .rail-item[data-pillar]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var pil = btn.getAttribute("data-pillar") || "workspace";
+      if (pil === "settings") {
+        if (settingsOverlay && settingsOverlay.classList.contains("open")) closeSettings();
+        else openSettings();
+        return;
+      }
+      if (settingsOverlay && settingsOverlay.classList.contains("open")) closeSettings();
+      switchMainTab(pil);
+    });
+  });
 
   document.querySelectorAll("#main-nav .main-tab").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -1308,7 +1542,11 @@
         btn.type = "button";
         btn.className = "nav-tab" + (id === state.activeTab ? " active" : "");
         btn.setAttribute("data-tabid", id);
-        btn.textContent = TAB_LABELS[id];
+        btn.title = TAB_LABELS[id] || id;
+        var icoName = TAB_ICONS[id] || "layers";
+        btn.innerHTML =
+          '<span class="dot-icon dot-icon-sm tab-ico" data-icon="' + icoName + '">' + makeIconSVG(icoName) + "</span>" +
+          '<span class="tab-lbl">' + TAB_LABELS[id] + "</span>";
         btn.addEventListener("click", function () { switchTab(id); });
         nav.appendChild(btn);
       });
@@ -1461,17 +1699,9 @@
       var rect = entries[0].contentRect;
       var w = rect.width;
       var h = rect.height;
-      shell.classList.toggle("is-tight", w < 260);
-      shell.classList.toggle("is-narrow", w < 305);
-      shell.classList.toggle("is-wide", w >= 460);
-      shell.classList.toggle("is-xl", w >= 660);
-      shell.classList.toggle("is-short", h > 0 && h < 500);
-
-      var autoFit = w < 285
-        ? Math.max(0.82, w / 285)
-        : (w > 480 ? Math.min(1.14, 1 + (w - 480) / 2200) : 1);
-      document.documentElement.style.setProperty("--panel-fit", autoFit.toFixed(3));
-      positionTabIndicator();
+      var needSnap = syncResponsiveShell(w, h);
+      positionTabIndicator(true);
+      requestAnimationFrame(function () { positionTabIndicator(true); });
 
       if (state.activeTab === "motion" && bezier) {
         bezier.resize();
@@ -1500,7 +1730,7 @@
     document.querySelectorAll(".ap-door-pane").forEach(function (pane) {
       pane.classList.toggle("is-active", pane.getAttribute("data-appane") === state.activeAnchorDoor);
     });
-    requestAnimationFrame(positionTabIndicator);
+    requestAnimationFrame(function () { positionTabIndicator(false); });
   }
 
   document.querySelectorAll("#ap-switch-nav .ap-switch-tab").forEach(function (b) {
@@ -1566,7 +1796,7 @@
     btn.addEventListener("click", function (e) {
       var type = btn.getAttribute("data-create");
       var shift = isShiftActive(e);
-      var parentMode = (type === "null") ? !shift : shift;
+      var parentMode = !shift;
       runJSX('Aether.createLayer("' + type + '", true, ' + parentMode + ")");
     });
   });
@@ -1599,6 +1829,7 @@
 
   // ==================== 05 DEAD FRAME REMOVER ====================
   var dfSmallBtn = document.getElementById("btn-df-small");
+  var dfAiBtn = document.getElementById("btn-df-ai");
   var dfSubjBtn = document.getElementById("btn-df-subject");
   var dfSubjLbl = document.getElementById("df-subj-lbl");
   var dfSubjRefresh = document.getElementById("btn-df-subj-refresh");
@@ -1742,6 +1973,9 @@
         dfRoiWrap.style.display = "";
         syncSubjectROIUI();
         drawDFPreview();
+        requestAnimationFrame(function () {
+          try { dfRoiWrap.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (eSc) {}
+        });
         setStatus("Click or drag a box over your subject in the preview.", "ok");
       };
       img.onerror = function () {
@@ -2012,6 +2246,7 @@
     var dy = Math.abs(dfDragCur.y1 - dfDragCur.y0);
     if (dx < 0.03 && dy < 0.03) {
       // Single click: auto-detect full visible subject silhouette around click point
+      state.dfSubjectPt = { x: dfDragStart.x, y: dfDragStart.y };
       state.dfSubjectROI = detectSubjectBoxFromClick(dfPreviewImg, dfDragStart.x, dfDragStart.y);
     } else {
       state.dfSubjectROI = {
@@ -2019,6 +2254,10 @@
         y0: Math.max(0, Math.min(dfDragCur.y0, dfDragCur.y1)),
         x1: Math.min(1, Math.max(dfDragCur.x0, dfDragCur.x1)),
         y1: Math.min(1, Math.max(dfDragCur.y0, dfDragCur.y1))
+      };
+      state.dfSubjectPt = {
+        x: (state.dfSubjectROI.x0 + state.dfSubjectROI.x1) * 0.5,
+        y: (state.dfSubjectROI.y0 + state.dfSubjectROI.y1) * 0.5
       };
     }
     dfDragStart = null;
@@ -2029,6 +2268,7 @@
 
   function resetDFSubjectPreview() {
     state.dfSubjectROI = null;
+    state.dfSubjectPt = null;
     dfDragStart = null;
     dfDragCur = null;
     dfPreviewImg = null;
@@ -2043,6 +2283,7 @@
 
   dfRoiCanvas.addEventListener("dblclick", function () {
     state.dfSubjectROI = null;
+    state.dfSubjectPt = null;
     syncSubjectROIUI();
     drawDFPreview();
     setStatus("Subject box cleared.", "ok");
@@ -2056,6 +2297,18 @@
     dfSmallBtn.classList.toggle("is-on", state.dfSmallMov);
     writeStore("aether_df_small_v1", state.dfSmallMov ? "1" : "0");
   });
+
+  var savedDfAi = readStore("aether_df_ai_v1");
+  state.dfAiMode = (savedDfAi === "1");
+  if (dfAiBtn) {
+    dfAiBtn.classList.toggle("is-on", state.dfAiMode);
+    dfAiBtn.addEventListener("click", function () {
+      state.dfAiMode = !state.dfAiMode;
+      dfAiBtn.classList.toggle("is-on", state.dfAiMode);
+      writeStore("aether_df_ai_v1", state.dfAiMode ? "1" : "0");
+      setStatus(state.dfAiMode ? "Dead Frame EdgeTAM AI Track enabled." : "Dead Frame structural scan mode.", "ok");
+    });
+  }
 
   dfSubjBtn.addEventListener("click", function () {
     if (dfRoiWrap.style.display === "none") {
@@ -2177,13 +2430,21 @@
     child.stdout.on("data", function (chunk) {
       dfDaemon.buf += chunk.toString();
       var idx;
+      var dfLastProg = 0;
       while ((idx = dfDaemon.buf.indexOf("\n")) !== -1) {
         var line = dfDaemon.buf.slice(0, idx).trim();
         dfDaemon.buf = dfDaemon.buf.slice(idx + 1);
         if (!line) continue;
+        var dfPm = /^PROGRESS:(\d+):(.+)$/.exec(line);
+        if (dfPm) {
+          dfLastProg = parseInt(dfPm[1], 10);
+          if (window.AetherDlModal) window.AetherDlModal.handleProgressLine(dfLastProg, dfPm[2], "DOWNLOADING AI TRACK MODEL");
+          continue;
+        }
         try {
           var obj = JSON.parse(line);
           if (obj.ready && !dfDaemon.ready) {
+            if (window.AetherDlModal) window.AetherDlModal.hide();
             dfDaemon.ready = true;
             while (dfDaemon.waitReady.length) {
               var fn = dfDaemon.waitReady.shift();
@@ -2199,6 +2460,7 @@
     });
 
     child.on("close", function () {
+      if (window.AetherDlModal) window.AetherDlModal.hide();
       killDFDaemon();
     });
   }
@@ -2247,6 +2509,7 @@
 
       var pyTool = findDFPython();
       state.dfRunning = true;
+      setPerfAiBusy("df", true);
       state.dfAbort = false;
       dfScanBtn.classList.add("is-stop");
       dfScanLbl.textContent = "STOP";
@@ -2288,6 +2551,7 @@
       function nextClip() {
         if (state.dfAbort || done >= total) {
           state.dfRunning = false;
+          setPerfAiBusy("df", false);
           dfScanBtn.classList.remove("is-stop");
           dfScanLbl.textContent = "SCAN & REMOVE";
           var msg;
@@ -2320,8 +2584,10 @@
             ? "[" + [roi.x0, roi.y0, roi.x1, roi.y1].map(function (n) { return n.toFixed(4); }).join(",") + "]"
             : "null";
 
-          runJSXFallback(clip, roiArg);
-          return;
+          if (!clip.usePython || !pyTool) {
+            runJSXFallback(clip, roiArg);
+            return;
+          }
 
           runJSX(
             "Aether.dfPrepareClip(" + clip.index + ", " + roiArg + ")",
@@ -2681,7 +2947,13 @@
   function syncPreviewBtnUI(active) {
     if (!previewCurveBtn) return;
     previewCurveBtn.classList.toggle("is-playing", Boolean(active));
-    previewCurveBtn.textContent = active ? "■ Stop" : "▶ Preview";
+    var ico = previewCurveBtn.querySelector(".dot-icon");
+    if (ico) {
+      ico.setAttribute("data-icon", active ? "pause" : "play");
+      ico.innerHTML = makeIconSVG(active ? "pause" : "play");
+    }
+    var lbl = document.getElementById("curve-prev-lbl");
+    if (lbl) lbl.textContent = active ? "Stop" : "Preview";
   }
 
   function toggleCurvePreview() {
@@ -4503,6 +4775,7 @@
   }
 
   function setInterpRunning(active) {
+    setPerfAiBusy("interp", active);
     interpRunBtn.classList.toggle("is-stop", active);
     interpRunLbl.textContent = active ? "STOP INTERPOLATION" : "INTERPOLATE CLIP";
   }
@@ -4662,7 +4935,26 @@
     if (!window.AetherCore) return false;
     try {
       var found = window.AetherCore.resolveCoreFile(["models", task, modelId, ".ready.json"]);
-      return Boolean(found);
+      if (!found) return false;
+      var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (!req) return true;
+      var fs = req("fs"), path = req("path");
+      var dir = path.dirname(found);
+      var hasWeight = false;
+      var scan = function (d) {
+        if (hasWeight) return;
+        var ents = fs.readdirSync(d, { withFileTypes: true });
+        for (var i = 0; i < ents.length; i++) {
+          var fp = path.join(d, ents[i].name);
+          if (ents[i].isDirectory()) scan(fp);
+          else if (ents[i].isFile() && /\.(onnx|safetensors|bin|pth|pt)$/i.test(ents[i].name) && fs.statSync(fp).size > 10000) {
+            hasWeight = true;
+            return;
+          }
+        }
+      };
+      scan(dir);
+      return hasWeight;
     } catch (e) { return false; }
   }
 
@@ -4763,23 +5055,7 @@
       return;
     }
 
-    var dlModal = document.getElementById("roto-dl-modal");
-    var dlTitle = document.getElementById("roto-dl-title");
-    var dlStatus = document.getElementById("roto-dl-status");
-    var dlPct = document.getElementById("roto-dl-pct");
-    var dlFill = document.getElementById("roto-dl-fill");
-    var dlActions = document.getElementById("roto-dl-actions");
-    var showDl = function (pct, msg) {
-      if (!dlModal) return;
-      if (dlTitle) dlTitle.textContent = "DOWNLOADING ROTO MODEL";
-      if (dlActions) dlActions.style.display = "none";
-      if (dlStatus) dlStatus.textContent = String(msg || "DOWNLOADING...").toUpperCase();
-      var p = Math.max(0, Math.min(100, Math.round(pct || 0)));
-      if (dlPct) dlPct.textContent = p + "%";
-      if (dlFill) dlFill.style.width = p + "%";
-      dlModal.classList.add("open");
-    };
-    showDl(4, "PREPARING DOWNLOAD...");
+    if (window.AetherDlModal) window.AetherDlModal.reset();
 
     var spawnOpts = { windowsHide: true };
     if (typeof window.AetherCore.getSpawnEnv === "function") {
@@ -4793,24 +5069,25 @@
       buf = lines.pop();
       for (var i = 0; i < lines.length; i++) {
         var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
-        if (m) showDl(parseInt(m[1], 10), m[2]);
+        if (m) {
+          var pDl = parseInt(m[1], 10);
+          if (window.AetherDlModal) window.AetherDlModal.showProgress(pDl, m[2], "DOWNLOADING ROTO MODEL", modelId);
+        }
       }
     });
     proc.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
     proc.on("close", function (code) {
       if (code === 0) {
-        if (dlModal) dlModal.classList.remove("open");
+        if (window.AetherDlModal) window.AetherDlModal.hide();
         refreshAllAiModelCaches();
         if (typeof setStatus === "function") setStatus("Downloaded Smart Roto model: " + modelId, "ok");
         if (onDone) onDone();
       } else {
         var lastErr = (errLog || "").trim().split(/\r?\n/).slice(-1)[0] || ("Download failed (exit " + code + ")");
-        if (dlModal) {
-          if (dlTitle) dlTitle.textContent = "ROTO MODEL DOWNLOAD FAILED";
-          if (dlStatus) dlStatus.textContent = lastErr.slice(0, 110);
-          if (dlPct) dlPct.textContent = "ERR";
-          if (dlActions) dlActions.style.display = "flex";
-          dlModal.classList.add("open");
+        if (window.AetherDlModal) {
+          window.AetherDlModal.showError("ROTO MODEL DOWNLOAD FAILED", lastErr, function () {
+            downloadRotoModel(modelId, onDone, onError);
+          });
         }
         if (typeof setStatus === "function") setStatus(lastErr, "error");
         if (onError) onError(lastErr);
@@ -4892,7 +5169,7 @@
       var listEl = document.getElementById("ai-model-list");
       if (!modal || !listEl) return;
 
-      var taskTitle = taskName === "rife" ? "INTERPOLATION" : (taskName === "normal" ? "NORMAL MAP" : (taskName === "roto" ? "SMART ROTO" : "DEPTH MAP"));
+      var taskTitle = taskName === "rife" ? "INTERPOLATION" : (taskName === "normal" ? "NORMAL MAP" : (taskName === "roto" ? "SMART ROTO" : (taskName === "whisper" ? "WHISPER" : "DEPTH MAP")));
       if (titleEl) titleEl.textContent = "SELECT " + taskTitle + " MODEL";
       listEl.innerHTML = "";
 
@@ -4922,7 +5199,7 @@
           var engType = it.engine || "onnx";
           var engBadge = document.createElement("span");
           engBadge.className = "ai-dd-eng " + (engType === "torch" ? "is-torch" : "is-onnx");
-          engBadge.textContent = engType === "torch" ? "PyTorch" : "ONNX";
+          engBadge.textContent = it.engineLabel || (engType === "torch" ? "PyTorch" : (engType === "ct2" ? "CT2 INT8" : "ONNX"));
 
           row.appendChild(title);
           row.appendChild(engBadge);
@@ -5029,9 +5306,8 @@
       badge: "HQ",
       label: "High Quality · Universal (ONNX DirectML)",
       items: [
-        { id: "rife_425_heavy", name: "RIFE 4.25 Heavy", desc: "Universal · Highest quality, sharpest edges" },
-        { id: "rife_425", name: "RIFE 4.25", desc: "Universal · Balanced full-quality default" },
-        { id: "rife_422", name: "RIFE 4.22", desc: "Universal · Clean & reliable motion" }
+        { id: "rife_425", name: "RIFE 4.9 Ensemble (HQ)", desc: "Universal · Highest quality, sharpest edges" },
+        { id: "rife_48_ens", name: "RIFE 4.8 Ensemble", desc: "Universal · Clean & reliable motion" }
       ]
     },
     {
@@ -5039,9 +5315,7 @@
       badge: "ANIME",
       label: "Anime & Big Motion (ONNX DirectML)",
       items: [
-        { id: "rife_47_elexor", name: "RIFE 4.7 Elexor", desc: "Anime · RIFE fine-tune for big motion" },
-        { id: "distil_drba", name: "Distil DRBA", desc: "Anime · Large jumps & camera panning" },
-        { id: "distil_drba_lite", name: "Distil DRBA Lite", desc: "Anime · Large jumps & panning, faster" }
+        { id: "rife_47_elexor", name: "RIFE 4.7 Ensemble", desc: "Anime · Strong big-motion & panning stability" }
       ]
     },
     {
@@ -5049,12 +5323,24 @@
       badge: "FAST",
       label: "Fast · Low VRAM (ONNX DirectML)",
       items: [
-        { id: "rife_425_lite", name: "RIFE 4.25 Lite", desc: "Universal · Faster, lighter detail" },
-        { id: "rife_46", name: "RIFE 4.6", desc: "Universal · Legacy ultra-light build" }
+        { id: "rife_425_lite", name: "RIFE 4.25 Lite", desc: "Universal · Fastest, lightweight 4 GB VRAM safe" }
       ]
     }
   ];
 
+  var _rifeAliasMap = {
+    pro: "rife_425",
+    rife_425_heavy: "rife_425",
+    rife_422: "rife_425",
+    distil_drba: "rife_425",
+    flash: "rife_425_lite",
+    distil_drba_lite: "rife_425_lite",
+    rife_46: "rife_425_lite"
+  };
+  var _storedRife = readStore("aether_rife_model_v1");
+  if (_storedRife && _rifeAliasMap[_storedRife]) {
+    writeStore("aether_rife_model_v1", _rifeAliasMap[_storedRife]);
+  }
   bindModelDropdown("interp-model-dd", "rife", RIFE_MODEL_GROUPS, "interp-status-txt", "aether_rife_model_v1", interp, "rife_425");
 
   bindModelDropdown("depth-model-dd", "depth", DEPTH_MODEL_GROUPS, "depth-status-txt", "aether_depth_model_v1", depthUiState, "da_v2_base");
@@ -5070,6 +5356,36 @@
       b.classList.toggle("active", parseInt(b.getAttribute("data-dres"), 10) === savedDRes);
     });
   }
+  bindStaticSeg("[data-dfmt]", function (b) {
+    var fmt = b.getAttribute("data-dfmt") === "8bit" ? "8bit" : "16bit";
+    depthUiState.format = fmt;
+    writeStore("aether_depth_fmt_v1", fmt);
+  });
+  var savedDFmt = readStore("aether_depth_fmt_v1");
+  if (savedDFmt === "8bit" || savedDFmt === "16bit") {
+    depthUiState.format = savedDFmt;
+    document.querySelectorAll("[data-dfmt]").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-dfmt") === savedDFmt);
+    });
+  }
+  var savedDInv = readStore("aether_depth_invert_v1") === "1";
+  depthUiState.invert = savedDInv;
+  bindChipToggle("btn-depth-invert", savedDInv, function (on) {
+    depthUiState.invert = on;
+    writeStore("aether_depth_invert_v1", on ? "1" : "0");
+  });
+  var savedDSmooth = readStore("aether_depth_smooth_v1");
+  depthUiState.smooth = (savedDSmooth === null || savedDSmooth === undefined || savedDSmooth === "") ? true : (savedDSmooth === "1");
+  bindChipToggle("btn-depth-smooth", depthUiState.smooth, function (on) {
+    depthUiState.smooth = on;
+    writeStore("aether_depth_smooth_v1", on ? "1" : "0");
+  });
+  var savedDComp = readStore("aether_depth_autocomp_v1");
+  depthUiState.autoComp = (savedDComp === null || savedDComp === undefined || savedDComp === "") ? true : (savedDComp === "1");
+  bindChipToggle("btn-depth-autocomp", depthUiState.autoComp, function (on) {
+    depthUiState.autoComp = on;
+    writeStore("aether_depth_autocomp_v1", on ? "1" : "0");
+  });
 
   bindModelDropdown("normal-model-dd", "normal", NORMAL_MODEL_GROUPS, "normal-status-txt", "aether_normal_model_v1", normalUiState, "da_v2_base_nrm");
   bindStaticSeg("[data-nres]", function (b) {
@@ -5084,6 +5400,30 @@
       b.classList.toggle("active", parseInt(b.getAttribute("data-nres"), 10) === savedNRes);
     });
   }
+  bindStaticSeg("[data-nstr]", function (b) {
+    var s = b.getAttribute("data-nstr") || "medium";
+    normalUiState.strength = s;
+    writeStore("aether_normal_str_v1", s);
+  });
+  var savedNStr = readStore("aether_normal_str_v1");
+  if (savedNStr === "soft" || savedNStr === "medium" || savedNStr === "sharp") {
+    normalUiState.strength = savedNStr;
+    document.querySelectorAll("[data-nstr]").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-nstr") === savedNStr);
+    });
+  }
+  var savedNFlip = readStore("aether_normal_flipy_v1") === "1";
+  normalUiState.flipY = savedNFlip;
+  bindChipToggle("btn-normal-flipy", savedNFlip, function (on) {
+    normalUiState.flipY = on;
+    writeStore("aether_normal_flipy_v1", on ? "1" : "0");
+  });
+  var savedNComp = readStore("aether_normal_autocomp_v1");
+  normalUiState.autoComp = (savedNComp === null || savedNComp === undefined || savedNComp === "") ? true : (savedNComp === "1");
+  bindChipToggle("btn-normal-autocomp", normalUiState.autoComp, function (on) {
+    normalUiState.autoComp = on;
+    writeStore("aether_normal_autocomp_v1", on ? "1" : "0");
+  });
 
   function createAiMapRunner(cfg) {
     var btn = document.getElementById(cfg.btnId);
@@ -5104,20 +5444,9 @@
 
     function setRunning(active) {
       job.running = active;
+      setPerfAiBusy(cfg.task || "aimap", active);
       btn.classList.toggle("is-stop", active);
       if (lbl) lbl.textContent = active ? ("STOP " + cfg.passLabel.toUpperCase()) : cfg.defaultLabel;
-    }
-
-    function cleanupDir(fs, pathMod, dirPath) {
-      if (!dirPath || !fs) return;
-      try {
-        if (fs.existsSync(dirPath)) {
-          fs.readdirSync(dirPath).forEach(function (f) {
-            try { fs.unlinkSync(pathMod.join(dirPath, f)); } catch (eF) {}
-          });
-          fs.rmdirSync(dirPath);
-        }
-      } catch (eD) {}
     }
 
     btn.addEventListener("click", function () {
@@ -5195,6 +5524,9 @@
             "--bit-depth", st.format || "16bit",
             "--strength", st.strength || "medium",
             "--res-div", String(st.resDiv || 1),
+            "--invert", st.invert ? "1" : "0",
+            "--smooth", st.smooth === false ? "0" : "1",
+            "--flip-y", st.flipY ? "1" : "0",
             "--input", preRenderPath,
             "--start", "0",
             "--dur", String((preRes && preRes.dur) || info.srcDur)
@@ -5206,6 +5538,7 @@
               cfg.task === "normal" ? { AETHER_NORMAL_STRENGTH: st.strength || "medium" } : undefined
             );
           }
+          if (window.AetherDlModal) window.AetherDlModal.reset();
           var child = cp.spawn(pyExe, args, spawnOpts);
           job.proc = child;
           var buf = "", errLog = "";
@@ -5220,11 +5553,16 @@
                 var p = parseInt(m[1], 10);
                 var uiP = Math.round(18 + p * 0.79);
                 setProg(Math.min(97, uiP), m[2]);
+                if (window.AetherDlModal) {
+                  var dlTitle = cfg.task === "normal" ? "DOWNLOADING NORMAL MODEL" : "DOWNLOADING DEPTH MODEL";
+                  window.AetherDlModal.handleProgressLine(p, m[2], dlTitle);
+                }
               }
             }
           });
           child.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
           child.on("close", function (code) {
+            if (window.AetherDlModal) window.AetherDlModal.hide();
             job.proc = null;
             cleanupPreRender();
             refreshAllAiModelCaches();
@@ -5237,17 +5575,23 @@
             }
             if (code !== 0 || !fs.existsSync(outPath)) {
               var lines = errLog.trim().split(/\r?\n/).filter(function (l) { return l.trim(); });
-              var msg = lines.slice(-1)[0] || (cfg.passLabel + " failed (exit " + code + ")");
+              var rawMsg = lines.slice(-1)[0] || (cfg.passLabel + " failed (exit " + code + ")");
+              var cleanMsg = rawMsg;
+              if (/887A0006|887A0005|DEVICE_HUNG|DEVICE_REMOVED/i.test(rawMsg)) {
+                cleanMsg = "GPU VRAM/TDR limit reached — try 1/2 Res or switch Depth model";
+              } else if (/ONNXRuntimeError/i.test(rawMsg)) {
+                cleanMsg = rawMsg.replace(/ERROR:\s*/i, "").replace(/[A-Za-z]:\\[^\s]+?\.(?:cpp|cc|h|pyd)[^\s]*\s*/g, "").trim();
+              }
               setRunning(false);
-              setProg(0, msg.slice(0, 72));
-              setStatus(msg, "error");
+              setProg(0, cleanMsg.slice(0, 72));
+              setStatus(cleanMsg, "error");
               return;
             }
 
             setProg(98, "IMPORTING TO TIMELINE...");
             var escPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
             runJSX(
-              'Aether.importPassClip("' + escPath + '", ' + info.layerIndex + ', "' + cfg.passLabel + '", true)',
+              'Aether.importPassClip("' + escPath + '", ' + info.layerIndex + ', "' + cfg.passLabel + '", ' + Boolean(st.autoComp) + ')',
               function () {
                 setRunning(false);
                 setProg(100, cfg.passLabel.toUpperCase() + " PASS ADDED");
@@ -5465,6 +5809,9 @@
 
     var rotoDlModal = document.getElementById("roto-dl-modal");
     var rotoDlTitle = document.getElementById("roto-dl-title");
+    var rotoDlItem = document.getElementById("roto-dl-item");
+    var rotoDlSize = document.getElementById("roto-dl-size");
+    var rotoDlSpeed = document.getElementById("roto-dl-speed");
     var rotoDlStatus = document.getElementById("roto-dl-status");
     var rotoDlPct = document.getElementById("roto-dl-pct");
     var rotoDlFill = document.getElementById("roto-dl-fill");
@@ -5475,30 +5822,122 @@
     var rotoDlDismissed = false;
     var rotoDlLastRetry = null;
 
+    function parseDownloadMeta(rawMsg, fallbackItem) {
+      var text = String(rawMsg || "").trim();
+      var item = fallbackItem || "";
+      var sizeText = "—";
+      var speedText = "—";
+      var computedPct = null;
+
+      function unitToMb(val, unit) {
+        var u = String(unit || "MB").toUpperCase();
+        if (u === "GB") return val * 1024;
+        if (u === "KB") return val / 1024;
+        return val;
+      }
+
+      var mPair = /(\d+(?:\.\d+)?)\s*(KB|MB|GB)?\s*\/\s*(\d+(?:\.\d+)?)\s*(KB|MB|GB)(?:\s*[·|]\s*(\d+(?:\.\d+)?)\s*(KB\/s|MB\/s|GB\/s))?/i.exec(text);
+      if (mPair) {
+        var rightUnit = mPair[4].toUpperCase();
+        var leftUnit = mPair[2] ? mPair[2].toUpperCase() : rightUnit;
+        var doneVal = unitToMb(parseFloat(mPair[1]), leftUnit);
+        var totVal = unitToMb(parseFloat(mPair[3]), rightUnit);
+        sizeText = mPair[2] ? (mPair[1] + " " + leftUnit + " / " + mPair[3] + " " + rightUnit) : (mPair[1] + " / " + mPair[3] + " " + rightUnit);
+        if (totVal > 0 && !isNaN(doneVal)) {
+          computedPct = Math.max(0, Math.min(100, Math.round((doneVal / totVal) * 100)));
+        }
+        if (mPair[5]) speedText = mPair[5] + " " + mPair[6];
+      } else {
+        var mSingle = /(\d+(?:\.\d+)?)\s*(KB|MB|GB)(?:\s*[·|]\s*(\d+(?:\.\d+)?)\s*(KB\/s|MB\/s|GB\/s))?/i.exec(text);
+        if (mSingle) {
+          sizeText = mSingle[1] + " " + mSingle[2].toUpperCase() + " / —";
+          if (mSingle[3]) speedText = mSingle[3] + " " + mSingle[4];
+        } else {
+          sizeText = "0.0 / — MB";
+        }
+      }
+
+      var mName = /^(?:DOWNLOADING|FETCHING|INSTALLING)\s+([^(\n·]+?)(?:\s*\(|\s*\.{3}|$)/i.exec(text);
+      if (mName && mName[1].trim()) item = mName[1].trim();
+      else if (!item) item = text.replace(/\s*\([^)]*\)\s*/g, "").replace(/\.{3}$/, "").trim() || "Downloading...";
+
+      return { item: item, sizeText: sizeText, speedText: speedText, computedPct: computedPct };
+    }
+
+    var globalDlModal = {
+      active: false,
+      reset: function () {
+        rotoDlDismissed = false;
+        globalDlModal.active = false;
+      },
+      showProgress: function (pct, msg, defaultTitle, fallbackItem) {
+        if (!rotoDlModal || rotoDlDismissed) return;
+        var parsed = parseDownloadMeta(msg, fallbackItem);
+        var p = parsed.computedPct !== null ? parsed.computedPct : Math.max(0, Math.min(100, Math.round(pct || 0)));
+        if (rotoDlTitle) rotoDlTitle.textContent = String(defaultTitle || "DOWNLOADING").toUpperCase();
+        if (rotoDlActions) rotoDlActions.style.display = "none";
+        if (rotoDlItem) rotoDlItem.textContent = parsed.item;
+        if (rotoDlSize) rotoDlSize.textContent = parsed.sizeText;
+        if (rotoDlSpeed) rotoDlSpeed.textContent = parsed.speedText;
+        if (rotoDlStatus) rotoDlStatus.textContent = String(msg || "DOWNLOADING...").toUpperCase();
+        if (rotoDlPct) rotoDlPct.textContent = p + "%";
+        if (rotoDlFill) rotoDlFill.style.width = p + "%";
+        globalDlModal.active = true;
+        rotoDlModal.classList.add("open");
+      },
+      handleProgressLine: function (pct, msg, defaultTitle) {
+        var s = String(msg || "");
+        var isDl = /^(?:DOWNLOADING|FETCHING)\b/i.test(s) || (/^INSTALLING\b/i.test(s) && /PACKAGES|WHISPER|ENGINE|DEPENDENCIES/i.test(s));
+        if (isDl) {
+          globalDlModal.showProgress(pct, s, defaultTitle || "DOWNLOADING MODEL");
+        } else if (globalDlModal.active) {
+          globalDlModal.hide();
+        }
+      },
+      handleCoreStep: function (pct, label, detail) {
+        var lbl = String(label || "");
+        var det = String(detail || "");
+        var combined = (lbl + " " + det).trim();
+        var isDl = /DOWNLOAD|FETCH|MB\/s|KB\/s|\d+(?:\.\d+)?\s*(?:KB|MB|GB)/i.test(combined);
+        if (isDl) {
+          var cleanLbl = lbl.replace(/^DOWNLOADING\s+/i, "").trim();
+          var msg = det ? (lbl.toUpperCase() + " (" + det + ")") : lbl.toUpperCase();
+          globalDlModal.showProgress(pct, msg, "DOWNLOADING AETHER CORE", cleanLbl || "Core Component");
+        } else if (globalDlModal.active) {
+          globalDlModal.hide();
+        }
+      },
+      hide: function () {
+        globalDlModal.active = false;
+        if (rotoDlModal) rotoDlModal.classList.remove("open");
+      },
+      showError: function (title, errMsg, retryFn) {
+        if (!rotoDlModal) return;
+        rotoDlDismissed = false;
+        rotoDlLastRetry = retryFn || null;
+        globalDlModal.active = true;
+        if (rotoDlTitle) rotoDlTitle.textContent = String(title || "DOWNLOAD FAILED").toUpperCase();
+        if (rotoDlItem) rotoDlItem.textContent = "Error";
+        if (rotoDlSize) rotoDlSize.textContent = "—";
+        if (rotoDlSpeed) rotoDlSpeed.textContent = "—";
+        if (rotoDlStatus) rotoDlStatus.textContent = String(errMsg || "Download failed").slice(0, 110);
+        if (rotoDlPct) rotoDlPct.textContent = "ERR";
+        if (rotoDlActions) rotoDlActions.style.display = "flex";
+        rotoDlModal.classList.add("open");
+      }
+    };
+    window.AetherDlModal = globalDlModal;
+
     function showRotoDlProgress(pct, msg) {
-      if (!rotoDlModal || rotoDlDismissed) return;
-      if (rotoDlTitle) rotoDlTitle.textContent = "DOWNLOADING ROTO MODEL";
-      if (rotoDlActions) rotoDlActions.style.display = "none";
-      if (rotoDlStatus) rotoDlStatus.textContent = String(msg || "DOWNLOADING...").toUpperCase();
-      var p = Math.max(0, Math.min(100, Math.round(pct || 0)));
-      if (rotoDlPct) rotoDlPct.textContent = p + "%";
-      if (rotoDlFill) rotoDlFill.style.width = p + "%";
-      rotoDlModal.classList.add("open");
+      globalDlModal.showProgress(pct, msg, "DOWNLOADING ROTO MODEL");
     }
 
     function hideRotoDlModal() {
-      if (rotoDlModal) rotoDlModal.classList.remove("open");
+      globalDlModal.hide();
     }
 
     function showRotoDlError(errMsg, retryFn) {
-      if (!rotoDlModal) return;
-      rotoDlDismissed = false;
-      rotoDlLastRetry = retryFn || null;
-      if (rotoDlTitle) rotoDlTitle.textContent = "ROTO MODEL DOWNLOAD FAILED";
-      if (rotoDlStatus) rotoDlStatus.textContent = String(errMsg || "Download failed").slice(0, 110);
-      if (rotoDlPct) rotoDlPct.textContent = "ERR";
-      if (rotoDlActions) rotoDlActions.style.display = "flex";
-      rotoDlModal.classList.add("open");
+      globalDlModal.showError("ROTO MODEL DOWNLOAD FAILED", errMsg, retryFn);
     }
 
     if (rotoDlClose) rotoDlClose.addEventListener("click", function () { rotoDlDismissed = true; hideRotoDlModal(); });
@@ -5513,11 +5952,10 @@
 
     function setRotoRunning(active) {
       rotoState.running = active;
+      setPerfAiBusy("roto", active);
       rotoRunBtn.classList.toggle("is-stop", active);
       if (rotoRunLbl) {
-        rotoRunLbl.textContent = active
-          ? "STOP SMART ROTO"
-          : (rotoState.hasActiveLayer ? "UPDATE ROTO · SMART BRUSH" : "ROTO CLIP · SMART BRUSH");
+        rotoRunLbl.textContent = active ? "STOP SMART ROTO" : "ROTO CLIP · SMART BRUSH";
       }
     }
 
@@ -6281,6 +6719,7 @@
           child.on("close", function (code) {
             rotoState.proc = null;
             cleanupPre();
+            refreshAllAiModelCaches();
             if (rotoState.aborted) {
               try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (eRm) {}
               setRotoRunning(false);
@@ -6496,17 +6935,20 @@
 
     function runIsolation() {
       vocalRunning = true;
+      setPerfAiBusy("vocal", true);
       vBtnLbl.textContent = "ISOLATING...";
       audio.isolateVocals(
         setVP,
         function (wavPath) {
           vocalRunning = false;
+          setPerfAiBusy("vocal", false);
           vBtnLbl.textContent = "ISOLATE VOCALS";
           var lyrIdx = audio.sourceInfo ? audio.sourceInfo.layerIndex : 0;
           runJSX('Aether.importIsolatedAudio("' + esc(wavPath) + '", ' + lyrIdx + ")");
         },
         function (err) {
           vocalRunning = false;
+          setPerfAiBusy("vocal", false);
           vBtnLbl.textContent = "ISOLATE VOCALS";
           setVP(0, "ERROR");
           setStatus(err, "warn");
@@ -6848,8 +7290,11 @@
     }, Boolean(silent));
   }
 
+  var compWatchIdleMs = 450;
+
   function isCompToolsVisible() {
     if (typeof document !== "undefined" && document.hidden) return false;
+    if (isAnyAiBusy()) return false;
     var toolsEl = document.getElementById("proj-view-tools");
     return state.activeTab === "project" && Boolean(toolsEl && toolsEl.classList.contains("active"));
   }
@@ -6860,7 +7305,7 @@
       compWatchTimer = null;
     }
     if (!isCompToolsVisible()) return;
-    compWatchTimer = setTimeout(pollCompWatch, delayMs !== undefined ? delayMs : 450);
+    compWatchTimer = setTimeout(pollCompWatch, delayMs !== undefined ? delayMs : compWatchIdleMs);
   }
 
   function pollCompWatch() {
@@ -6873,12 +7318,17 @@
     compWatchInFlight = true;
     runJSX("Aether.getCompWatch()", function (d) {
       compWatchInFlight = false;
+      var anyChange = false;
       if (!d || !d.active) {
         if (d && d.projLayers !== undefined) {
+          var prevPL = compState.projLayers;
           compState.projLayers = Number(d.projLayers) || 0;
+          if (compState.projLayers !== prevPL) anyChange = true;
         }
-        if (compState.loaded) renderCompInfo(null);
-        else syncLyrBadges();
+        if (compState.loaded) {
+          anyChange = true;
+          renderCompInfo(null);
+        } else syncLyrBadges();
       } else {
         var nextLayers = Number(d.layers) || 0;
         var nextProjLayers = d.projLayers !== undefined ? (Number(d.projLayers) || 0) : compState.projLayers;
@@ -6894,33 +7344,43 @@
           (d.bgColor && d.bgColor !== compState.bgColor);
 
         if (layerCountChanged || projCountChanged) {
+          anyChange = true;
           compState.layers = nextLayers;
           compState.projLayers = nextProjLayers;
           syncLyrBadges();
         }
         if (compIdentityChanged || propsChanged || layerCountChanged) {
+          anyChange = true;
           refreshCompInfo(true);
         }
       }
       if (compWatchPendingKick) {
         compWatchPendingKick = false;
+        compWatchIdleMs = 450;
         scheduleCompWatch(60);
       } else {
-        scheduleCompWatch(450);
+        compWatchIdleMs = anyChange ? 450 : Math.min(1200, Math.round(compWatchIdleMs * 1.35));
+        scheduleCompWatch(compWatchIdleMs);
       }
     }, function () {
       compWatchInFlight = false;
       compWatchPendingKick = false;
+      compWatchIdleMs = 900;
       scheduleCompWatch(900);
     }, true);
   }
 
   window.addEventListener("focus", function () {
+    compWatchIdleMs = 450;
+    syncPerfPauseState();
     if (isCompToolsVisible()) pollCompWatch();
   });
   document.addEventListener("visibilitychange", function () {
-    if (isCompToolsVisible()) pollCompWatch();
-    else if (compWatchTimer) {
+    syncPerfPauseState();
+    if (isCompToolsVisible()) {
+      compWatchIdleMs = 450;
+      pollCompWatch();
+    } else if (compWatchTimer) {
       clearTimeout(compWatchTimer);
       compWatchTimer = null;
     }
@@ -7058,83 +7518,262 @@
   document.getElementById("btn-clean").addEventListener("click", function () { runJSX("Aether.removeUnusedFootage()"); });
   document.getElementById("btn-render").addEventListener("click", function () { runJSX("Aether.sendToRenderQueue()"); });
 
-  // ---- Remove Junk (Aether temp files from %TEMP%) ----
-  document.getElementById("btn-remove-junk").addEventListener("click", function () {
-    var nfs = null;
-    var npath = null;
-    var nos = null;
-    try {
-      if (typeof require === "function") {
-        nfs = require("fs");
-        npath = require("path");
-        nos = require("os");
-      } else if (window.cep_node && window.cep_node.require) {
-        nfs = window.cep_node.require("fs");
-        npath = window.cep_node.require("path");
-        nos = window.cep_node.require("os");
-      }
-    } catch (e) {}
+  // ---- Remove Junk (Two-step full-project cleanup: Project "Aether Outputs" + %TEMP% + Roto cache) ----
+  (function initRemoveJunk() {
+    var junkBtn = document.getElementById("btn-remove-junk");
+    var modal = document.getElementById("junk-confirm-modal");
+    var summaryEl = document.getElementById("junk-summary-card");
+    var noteEl = document.getElementById("junk-warn-note");
+    var btnClose = document.getElementById("btn-junk-modal-close");
+    var btnCancel = document.getElementById("btn-junk-modal-cancel");
+    var btnConfirm = document.getElementById("btn-junk-modal-confirm");
+    if (!junkBtn) return;
 
-    if (!nfs || !npath || !nos) {
-      setStatus("Node.js not available – cannot remove junk.", "error");
-      return;
-    }
+    var pendingPlan = null;
 
-    var tmpDir = nos.tmpdir();
-    var removed = 0;
-    var errors = 0;
-
-    // Recursively remove a directory
-    function rmDir(dir) {
+    function getNodeMods() {
       try {
-        var entries = nfs.readdirSync(dir);
-        entries.forEach(function (name) {
-          var full = npath.join(dir, name);
-          try {
-            var st = nfs.statSync(full);
-            if (st.isDirectory()) { rmDir(full); }
-            else { nfs.unlinkSync(full); }
-          } catch (e2) { errors++; }
-        });
-        nfs.rmdirSync(dir);
-        removed++;
-      } catch (e) { errors++; }
+        var r = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+        if (!r) return null;
+        return { fs: r("fs"), path: r("path"), os: r("os") };
+      } catch (e) { return null; }
     }
 
-    // Pattern-matched cleanup
-    var patterns = [
-      /^aether_ae_frames_/i,
-      /^aether_df_preview_.*\.png$/i,
-      /^aether_in_.*\.wav$/i,
-      /^Aether_RIFE$/i,
-      /^\.aether_rife_tmp_/i
-    ];
+    function fmtBytes(bytes) {
+      if (!bytes || bytes <= 0) return "0 B";
+      if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+      if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+      if (bytes >= 1024) return Math.round(bytes / 1024) + " KB";
+      return bytes + " B";
+    }
 
-    try {
-      var items = nfs.readdirSync(tmpDir);
-      items.forEach(function (name) {
-        if (patterns.some(function (re) { return re.test(name); })) {
-          var full = npath.join(tmpDir, name);
-          try {
-            var st = nfs.statSync(full);
-            if (st.isDirectory()) { rmDir(full); }
-            else { nfs.unlinkSync(full); removed++; }
-          } catch (e) { errors++; }
+    function statTargetTree(nfs, npath, targetPath) {
+      var stats = { files: 0, bytes: 0 };
+      function walk(p) {
+        try {
+          var st = nfs.statSync(p);
+          if (!st) return;
+          if (st.isDirectory()) {
+            var list = nfs.readdirSync(p);
+            for (var i = 0; i < list.length; i++) walk(npath.join(p, list[i]));
+          } else {
+            stats.files++;
+            stats.bytes += Number(st.size) || 0;
+          }
+        } catch (eW) {}
+      }
+      walk(targetPath);
+      return stats;
+    }
+
+    function deleteTargetTree(nfs, npath, targetPath) {
+      var res = { deletedFiles: 0, freedBytes: 0, locked: 0 };
+      function rm(p) {
+        try {
+          var st = nfs.statSync(p);
+          if (!st) return;
+          if (st.isDirectory()) {
+            var entries = nfs.readdirSync(p);
+            for (var i = 0; i < entries.length; i++) rm(npath.join(p, entries[i]));
+            try { nfs.rmdirSync(p); } catch (eRd) { res.locked++; }
+          } else {
+            var sz = Number(st.size) || 0;
+            try {
+              nfs.unlinkSync(p);
+              res.deletedFiles++;
+              res.freedBytes += sz;
+            } catch (eUl) { res.locked++; }
+          }
+        } catch (eS) { res.locked++; }
+      }
+      rm(targetPath);
+      return res;
+    }
+
+    function buildCleanupPlan(mods, projectDir) {
+      var nfs = mods.fs, npath = mods.path, nos = mods.os;
+      var targets = [];
+      var seen = {};
+      function addTarget(fullPath, group) {
+        if (!fullPath || !nfs.existsSync(fullPath)) return;
+        var key = npath.normalize(fullPath).toLowerCase();
+        if (seen[key]) return;
+        seen[key] = true;
+        var st = statTargetTree(nfs, npath, fullPath);
+        if (st.files > 0 || nfs.statSync(fullPath).isDirectory()) {
+          targets.push({ path: fullPath, group: group, files: st.files, bytes: st.bytes });
+        }
+      }
+
+      // 1. Active AE Project generated outputs ("Aether Outputs": RIFE, Depth Map, Normal Map, Smart Roto, Pre Renders)
+      if (projectDir) {
+        addTarget(npath.join(projectDir, "Aether Outputs"), "project");
+        addTarget(npath.join(projectDir, "Aether_AI"), "project");
+      }
+
+      // 2. Fallback temp outputs + Aether scratch temp files/dirs in %TEMP%
+      var tmpDir = nos.tmpdir();
+      var tempPatterns = [
+        /^aether_ae_frames_/i,
+        /^aether_df_preview_/i,
+        /^aether_roto_/i,
+        /^aether_audio_dec_/i,
+        /^aether_text_/i,
+        /^aether_in_/i,
+        /^aether_out_/i,
+        /^aether_demucs_/i,
+        /^aether_ai_/i,
+        /^Aether_RIFE$/i,
+        /^Aether_AI$/i,
+        /^Aether Outputs$/i,
+        /^\.aether_rife_tmp_/i
+      ];
+      try {
+        var tmpItems = nfs.readdirSync(tmpDir);
+        for (var i = 0; i < tmpItems.length; i++) {
+          var name = tmpItems[i];
+          for (var p = 0; p < tempPatterns.length; p++) {
+            if (tempPatterns[p].test(name)) {
+              addTarget(npath.join(tmpDir, name), "temp");
+              break;
+            }
+          }
+        }
+      } catch (eT) {}
+
+      // 3. Per-clip EdgeTAM GPU embedding cache inside Core (<Core>\cache\roto\edgetam_dml_*.npz)
+      try {
+        var coreDir = window.AetherCore && typeof window.AetherCore.getWritableCoreDir === "function"
+          ? window.AetherCore.getWritableCoreDir()
+          : "";
+        if (coreDir) {
+          var rotoCacheDir = npath.join(coreDir, "cache", "roto");
+          if (nfs.existsSync(rotoCacheDir)) {
+            var rcFiles = nfs.readdirSync(rotoCacheDir);
+            for (var r = 0; r < rcFiles.length; r++) {
+              if (/^edgetam_dml_.*\.npz$/i.test(rcFiles[r])) {
+                addTarget(npath.join(rotoCacheDir, rcFiles[r]), "cache");
+              }
+            }
+          }
+        }
+      } catch (eC) {}
+
+      var groups = {
+        project: { files: 0, bytes: 0 },
+        temp: { files: 0, bytes: 0 },
+        cache: { files: 0, bytes: 0 }
+      };
+      var totalFiles = 0, totalBytes = 0;
+      for (var t = 0; t < targets.length; t++) {
+        var tgt = targets[t];
+        groups[tgt.group].files += tgt.files;
+        groups[tgt.group].bytes += tgt.bytes;
+        totalFiles += tgt.files;
+        totalBytes += tgt.bytes;
+      }
+      return {
+        projectDir: projectDir || "",
+        targets: targets,
+        groups: groups,
+        totalFiles: totalFiles,
+        totalBytes: totalBytes
+      };
+    }
+
+    function closeJunkModal() {
+      pendingPlan = null;
+      if (modal) {
+        modal.classList.remove("open");
+        modal.setAttribute("aria-hidden", "true");
+      }
+    }
+
+    function openJunkModal(plan) {
+      pendingPlan = plan;
+      if (!modal || !summaryEl) return;
+      if (noteEl) {
+        noteEl.textContent = plan.projectDir
+          ? "Delete all generated Aether outputs and temp caches for this project? (Safe once you're done exporting.)"
+          : "Project is unsaved — delete Aether temp outputs & caches? Save .aep first if you also want to scan a project folder.";
+      }
+      var rowsHtml = "";
+      if (plan.projectDir) {
+        rowsHtml += '<div class="junk-row-path" title="' + esc(plan.projectDir) + '">' + esc(plan.projectDir) + "</div>";
+      }
+      if (plan.groups.project.files > 0) {
+        rowsHtml += '<div class="junk-row"><span>Project Aether Outputs</span><span class="mono-accent">' + plan.groups.project.files + " files · " + fmtBytes(plan.groups.project.bytes) + "</span></div>";
+      }
+      if (plan.groups.temp.files > 0) {
+        rowsHtml += '<div class="junk-row"><span>Temp Outputs & Scratch</span><span class="mono-accent">' + plan.groups.temp.files + " files · " + fmtBytes(plan.groups.temp.bytes) + "</span></div>";
+      }
+      if (plan.groups.cache.files > 0) {
+        rowsHtml += '<div class="junk-row"><span>Roto Embedding Cache</span><span class="mono-accent">' + plan.groups.cache.files + " files · " + fmtBytes(plan.groups.cache.bytes) + "</span></div>";
+      }
+      rowsHtml += '<div class="junk-row junk-row-total"><span>Total to Remove</span><span>' + (plan.totalFiles > 0 ? (plan.totalFiles + " files · " + fmtBytes(plan.totalBytes)) : (plan.targets.length + " empty folder(s)")) + "</span></div>";
+      summaryEl.innerHTML = rowsHtml;
+
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+    }
+
+    if (btnClose) btnClose.addEventListener("click", closeJunkModal);
+    if (btnCancel) btnCancel.addEventListener("click", closeJunkModal);
+    if (modal) {
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeJunkModal();
+      });
+    }
+
+    if (btnConfirm) {
+      btnConfirm.addEventListener("click", function () {
+        var mods = getNodeMods();
+        var plan = pendingPlan;
+        closeJunkModal();
+        if (!mods || !plan) return;
+        var deletedFiles = 0, freedBytes = 0, locked = 0, removedRoots = 0;
+        for (var i = 0; i < plan.targets.length; i++) {
+          var tgt = plan.targets[i];
+          var r = deleteTargetTree(mods.fs, mods.path, tgt.path);
+          deletedFiles += r.deletedFiles;
+          freedBytes += r.freedBytes;
+          locked += r.locked;
+          if (r.locked === 0) removedRoots++;
+        }
+        if (locked > 0) {
+          setStatus("Removed " + deletedFiles + " file(s) (" + fmtBytes(freedBytes) + "). " + locked + " locked by AE — close project or offline layers to purge.", "warn");
+        } else {
+          var freedTxt = freedBytes > 0 ? (" · Freed " + fmtBytes(freedBytes)) : "";
+          setStatus("Removed " + (deletedFiles || removedRoots) + " project junk item(s)" + freedTxt + ".", "ok");
         }
       });
-    } catch (e) {
-      setStatus("Junk scan error: " + e.message, "error");
-      return;
     }
 
-    if (removed === 0 && errors === 0) {
-      setStatus("No Aether junk files found – already clean!", "ok");
-    } else if (errors > 0) {
-      setStatus("Removed " + removed + " junk item(s). " + errors + " could not be deleted (in use?).", "warn");
-    } else {
-      setStatus("Removed " + removed + " Aether junk item(s) from temp.", "ok");
-    }
-  });
+    junkBtn.addEventListener("click", function () {
+      var mods = getNodeMods();
+      if (!mods) {
+        setStatus("Node.js not available – cannot remove junk.", "error");
+        return;
+      }
+      setStatus("Scanning project outputs & temp junk…", "ok");
+      runJSX("Aether.getProjectBaseDir()", function (res) {
+        var projDir = (res && res.dir) ? String(res.dir) : "";
+        var plan = buildCleanupPlan(mods, projDir);
+        if (!plan.targets.length) {
+          setStatus("No Aether project outputs or junk found – already clean!", "ok");
+          return;
+        }
+        openJunkModal(plan);
+      }, function () {
+        var plan = buildCleanupPlan(mods, "");
+        if (!plan.targets.length) {
+          setStatus("No Aether temp junk found – already clean!", "ok");
+          return;
+        }
+        openJunkModal(plan);
+      }, true);
+    });
+  })();
 
   // ---- Clear AE Cache (fire-and-forget: executeCommand(10200) is a blocking modal,
   //      so we use cs.evalScript directly with no JSON-parse callback) ----
@@ -10112,11 +10751,16 @@
     renderSettingsUI();
     refreshCoreSettingsUI(true);
     settingsOverlay.classList.add("open");
+    settingsOverlay.setAttribute("aria-hidden", "false");
     if (shell) shell.classList.add("settings-open");
+    syncLeftRail();
+    syncAllRangeTracks();
   }
   function closeSettings() {
     settingsOverlay.classList.remove("open");
+    settingsOverlay.setAttribute("aria-hidden", "true");
     if (shell) shell.classList.remove("settings-open");
+    syncLeftRail();
   }
 
   document.getElementById("btn-open-settings").addEventListener("click", openSettings);
@@ -10297,7 +10941,7 @@
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "swatch-pill" + (p.theme === t.id ? " active" : "");
-      btn.innerHTML = '<span class="theme-swatch" style="background:' + t.accent + '"></span><span>' + t.name + "</span>";
+      btn.innerHTML = '<span class="theme-swatch" style="background:' + (t.swatchBg || t.accent) + '"></span><span>' + t.name + "</span>";
       btn.addEventListener("click", function () {
         p.theme = t.id;
         p.customAccent = t.accent;
@@ -10336,6 +10980,7 @@
     document.querySelectorAll("#bg-fit-seg .mode-opt").forEach(function (b) {
       b.classList.toggle("active", b.getAttribute("data-bgfit") === p.bgFit);
     });
+    syncAllRangeTracks();
 
     // Appearance Segments & Glass Toggle
     var glassBtn = document.getElementById("btn-toggle-glass");
@@ -10348,6 +10993,17 @@
     document.querySelectorAll("#iconstyle-seg .mode-opt").forEach(function (b) {
       b.classList.toggle("active", b.getAttribute("data-iconstyle") === p.iconStyle);
     });
+    document.querySelectorAll("#btnmode-seg .mode-opt").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-btnmode") === (p.btnMode || "adaptive"));
+    });
+    var cwMode = p.compWidget || "time";
+    document.querySelectorAll("#compwidget-seg .mode-opt").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-compwidget") === cwMode);
+    });
+    var cwMediaRow = document.getElementById("comp-widget-media-row");
+    if (cwMediaRow) cwMediaRow.style.display = cwMode === "media" ? "" : "none";
+    var cwMediaName = document.getElementById("widget-media-name");
+    if (cwMediaName) cwMediaName.textContent = p.compWidgetMediaName || "No Image / GIF";
     document.querySelectorAll("#scale-seg .mode-opt").forEach(function (b) {
       b.classList.toggle("active", Number(b.getAttribute("data-scale")) === Number(p.scale));
     });
@@ -10407,6 +11063,162 @@
       renderSettingsUI();
     });
   });
+
+  document.querySelectorAll("#btnmode-seg .mode-opt").forEach(function (b) {
+    b.addEventListener("click", function () {
+      state.prefs.btnMode = b.getAttribute("data-btnmode") || "adaptive";
+      savePrefs();
+      applyPrefs();
+      renderSettingsUI();
+    });
+  });
+
+  // --- 02 COMP SMART WIDGET (Time / Comp Specs / Cache / Image or GIF) ---
+  var _widgetClockTimer = null;
+  var _widget24h = false;
+
+  function renderCompWidget() {
+    var slot = document.getElementById("comp-widget-slot");
+    if (!slot) return;
+    var p = state.prefs || {};
+    var mode = p.compWidget || "time";
+    if (mode === "off") {
+      slot.classList.add("is-hidden");
+      slot.innerHTML = "";
+      if (_widgetClockTimer) { clearInterval(_widgetClockTimer); _widgetClockTimer = null; }
+      return;
+    }
+    slot.classList.remove("is-hidden");
+    if (mode !== "time" && _widgetClockTimer) {
+      clearInterval(_widgetClockTimer);
+      _widgetClockTimer = null;
+    }
+
+    if (mode === "time") {
+      var now = new Date();
+      var hh = now.getHours();
+      var mm = String(now.getMinutes()).padStart(2, "0");
+      var suf = "";
+      if (!_widget24h) {
+        suf = hh >= 12 ? " PM" : " AM";
+        hh = hh % 12 || 12;
+      } else {
+        hh = String(hh).padStart(2, "0");
+      }
+      var days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      var mons = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      var dateStr = days[now.getDay()] + " · " + mons[now.getMonth()] + " " + String(now.getDate()).padStart(2, "0");
+      slot.innerHTML =
+        '<div class="comp-widget-card" id="comp-widget-card" title="Click to toggle 12h / 24h">' +
+        '<div class="comp-widget-kicker"><span>LOCAL TIME</span><span>' + (_widget24h ? "24H" : "12H") + '</span></div>' +
+        '<div class="comp-widget-main">' + hh + ":" + mm + suf + '</div>' +
+        '<div class="comp-widget-sub">' + dateStr + '</div>' +
+        '</div>';
+      var cardT = document.getElementById("comp-widget-card");
+      if (cardT) cardT.addEventListener("click", function () { _widget24h = !_widget24h; renderCompWidget(); });
+      if (!_widgetClockTimer) {
+        _widgetClockTimer = setInterval(function () {
+          if ((state.prefs.compWidget || "time") === "time") renderCompWidget();
+        }, 15000);
+      }
+    } else if (mode === "comp") {
+      var loaded = typeof compState !== "undefined" && compState && compState.loaded;
+      var resTxt = loaded ? (compState.width + "×" + compState.height + " · " + (Math.round(compState.fps * 100) / 100) + " fps") : "No Active Comp";
+      var subTxt = loaded ? ((compState.name || "Comp") + " · " + (compState.duration ? compState.duration.toFixed(1) + "s" : "")) : "Click to sync AE comp";
+      slot.innerHTML =
+        '<div class="comp-widget-card" id="comp-widget-card" title="Click to refresh active composition info">' +
+        '<div class="comp-widget-kicker"><span>COMP SPECS</span><span>' + (loaded ? (compState.layers + " LYR") : "SYNC") + '</span></div>' +
+        '<div class="comp-widget-main">' + resTxt + '</div>' +
+        '<div class="comp-widget-sub">' + subTxt + '</div>' +
+        '</div>';
+      var cardC = document.getElementById("comp-widget-card");
+      if (cardC) cardC.addEventListener("click", function () {
+        if (typeof refreshCompInfo === "function") refreshCompInfo(true);
+        setTimeout(renderCompWidget, 250);
+      });
+    } else if (mode === "cache") {
+      var cacheEl = document.getElementById("core-cache-val");
+      var cacheTxt = (cacheEl && cacheEl.textContent && cacheEl.textContent.trim()) ? cacheEl.textContent.trim() : "0 MB";
+      slot.innerHTML =
+        '<div class="comp-widget-card" id="comp-widget-card" title="Click to refresh Aether model & cache size">' +
+        '<div class="comp-widget-kicker"><span>AETHER CACHE</span><span>DISK</span></div>' +
+        '<div class="comp-widget-main">' + cacheTxt + '</div>' +
+        '<div class="comp-widget-sub">AI Models &amp; Workspace</div>' +
+        '</div>';
+      var cardK = document.getElementById("comp-widget-card");
+      if (cardK) cardK.addEventListener("click", function () {
+        if (typeof refreshCoreSettingsUI === "function") refreshCoreSettingsUI(true);
+        setTimeout(renderCompWidget, 300);
+      });
+    } else if (mode === "media") {
+      var mediaUrl = p.compWidgetMediaPath ? toFileUrl(p.compWidgetMediaPath) : (state.widgetSessionUrl || "");
+      if (mediaUrl) {
+        slot.innerHTML =
+          '<div class="comp-widget-card is-media" id="comp-widget-card" title="Click to change Image / GIF in Settings">' +
+          '<img class="comp-widget-media" src="' + mediaUrl.replace(/"/g, "&quot;") + '" alt="" />' +
+          '</div>';
+      } else {
+        slot.innerHTML =
+          '<div class="comp-widget-card" id="comp-widget-card" title="Open Settings to choose an Image or GIF">' +
+          '<div class="comp-widget-kicker"><span>WIDGET MEDIA</span><span>GIF / IMG</span></div>' +
+          '<div class="comp-widget-sub comp-widget-media-empty">Pick an image or GIF in Settings</div>' +
+          '</div>';
+      }
+      var cardM = document.getElementById("comp-widget-card");
+      if (cardM) cardM.addEventListener("click", function () { openSettings(); });
+    }
+  }
+
+  document.querySelectorAll("#compwidget-seg .mode-opt").forEach(function (b) {
+    b.addEventListener("click", function () {
+      state.prefs.compWidget = b.getAttribute("data-compwidget") || "time";
+      savePrefs();
+      applyPrefs();
+      renderSettingsUI();
+    });
+  });
+
+  var widgetFileIn = document.getElementById("widget-media-file-input");
+  var widgetPickBtn = document.getElementById("btn-pick-widget-media");
+  var widgetClearBtn = document.getElementById("btn-clear-widget-media");
+  if (widgetPickBtn && widgetFileIn) {
+    widgetPickBtn.addEventListener("click", function () { widgetFileIn.click(); });
+    widgetFileIn.addEventListener("change", function () {
+      var f = widgetFileIn.files && widgetFileIn.files[0];
+      if (!f) return;
+      state.prefs.compWidget = "media";
+      state.prefs.compWidgetMediaName = f.name || "Widget Media";
+      if (f.path) {
+        state.prefs.compWidgetMediaPath = f.path;
+        state.widgetSessionUrl = "";
+        savePrefs();
+        applyPrefs();
+        renderSettingsUI();
+      } else {
+        var rdr = new FileReader();
+        rdr.onload = function () {
+          state.widgetSessionUrl = String(rdr.result || "");
+          state.prefs.compWidgetMediaPath = "";
+          savePrefs();
+          applyPrefs();
+          renderSettingsUI();
+        };
+        rdr.readAsDataURL(f);
+      }
+      widgetFileIn.value = "";
+    });
+  }
+  if (widgetClearBtn) {
+    widgetClearBtn.addEventListener("click", function () {
+      state.prefs.compWidgetMediaPath = "";
+      state.prefs.compWidgetMediaName = "";
+      state.widgetSessionUrl = "";
+      savePrefs();
+      applyPrefs();
+      renderSettingsUI();
+    });
+  }
+  renderCompWidget();
 
   document.querySelectorAll("#scale-seg .mode-opt").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -10751,6 +11563,7 @@
       }
 
       appendLog("> " + mode + " Aether Core -> " + cleanTarget);
+      if (window.AetherDlModal) window.AetherDlModal.reset();
       var child = cp.spawn("powershell.exe", args, { windowsHide: true });
       coreState.proc = child;
       var buf = "";
@@ -10770,6 +11583,7 @@
             var txt = detail ? (label.toUpperCase() + " · " + detail) : label.toUpperCase();
             var pVal = isNaN(pct) ? 0 : pct;
             setCoreProg(pVal, txt);
+            if (window.AetherDlModal) window.AetherDlModal.handleCoreStep(pVal, label, detail);
             if (opts && typeof opts.onStep === "function") opts.onStep(pVal, txt);
             return;
           }
@@ -10802,6 +11616,7 @@
 
       child.on("close", function (code) {
         if (buf.trim()) handleLine(buf.trim());
+        if (window.AetherDlModal) window.AetherDlModal.hide();
         coreState.running = false;
         coreState.proc = null;
 
@@ -11398,7 +12213,9 @@
         cb(pt ? pt.pyExe : "");
       },
       runJSX: function (code, cb) {
-        cs.evalScript(code, cb);
+        ensureFreshJSX(function () {
+          cs.evalScript(code, cb);
+        });
       },
       setStatus: setStatus,
       onChange: function (snap) {
@@ -11858,10 +12675,411 @@
       esc: esc
     });
   }
+  if (typeof window.initTextAI === "function") {
+    window.initTextAI({
+      runJSX: runJSX,
+      setStatus: setStatus,
+      readStore: readStore,
+      writeStore: writeStore,
+      esc: esc,
+      setPerfAiBusy: setPerfAiBusy,
+      bindModelDropdown: bindModelDropdown,
+      refreshAllAiModelCaches: refreshAllAiModelCaches,
+      getActiveBezier: function () {
+        var inp = document.getElementById("bezier-input");
+        var raw = inp ? String(inp.value || "").split(",") : [];
+        if (raw.length >= 4) {
+          var nums = raw.slice(0, 4).map(function (v) { return parseFloat(String(v).trim()); });
+          if (nums.every(function (n) { return !isNaN(n) && isFinite(n); })) return nums;
+        }
+        return [0.16, 1.0, 0.3, 1.0];
+      }
+    });
+  }
+  var AI_HUB_CONFIG = {
+    video: {
+      crumb: "VIDEO AI",
+      tools: [
+        { key: "deadframe", title: "Dead Frame Remover", icon: "film", desc: "Scan & remove duplicate frames with optional AI subject tracking." },
+        { key: "interp", title: "AI Interpolation", icon: "sparkles", desc: "2X–16X RIFE GPU frame interpolation & smooth slow-motion." },
+        { key: "depth", title: "Depth Map", icon: "depth", desc: "Generate 16-bit or 8-bit AI depth passes frame-by-frame." },
+        { key: "normal", title: "Normal Map", icon: "normal", desc: "Generate surface normal passes for 3D relighting in AE." },
+        { key: "roto", title: "Smart Roto", icon: "roto", desc: "AI subject matting, EdgeTAM brush & automatic track mattes." }
+      ]
+    },
+    audio: {
+      crumb: "AUDIO AI",
+      tools: [
+        { key: "beats", title: "Beat Markers", icon: "audio", desc: "Detect kicks, snares & tempo peaks and snap or sequence layers." },
+        { key: "vocal", title: "Voice Isolation", icon: "mic", desc: "Separate clean vocals from music or noisy scenes locally." }
+      ]
+    },
+    text: {
+      crumb: "TEXT AI",
+      tools: [
+        { key: "sep", title: "Text Separator", icon: "split", desc: "Kerning-safe split into characters, words, or lines with null ctrl." },
+        { key: "captions", title: "Auto Captions & SRT", icon: "captions", desc: "Whisper local speech-to-text, karaoke & .SRT builder." },
+        { key: "anim", title: "Text Animator Engine", icon: "text", desc: "Curve-driven kinetic text presets & per-character stagger." }
+      ]
+    }
+  };
+
+  function openAiHubTool(cat, toolKey) {
+    var pane = document.querySelector('#tab-ai .ai-cat-pane[data-aicat="' + cat + '"]');
+    if (!pane || pane.getAttribute("data-hub") !== "1") return;
+    var cfg = AI_HUB_CONFIG[cat];
+    var matched = null;
+    pane.querySelectorAll(":scope > .module[data-hub-tool]").forEach(function (mod) {
+      var on = mod.getAttribute("data-hub-tool") === toolKey;
+      mod.classList.toggle("is-hub-active", on);
+      if (on) matched = mod;
+    });
+    if (!matched) return;
+    pane.classList.add("is-tool-open");
+    var crumbEl = pane.querySelector(".ai-hub-crumb");
+    if (crumbEl && cfg) {
+      var tMeta = cfg.tools.filter(function (t) { return t.key === toolKey; })[0];
+      crumbEl.textContent = cfg.crumb + (tMeta ? " · " + tMeta.title : "");
+    }
+    var panelBody = document.querySelector(".panel-body");
+    if (panelBody) panelBody.scrollTop = 0;
+    requestAnimationFrame(function () {
+      syncTabVisuals(state.activeTab);
+    });
+  }
+
+  function closeAiHubTool(cat) {
+    var pane = document.querySelector('#tab-ai .ai-cat-pane[data-aicat="' + cat + '"]');
+    if (!pane) return;
+    pane.classList.remove("is-tool-open");
+    pane.querySelectorAll(":scope > .module.is-hub-active").forEach(function (mod) {
+      mod.classList.remove("is-hub-active");
+    });
+    var panelBody = document.querySelector(".panel-body");
+    if (panelBody) panelBody.scrollTop = 0;
+  }
+
+  function initAiFeatureHubs() {
+    Object.keys(AI_HUB_CONFIG).forEach(function (cat) {
+      var cfg = AI_HUB_CONFIG[cat];
+      var pane = document.querySelector('#tab-ai .ai-cat-pane[data-aicat="' + cat + '"]');
+      if (!pane || pane.getAttribute("data-hub") === "1") return;
+      var mods = Array.prototype.slice.call(pane.children).filter(function (el) {
+        return el.classList && el.classList.contains("module");
+      });
+      if (mods.length < 2 || mods.length !== cfg.tools.length) return;
+
+      pane.setAttribute("data-hub", "1");
+      mods.forEach(function (mod, idx) {
+        mod.setAttribute("data-hub-tool", cfg.tools[idx].key);
+      });
+
+      var backbar = document.createElement("div");
+      backbar.className = "ai-hub-backbar";
+      backbar.innerHTML =
+        '<button type="button" class="ai-hub-back-btn"><span class="dot-icon dot-icon-sm" data-icon="chevronLeft">' + makeIconSVG("chevronLeft") + '</span><span>Back</span></button>' +
+        '<span class="ai-hub-crumb">' + cfg.crumb + "</span>";
+      backbar.querySelector(".ai-hub-back-btn").addEventListener("click", function () {
+        closeAiHubTool(cat);
+      });
+
+      var hubGrid = document.createElement("div");
+      hubGrid.className = "ai-hub-grid";
+      cfg.tools.forEach(function (tool) {
+        var card = document.createElement("button");
+        card.type = "button";
+        card.className = "ai-hub-card";
+        card.setAttribute("data-hub-open", tool.key);
+        card.innerHTML =
+          '<div class="ai-hub-card-top">' +
+            '<span class="ai-hub-ico"><span class="dot-icon" data-icon="' + tool.icon + '">' + makeIconSVG(tool.icon) + "</span></span>" +
+            '<span class="dot-icon dot-icon-sm ai-hub-arrow" data-icon="chevronRight">' + makeIconSVG("chevronRight") + "</span>" +
+          "</div>" +
+          '<div class="ai-hub-body">' +
+            '<div class="ai-hub-title">' + tool.title + "</div>" +
+            '<div class="ai-hub-desc">' + tool.desc + "</div>" +
+          "</div>";
+        card.addEventListener("click", function () {
+          openAiHubTool(cat, tool.key);
+        });
+        hubGrid.appendChild(card);
+      });
+
+      pane.insertBefore(hubGrid, pane.firstChild);
+      pane.insertBefore(backbar, hubGrid);
+    });
+  }
+
+  function initUniversalSearch() {
+    var triggerBtns = [
+      document.getElementById("btn-universal-search"),
+      document.getElementById("btn-universal-search-top")
+    ].filter(Boolean);
+    var overlay = document.getElementById("universal-search-overlay");
+    var pop = document.getElementById("universal-search-pop");
+    var input = document.getElementById("us-input");
+    var clearBtn = document.getElementById("us-clear-btn");
+    var escBtn = document.getElementById("us-esc-btn");
+    var resultsEl = document.getElementById("us-results");
+    if (!triggerBtns.length || !overlay || !pop || !input || !resultsEl) return;
+
+    var SEARCH_ENTRIES = [
+      { title: "Precompose", path: "Workspace · Layers", tab: "layers", selector: "#btn-precomp", icon: "precomp", aliases: "precomp nest comp" },
+      { title: "Decompose (Extract)", path: "Workspace · Layers", tab: "layers", selector: "#btn-decomp", icon: "decomp", aliases: "decomp unprecomp extract" },
+      { title: "Comp Duplicate", path: "Workspace · Layers", tab: "layers", selector: "#btn-dup-comp", icon: "copy", aliases: "duplicate comp clone" },
+      { title: "Trim Comp to Layers", path: "Workspace · Layers", tab: "layers", selector: "#btn-trim-comp", icon: "trim", aliases: "trim work area" },
+      { title: "Fit Comp", path: "Workspace · Layers", tab: "layers", selector: "#btn-fit-comp", icon: "fitcomp", aliases: "fit scale layers" },
+      { title: "Anchor Point Grid", path: "Workspace · Layers", tab: "layers", selector: "#ap-view-anchor", icon: "target", aliases: "anchor center pivot", onOpen: function () { setAnchorPasterView("anchor"); } },
+      { title: "Image Paster (Clipboard)", path: "Workspace · Layers", tab: "layers", selector: "#ap-view-paster", icon: "clipboard", aliases: "paste clipboard image url", onOpen: function () { setAnchorPasterView("paster"); } },
+      { title: "Create Layer (Null / Text / Solid)", path: "Workspace · Layers", tab: "layers", selector: "#tab-layers .create-grid", icon: "plus", aliases: "null text solid adjustment shape light camera" },
+      { title: "Align & Distribute", path: "Workspace · Layers", tab: "layers", selector: "#tab-layers .align-mod", icon: "layers", aliases: "align center left right top bottom" },
+      { title: "Curve Engine (Bezier)", path: "Workspace · Motion", tab: "motion", selector: "#tab-motion .module", icon: "curve", aliases: "bezier graph ease speed curve snap" },
+      { title: "Text & Typography", path: "Workspace · Text", tab: "text", selector: "#tab-text .module", icon: "text", aliases: "font tracking leading paragraph" },
+      { title: "Active Comp & Project Utilities", path: "Workspace · Project", tab: "project", selector: "#tab-project .module", icon: "props", aliases: "comp settings fps resolution clean organize purge" },
+      { title: "Clean Unused Footage", path: "Workspace · Project", tab: "project", selector: "#btn-clean", icon: "clean", aliases: "remove unused project clean" },
+      { title: "Share & Collect Project", path: "Workspace · Share", tab: "share", selector: "#tab-share .module", icon: "share", aliases: "collect package export share" },
+      { title: "Dead Frame Detection / Remover", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "deadframe", selector: "#btn-df-scan", icon: "film", aliases: "dead frame remover detection duplicate frames" },
+      { title: "AI Interpolation (RIFE)", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "interp", selector: "#btn-interp-run", icon: "sparkles", aliases: "rife slowmo fps interpolation 2x 4x 8x 16x" },
+      { title: "Depth Map", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "depth", selector: "#btn-depth-run", icon: "depth", aliases: "depth anything vda zdepth 16-bit" },
+      { title: "Normal Map", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "normal", selector: "#btn-normal-run", icon: "normal", aliases: "normal relight 3d normalcrafter" },
+      { title: "Smart Roto", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "roto", selector: "#btn-roto-run", icon: "roto", aliases: "roto matte edgetam rvm isnet mask" },
+      { title: "Beat Markers", path: "A.I Tools · Audio AI", tab: "audio_ai", hubCat: "audio", hubTool: "beats", selector: "#btn-add-beats", icon: "audio", aliases: "beats bpm kick snare snap sequence" },
+      { title: "Voice Isolation", path: "A.I Tools · Audio AI", tab: "audio_ai", hubCat: "audio", hubTool: "vocal", selector: "#btn-isolate-vocals", icon: "mic", aliases: "vocal isolation demucs stem" },
+      { title: "Color AI Studio", path: "A.I Tools · Color AI", tab: "color_ai", selector: "#color-ai-root .module", icon: "palette", aliases: "palette gradient swatch color" },
+      { title: "Text Separator", path: "A.I Tools · Text AI", tab: "text_ai", hubCat: "text", hubTool: "sep", selector: "#btn-txt-separate", icon: "split", aliases: "split text letters words lines kerning" },
+      { title: "Auto Captions & SRT", path: "A.I Tools · Text AI", tab: "text_ai", hubCat: "text", hubTool: "captions", selector: "#btn-txt-cap-run", icon: "captions", aliases: "whisper captions subtitles srt karaoke" },
+      { title: "Text Animator Engine", path: "A.I Tools · Text AI", tab: "text_ai", hubCat: "text", hubTool: "anim", selector: '#text-ai-root .module[data-hub-tool="anim"]', icon: "text", aliases: "text animator preset stagger" },
+      { title: "Media Downloader", path: "Assets · Downloader", tab: "assets", selector: "#tab-assets .module", icon: "download", aliases: "youtube download ytdlp video audio" },
+      { title: "Asset Library", path: "Assets · Library", tab: "library", selector: "#tab-library .module", icon: "folder", aliases: "library folder ffx presets" },
+      { title: "Media Preview", path: "Assets · Preview", tab: "preview", selector: "#tab-preview .module", icon: "play", aliases: "preview player video audio" }
+    ];
+
+    // Also auto-index labeled buttons that aren't already covered
+    var seenSelectors = {};
+    SEARCH_ENTRIES.forEach(function (e) { seenSelectors[e.selector] = true; });
+    document.querySelectorAll(".tab-panel button[id]").forEach(function (btn) {
+      var sel = "#" + btn.id;
+      if (seenSelectors[sel]) return;
+      var lbl = btn.querySelector(".btn-lbl, .tile-title, .proj-tile-title, span:not(.dot-icon)");
+      var txt = (lbl ? lbl.textContent : btn.textContent || "").replace(/\s+/g, " ").trim();
+      if (!txt || txt.length < 2 || txt.length > 38) return;
+      var panel = btn.closest(".tab-panel");
+      if (!panel) return;
+      var tab = panel.id.replace(/^tab-/, "");
+      var hubCat = null, hubTool = null;
+      if (tab === "ai") {
+        var pane = btn.closest(".ai-cat-pane");
+        var cat = pane ? pane.getAttribute("data-aicat") : "video";
+        tab = cat + "_ai";
+        var hubMod = btn.closest('.module[data-hub-tool]');
+        if (hubMod && pane && pane.getAttribute("data-hub") === "1") {
+          hubCat = cat;
+          hubTool = hubMod.getAttribute("data-hub-tool");
+        }
+      }
+      seenSelectors[sel] = true;
+      SEARCH_ENTRIES.push({
+        title: txt,
+        path: (TAB_LABELS[tab] || tab),
+        tab: tab,
+        hubCat: hubCat,
+        hubTool: hubTool,
+        selector: sel,
+        icon: "search",
+        aliases: btn.title || ""
+      });
+    });
+
+    var activeIdx = 0;
+    var currentMatches = [];
+    var glowTimer = 0;
+
+    function closeSearch() {
+      overlay.classList.remove("open");
+      overlay.setAttribute("aria-hidden", "true");
+      triggerBtns.forEach(function (b) { b.classList.remove("is-open"); });
+    }
+
+    function openSearch() {
+      overlay.classList.add("open");
+      overlay.setAttribute("aria-hidden", "false");
+      triggerBtns.forEach(function (b) { b.classList.add("is-open"); });
+      renderResults(input.value);
+      setTimeout(function () { input.focus(); input.select(); }, 30);
+    }
+
+    function jumpToEntry(entry) {
+      if (!entry) return;
+      closeSearch();
+      switchTab(entry.tab);
+      if (entry.hubCat && entry.hubTool) {
+        openAiHubTool(entry.hubCat, entry.hubTool);
+      }
+      if (typeof entry.onOpen === "function") {
+        entry.onOpen();
+      }
+      requestAnimationFrame(function () {
+        var target = document.querySelector(entry.selector);
+        if (!target) return;
+        try {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (eSc) {
+          target.scrollIntoView(true);
+        }
+        document.querySelectorAll(".us-highlight-glow").forEach(function (el) {
+          el.classList.remove("us-highlight-glow");
+        });
+        void target.offsetWidth;
+        target.classList.add("us-highlight-glow");
+        if (glowTimer) clearTimeout(glowTimer);
+        glowTimer = setTimeout(function () {
+          target.classList.remove("us-highlight-glow");
+        }, 1600);
+      });
+    }
+
+    function renderResults(rawQ) {
+      var q = String(rawQ || "").trim().toLowerCase();
+      if (clearBtn) clearBtn.style.display = q ? "inline-flex" : "none";
+      var terms = q ? q.split(/\s+/) : [];
+      currentMatches = SEARCH_ENTRIES.filter(function (entry) {
+        if (!terms.length) return true;
+        var hay = (entry.title + " " + entry.path + " " + (entry.aliases || "")).toLowerCase();
+        return terms.every(function (t) { return hay.indexOf(t) !== -1; });
+      }).slice(0, 10);
+
+      activeIdx = 0;
+      resultsEl.innerHTML = "";
+      if (!currentMatches.length) {
+        resultsEl.innerHTML = '<div class="us-empty">No matching tools found.</div>';
+        return;
+      }
+      currentMatches.forEach(function (entry, idx) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "us-item" + (idx === 0 ? " active" : "");
+        btn.innerHTML =
+          '<span class="us-item-left">' +
+            '<span class="dot-icon dot-icon-sm" data-icon="' + entry.icon + '">' + makeIconSVG(entry.icon) + "</span>" +
+            '<span class="us-item-title">' + entry.title + "</span>" +
+          "</span>" +
+          '<span class="us-item-path">' + entry.path + "</span>";
+        btn.addEventListener("click", function () { jumpToEntry(entry); });
+        resultsEl.appendChild(btn);
+      });
+    }
+
+    triggerBtns.forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (overlay.classList.contains("open")) closeSearch();
+        else openSearch();
+      });
+    });
+
+    if (escBtn) {
+      escBtn.addEventListener("click", function () {
+        closeSearch();
+      });
+    }
+
+    overlay.addEventListener("click", function (e) {
+      if (e.target === overlay) closeSearch();
+    });
+
+    if (clearBtn) {
+      clearBtn.addEventListener("click", function () {
+        input.value = "";
+        renderResults("");
+        input.focus();
+      });
+    }
+
+    input.addEventListener("input", function () {
+      renderResults(input.value);
+    });
+
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeSearch();
+        return;
+      }
+      if (!currentMatches.length) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        activeIdx = (activeIdx + (e.key === "ArrowDown" ? 1 : currentMatches.length - 1)) % currentMatches.length;
+        resultsEl.querySelectorAll(".us-item").forEach(function (el, i) {
+          el.classList.toggle("active", i === activeIdx);
+        });
+        var act = resultsEl.querySelector(".us-item.active");
+        if (act && act.scrollIntoView) act.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        jumpToEntry(currentMatches[activeIdx] || currentMatches[0]);
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && String(e.key || "").toLowerCase() === "k") {
+        e.preventDefault();
+        if (overlay.classList.contains("open")) closeSearch();
+        else openSearch();
+      } else if (e.key === "Escape" && overlay.classList.contains("open")) {
+        e.preventDefault();
+        closeSearch();
+      }
+    });
+  }
+
+  initAiFeatureHubs();
+  initUniversalSearch();
+  syncResponsiveShell();
   applyPrefs();
   renderTabs();
   switchTab(state.activeTab);
+  syncLeftRail();
+  syncAllRangeTracks();
   updateFavFilterBtn();
   renderPresets();
   syncShiftUI();
+
+  // Deferred startup cleanup: remove orphaned Aether temp dirs/files > 6h old without slowing panel boot
+  setTimeout(function () {
+    try {
+      var reqTmp = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+      if (!reqTmp) return;
+      var fsTmp = reqTmp("fs"), pathTmp = reqTmp("path"), osTmp = reqTmp("os");
+      var tmpRoot = osTmp.tmpdir();
+      var cutoffMs = Date.now() - (6 * 3600 * 1000);
+      var prefixes = ["aether_roto_", "aether_audio_dec_", "aether_df_preview_", "aether_ai_"];
+      fsTmp.readdir(tmpRoot, function (err, entries) {
+        if (err || !entries) return;
+        for (var i = 0; i < entries.length; i++) {
+          var name = entries[i];
+          var matched = false;
+          for (var p = 0; p < prefixes.length; p++) {
+            if (name.indexOf(prefixes[p]) === 0) { matched = true; break; }
+          }
+          if (!matched) continue;
+          var full = pathTmp.join(tmpRoot, name);
+          try {
+            var st = fsTmp.statSync(full);
+            if (st && st.mtimeMs < cutoffMs) {
+              if (fsTmp.rmSync) fsTmp.rmSync(full, { recursive: true, force: true });
+              else if (st.isDirectory()) {
+                var sub = fsTmp.readdirSync(full);
+                for (var s = 0; s < sub.length; s++) {
+                  try { fsTmp.unlinkSync(pathTmp.join(full, sub[s])); } catch (eS) {}
+                }
+                fsTmp.rmdirSync(full);
+              } else {
+                fsTmp.unlinkSync(full);
+              }
+            }
+          } catch (eOne) {}
+        }
+      });
+    } catch (eClean) {}
+  }, 4000);
 })();

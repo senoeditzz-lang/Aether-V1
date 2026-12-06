@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 
 import imageio_ffmpeg
@@ -22,11 +23,12 @@ from PIL import Image
 
 from aether_paths import find_core_file, get_writable_core_dir
 try:
-    from model_manager import ensure_onnxruntime, get_ffmpeg_exe as _core_ffmpeg
+    from model_manager import ensure_onnxruntime, get_ffmpeg_exe as _core_ffmpeg, get_hardware_profile
     ort = ensure_onnxruntime("SMART ROTO")
 except ImportError:
     import onnxruntime as ort
     _core_ffmpeg = None
+    get_hardware_profile = None
 
 ort.set_default_logger_severity(3)
 
@@ -62,11 +64,14 @@ def get_ffmpeg_exe():
 
 
 def make_ort_session(model_path, device="gpu"):
+    hw = get_hardware_profile() if get_hardware_profile else {"vram_gb": 4, "ort_threads": 4, "is_low_vram": True}
     so = ort.SessionOptions()
     so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    # Mandatory for 4GB VRAM DirectML stability: disables huge arena pre-allocations
-    so.enable_mem_pattern = False
-    so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    # Keep mem pattern off on <=6GB DirectML to avoid arena thrash; scale threads to CPU headroom
+    so.enable_mem_pattern = (hw["vram_gb"] == 0 or hw["vram_gb"] >= 8)
+    so.execution_mode = ort.ExecutionMode.ORT_PARALLEL if hw["vram_gb"] >= 8 else ort.ExecutionMode.ORT_SEQUENTIAL
+    so.intra_op_num_threads = hw["ort_threads"]
+    so.inter_op_num_threads = 1 if hw["is_low_vram"] else 2
 
     avail = set(ort.get_available_providers())
     providers = []
@@ -105,6 +110,10 @@ def download_file_stream(url, dest_path, label, base_pct=5, span_pct=20):
                 with urllib.request.urlopen(req, timeout=60) as resp:
                     total = int(resp.headers.get("Content-Length") or 0)
                     done = 0
+                    t_start = time.monotonic()
+                    t_last = t_start
+                    bytes_last = 0
+                    spd_mbps = 0.0
                     with open(part, "wb") as out:
                         while True:
                             chunk = resp.read(262144)
@@ -112,9 +121,23 @@ def download_file_stream(url, dest_path, label, base_pct=5, span_pct=20):
                                 break
                             out.write(chunk)
                             done += len(chunk)
-                            if total > 0:
-                                pct = base_pct + int(span_pct * min(1.0, done / float(total)))
-                                progress(pct, f"DOWNLOADING {label} ({done // (1024 * 1024)}/{max(1, total // (1024 * 1024))} MB)...")
+                            now = time.monotonic()
+                            dt_win = now - t_last
+                            if dt_win >= 0.35 or (total > 0 and done >= total):
+                                if dt_win > 0.05:
+                                    inst = ((done - bytes_last) / 1048576.0) / dt_win
+                                    spd_mbps = inst if spd_mbps <= 0 else (0.65 * spd_mbps + 0.35 * inst)
+                                    t_last = now
+                                    bytes_last = done
+                                elif now - t_start > 0.05:
+                                    spd_mbps = (done / 1048576.0) / (now - t_start)
+                                done_mb = done / 1048576.0
+                                if total > 0:
+                                    tot_mb = max(0.1, total / 1048576.0)
+                                    pct = base_pct + int(span_pct * min(1.0, done / float(total)))
+                                    progress(pct, f"DOWNLOADING {label.upper()} ({done_mb:.1f} / {tot_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
+                                else:
+                                    progress(base_pct, f"DOWNLOADING {label.upper()} ({done_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
                 if os.path.exists(dest_path):
                     os.remove(dest_path)
                 os.replace(part, dest_path)
@@ -626,6 +649,15 @@ class EdgeTamSegmenter:
             if emb_cache_path:
                 try:
                     np.savez(emb_cache_path, **enc_map)
+                    max_emb = 80 if (get_hardware_profile and not get_hardware_profile()["is_low_ram"]) else 28
+                    emb_files = glob.glob(os.path.join(_tmp_root, "edgetam_dml_*.npz"))
+                    if len(emb_files) > max_emb:
+                        emb_files.sort(key=lambda p: os.path.getmtime(p))
+                        for old_f in emb_files[: len(emb_files) - max_emb]:
+                            try:
+                                os.remove(old_f)
+                            except OSError:
+                                pass
                 except Exception:
                     pass
 
@@ -1070,9 +1102,13 @@ def run_server(args):
 
     threading.Thread(target=_reader, daemon=True).start()
 
+    hw = get_hardware_profile() if get_hardware_profile else {"is_low_vram": True, "is_low_ram": True}
+    idle_timeout = 45.0 if hw["is_low_vram"] else 65.0
+    max_tracked = 35 if hw["is_low_ram"] else 120
+
     while True:
         try:
-            raw_line = q_in.get(timeout=65.0)
+            raw_line = q_in.get(timeout=idle_timeout)
         except queue.Empty:
             break
         if raw_line is None:
@@ -1138,6 +1174,10 @@ def run_server(args):
                     continue
 
                 tracked[fidx] = {"low": low.astype(np.float32), "log": log.astype(np.float16), "pts": eff_pts}
+                if len(tracked) > max_tracked:
+                    evict_k = next((k for k in tracked.keys() if k != fidx), None)
+                    if evict_k is not None:
+                        tracked.pop(evict_k, None)
                 if str(msg.get("precision", "fast")).lower() == "anime":
                     if isnet_cache["runner"] is None:
                         isnet_cache["runner"] = IsnetAnimeRunner(ensure_isnet_anime(), device=args.device)

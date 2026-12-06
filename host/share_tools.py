@@ -14,6 +14,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 
@@ -319,7 +320,10 @@ def ensure_cloudflared(bin_dir):
     with urllib.request.urlopen(req, timeout=60) as resp:
         total = int(resp.headers.get("Content-Length") or 0)
         got = 0
-        last_pct = 5
+        t_start = time.monotonic()
+        t_last = t_start
+        bytes_last = 0
+        spd_mbps = 0.0
         with open(part_path, "wb") as wf:
             while True:
                 buf = resp.read(256 * 1024)
@@ -327,11 +331,23 @@ def ensure_cloudflared(bin_dir):
                     break
                 wf.write(buf)
                 got += len(buf)
-                if total > 0:
-                    pct = int(5 + (got / total) * 90)
-                    if pct >= last_pct + 4:
-                        last_pct = pct
-                        emit_progress(pct, f"Downloading tunnel ({got // (1024 * 1024)} MB)...")
+                now = time.monotonic()
+                dt = now - t_last
+                if dt >= 0.35 or (total > 0 and got >= total):
+                    if dt > 0.05:
+                        inst = ((got - bytes_last) / 1048576.0) / dt
+                        spd_mbps = inst if spd_mbps <= 0 else (0.65 * spd_mbps + 0.35 * inst)
+                        t_last = now
+                        bytes_last = got
+                    elif now - t_start > 0.05:
+                        spd_mbps = (got / 1048576.0) / (now - t_start)
+                    done_mb = got / 1048576.0
+                    if total > 0:
+                        tot_mb = max(0.1, total / 1048576.0)
+                        pct = int(5 + (got / total) * 90)
+                        emit_progress(pct, f"DOWNLOADING CLOUDFLARED TUNNEL ({done_mb:.1f} / {tot_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
+                    else:
+                        emit_progress(25, f"DOWNLOADING CLOUDFLARED TUNNEL ({done_mb:.1f} MB · {spd_mbps:.1f} MB/s)...")
 
     if not os.path.isfile(part_path) or os.path.getsize(part_path) < 1024 * 1024:
         raise RuntimeError("Downloaded cloudflared binary looks incomplete.")
