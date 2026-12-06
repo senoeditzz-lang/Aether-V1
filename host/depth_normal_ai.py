@@ -516,6 +516,10 @@ def ensure_model_downloaded(task, model_id, spec):
                     self._spd = 0.0
                     self._desc = str(kw.get("desc") or spec["name"]).strip()
                     self._disabled = bool(kw.get("disable", False))
+                    self.desc = self._desc
+                    self.disable = self._disabled
+                    self.pos = int(kw.get("position") or 0)
+                    self.unit = str(kw.get("unit") or "B")
 
                 def update(self, n=1):
                     self.n += n
@@ -536,6 +540,54 @@ def ensure_model_downloaded(task, model_id, spec):
                         pct = 12 + int(10 * min(1.0, self.n / float(self.total)))
                         lbl = spec["name"].upper()
                         progress(pct, f"DOWNLOADING {lbl} ({done_mb:.1f} / {tot_mb:.1f} MB · {self._spd:.1f} MB/s)...")
+
+                def refresh(self, *a, **kw):
+                    pass
+
+                def reset(self, total=None):
+                    if total is not None:
+                        self.total = int(total or 0)
+                    self.n = 0
+                    self._t0 = time.monotonic()
+                    self._tlast = self._t0
+                    self._blast = 0
+                    self._spd = 0.0
+
+                def clear(self, *a, **kw):
+                    pass
+
+                def display(self, *a, **kw):
+                    pass
+
+                def set_description(self, desc=None, refresh=True):
+                    if desc is not None:
+                        self._desc = str(desc).strip()
+                        self.desc = self._desc
+
+                def set_description_str(self, desc=None, refresh=True):
+                    self.set_description(desc, refresh=refresh)
+
+                def set_postfix(self, *a, **kw):
+                    pass
+
+                def set_postfix_str(self, *a, **kw):
+                    pass
+
+                def moveto(self, *a, **kw):
+                    pass
+
+                def unpause(self, *a, **kw):
+                    pass
+
+                def __iter__(self):
+                    return iter(())
+
+                def __getattr__(self, _name):
+                    return lambda *a, **kw: None
+
+                @classmethod
+                def write(cls, s, file=None, end="\n", nolock=False):
+                    pass
 
                 def close(self):
                     pass
@@ -1693,7 +1745,8 @@ def load_backend_with_auto_deps(task, model_dir, code_dir, spec, fps, w, h, vram
                 return [_run_tiled_generic(chunk[i], single_fn, tile_sz=prop_tile, out_w=w, out_h=h) for i in range(chunk.shape[0])]
             return base_infer(chunk)
         return 1, wrapped_infer
-    if backend in ("vda", "depthcrafter", "normalcrafter"):
+    # StreamVDA (vda with win_n == 1) holds recurrent hidden state per resolution, so never tile it across crops
+    if backend in ("depthcrafter", "normalcrafter") or (backend == "vda" and win_n > 1):
         def wrapped_vid_infer(chunk):
             if max(w, h) > 640:
                 return _run_tiled_video_chunk(chunk, base_infer, tile_sz=prop_tile, out_w=w, out_h=h)
