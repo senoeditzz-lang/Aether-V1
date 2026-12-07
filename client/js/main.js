@@ -286,6 +286,7 @@
     if (rawId === "audio" || rawId === "audio_ai") return "audio_ai";
     if (rawId === "color" || rawId === "color_ai") return "color_ai";
     if (rawId === "text_ai") return "text_ai";
+    if (rawId === "upscale" || rawId === "upscale_ai") return "video_ai";
     if (rawId === "assets" || rawId === "downloader") return "assets";
     if (TAB_LABELS[rawId]) return rawId;
     return "";
@@ -603,7 +604,7 @@
     var isSpatial = cw >= 235;
     var isRailXs = isSpatial && cw < 420;
     var isBento2Col = cw >= 580;
-    var railReserve = isSpatial ? (isBento2Col ? 104 : (isRailXs ? 50 : 62)) : 0;
+    var railReserve = 0;
     var contentW = Math.max(0, cw - railReserve);
     var effW = contentW / (scaleNow > 0 ? scaleNow : 1);
     var prefIconsOnly = Boolean(state && state.prefs && state.prefs.btnMode === "icons");
@@ -1479,16 +1480,47 @@
     return state.prefs.tabOrder;
   }
 
+  function setRailMenuOpen(open) {
+    var rail = document.getElementById("left-circular-rail");
+    var trigger = document.getElementById("btn-rail-menu");
+    var shellEl = document.querySelector(".aether-shell");
+    var isOpen = Boolean(open);
+    if (rail) rail.classList.toggle("open", isOpen);
+    if (trigger) {
+      trigger.classList.toggle("open", isOpen);
+      trigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    }
+    if (shellEl) shellEl.classList.toggle("is-rail-menu-open", isOpen);
+  }
+
   function syncLeftRail() {
     var rail = document.getElementById("left-circular-rail");
     if (!rail) return;
     var ov = document.getElementById("settings-overlay");
     var setOpen = Boolean(ov && ov.classList.contains("open"));
+    var activeBtn = null;
     rail.querySelectorAll(".rail-item[data-pillar]").forEach(function (btn) {
       var pil = btn.getAttribute("data-pillar");
       var on = setOpen ? (pil === "settings") : (pil === state.activeMainTab);
       btn.classList.toggle("active", on);
+      if (on) activeBtn = btn;
     });
+    var trigIcon = document.getElementById("rail-menu-trigger-icon");
+    var trigBtn = document.getElementById("btn-rail-menu");
+    if (activeBtn && trigIcon) {
+      var svg = activeBtn.querySelector(".rail-circle svg");
+      if (svg) {
+        var clone = svg.cloneNode(true);
+        clone.setAttribute("width", "12");
+        clone.setAttribute("height", "12");
+        trigIcon.innerHTML = "";
+        trigIcon.appendChild(clone);
+      }
+    }
+    if (activeBtn && trigBtn) {
+      var lbl = activeBtn.getAttribute("title") || "Workspace";
+      trigBtn.setAttribute("title", lbl + " (Switch Section)");
+    }
   }
 
   function renderMainTabs() {
@@ -1500,20 +1532,34 @@
     syncLeftRail();
   }
 
-  var railSwitchTimer = null;
+  var railTriggerBtn = document.getElementById("btn-rail-menu");
+  if (railTriggerBtn) {
+    railTriggerBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var rail = document.getElementById("left-circular-rail");
+      setRailMenuOpen(!(rail && rail.classList.contains("open")));
+    });
+  }
+
+  document.addEventListener("click", function (e) {
+    var wrap = document.getElementById("rail-menu-wrap");
+    var rail = document.getElementById("left-circular-rail");
+    if (rail && rail.classList.contains("open") && wrap && !wrap.contains(e.target)) {
+      setRailMenuOpen(false);
+    }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      var rail = document.getElementById("left-circular-rail");
+      if (rail && rail.classList.contains("open")) setRailMenuOpen(false);
+    }
+  });
+
   document.querySelectorAll("#left-circular-rail .rail-item[data-pillar]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var pil = btn.getAttribute("data-pillar") || "workspace";
-      var shellEl = document.querySelector(".aether-shell");
-      if (shellEl) {
-        shellEl.classList.remove("is-rail-switching");
-        void shellEl.offsetWidth;
-        shellEl.classList.add("is-rail-switching");
-        clearTimeout(railSwitchTimer);
-        railSwitchTimer = setTimeout(function () {
-          shellEl.classList.remove("is-rail-switching");
-        }, 300);
-      }
+      setRailMenuOpen(false);
       if (pil === "settings") {
         if (settingsOverlay && settingsOverlay.classList.contains("open")) closeSettings();
         else openSettings();
@@ -1613,6 +1659,21 @@
     positionTabIndicator(rebuilt);
   }
 
+  function triggerDirectionalSlide(el, dirSign) {
+    if (!el) return;
+    var px = dirSign ? (dirSign > 0 ? "24px" : "-24px") : "0px";
+    el.style.setProperty("--slide-enter-x", px);
+    el.style.setProperty("--tab-enter-x", px);
+    el.classList.remove("is-popping");
+    void el.offsetWidth;
+    el.classList.add("is-popping");
+    if (el._slideCleanupTimer) clearTimeout(el._slideCleanupTimer);
+    el._slideCleanupTimer = setTimeout(function () {
+      el._slideCleanupTimer = 0;
+      el.classList.remove("is-popping");
+    }, 480);
+  }
+
   function switchMainTab(mainId, opts) {
     var norm = (mainId === "ai" || mainId === "assets") ? mainId : "workspace";
     var subIds = getSubTabsForMain(norm);
@@ -1681,53 +1742,56 @@
           pane.style.transition = "none";
           pane.style.transform = opts.aiPaneTransform;
           pane.style.opacity = opts.aiPaneOpacity || "1";
+          pane.style.filter = "blur(4px)";
           void pane.offsetWidth;
-          pane.style.transition = "transform 200ms var(--ease-flow), opacity 160ms ease";
+          pane.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, filter 260ms ease";
           pane.style.transform = "translate3d(0, 0, 0)";
           pane.style.opacity = "1";
+          pane.style.filter = "blur(0)";
           _tabHandoffTimer = setTimeout(function () {
             _tabHandoffTimer = 0;
             pane.style.transition = "";
             pane.style.transform = "";
             pane.style.opacity = "";
-          }, 220);
+            pane.style.filter = "";
+          }, 300);
         }
       } else if (opts.dragTransform) {
         targetPanel.style.transition = "none";
         targetPanel.style.transform = opts.dragTransform;
         targetPanel.style.opacity = opts.dragOpacity || "1";
+        targetPanel.style.filter = "blur(4px)";
         void targetPanel.offsetWidth;
-        targetPanel.style.transition = "transform 200ms var(--ease-flow), opacity 160ms ease";
+        targetPanel.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, filter 260ms ease";
         targetPanel.style.transform = "translate3d(0, 0, 0)";
         targetPanel.style.opacity = "1";
+        targetPanel.style.filter = "blur(0)";
         _tabHandoffTimer = setTimeout(function () {
           _tabHandoffTimer = 0;
           if (!targetPanel) return;
           targetPanel.style.transition = "";
           targetPanel.style.transform = "";
           targetPanel.style.opacity = "";
-        }, 220);
+          targetPanel.style.filter = "";
+        }, 300);
       }
     } else if (targetPanel && prevTab !== id) {
-      var enterX = "0px";
       if (prevMain !== mainId) {
-        var mainOrder = ["workspace", "ai", "assets"];
-        var mFrom = mainOrder.indexOf(prevMain);
-        var mTo = mainOrder.indexOf(mainId);
-        if (mFrom !== -1 && mTo !== -1 && mFrom !== mTo) {
-          enterX = mTo > mFrom ? "22px" : "-22px";
-        }
+        // Switching main sections via the top-right menu: in-place blur-to-focus (no horizontal slide)
+        triggerDirectionalSlide(targetPanel, 0);
       } else {
         var subOrder = getSubTabsForMain(mainId);
         var fromIdx = subOrder.indexOf(prevTab);
         var toIdx = subOrder.indexOf(id);
-        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
-          enterX = toIdx > fromIdx ? "20px" : "-20px";
+        var dirSign = (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) ? (toIdx > fromIdx ? 1 : -1) : 0;
+        if (aiActive) {
+          var aiPane = targetPanel.querySelector('.ai-cat-pane[data-aicat="' + aiCatForSubId(id) + '"]');
+          if (aiPane) triggerDirectionalSlide(aiPane, dirSign);
+          else triggerDirectionalSlide(targetPanel, dirSign);
+        } else {
+          triggerDirectionalSlide(targetPanel, dirSign);
         }
       }
-      targetPanel.style.setProperty("--tab-enter-x", enterX);
-      void targetPanel.offsetWidth;
-      targetPanel.classList.add("is-popping");
     }
 
     if (id === "project") {
@@ -6019,6 +6083,8 @@
         if (typeof rotoDlLastRetry === "function") rotoDlLastRetry();
       });
     }
+    window.AetherGlobalDlModal = globalDlModal;
+    window.AetherBindModelDropdown = bindModelDropdown;
 
     function setRotoRunning(active) {
       rotoState.running = active;
@@ -11293,14 +11359,18 @@
   var refreshCoreSettingsUI = function () {};
 
   function switchSettingsTab(tabName) {
+    var prevSetTab = activeSettingsTab;
     activeSettingsTab = tabName === "core" ? "core" : "ui";
+    var dirSign = prevSetTab === activeSettingsTab ? 0 : (activeSettingsTab === "core" ? 1 : -1);
     document.querySelectorAll("#settings-tab-seg .sub-pill").forEach(function (btn) {
       var on = btn.getAttribute("data-settab") === activeSettingsTab;
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-selected", on ? "true" : "false");
     });
     document.querySelectorAll(".settings-pane").forEach(function (pane) {
-      pane.classList.toggle("active", pane.getAttribute("data-setpane") === activeSettingsTab);
+      var on = pane.getAttribute("data-setpane") === activeSettingsTab;
+      pane.classList.toggle("active", on);
+      if (on && dirSign !== 0) triggerDirectionalSlide(pane, dirSign);
     });
     var ob = settingsOverlay ? settingsOverlay.querySelector(".overlay-body") : null;
     if (ob) ob.scrollTop = 0;
@@ -11314,6 +11384,7 @@
   });
 
   function openSettings() {
+    closeUiSettingsSection(true);
     renderSettingsUI();
     refreshCoreSettingsUI(true);
     settingsOverlay.classList.add("open");
@@ -13270,7 +13341,8 @@
         { key: "interp", title: "AI Interpolation", icon: "sparkles", desc: "2X–16X RIFE GPU frame interpolation & smooth slow-motion." },
         { key: "depth", title: "Depth Map", icon: "depth", desc: "Generate 16-bit or 8-bit AI depth passes frame-by-frame." },
         { key: "normal", title: "Normal Map", icon: "normal", desc: "Generate surface normal passes for 3D relighting in AE." },
-        { key: "roto", title: "Smart Roto", icon: "roto", desc: "AI subject matting, EdgeTAM brush & automatic track mattes." }
+        { key: "roto", title: "Smart Roto", icon: "roto", desc: "AI subject matting, EdgeTAM brush & automatic track mattes." },
+        { key: "upscale", title: "Upscale", icon: "fitcomp", desc: "3-tier GPU image & video upscaling (SPAN, Real-ESRGAN, HAT, BasicVSR++)." }
       ]
     },
     audio: {
@@ -13302,6 +13374,7 @@
     });
     if (!matched) return;
     pane.classList.add("is-tool-open");
+    triggerDirectionalSlide(matched, 1);
     syncAiHubHeaderBack();
     var crumbEl = pane.querySelector(".ai-hub-crumb");
     if (crumbEl && cfg) {
@@ -13312,6 +13385,11 @@
     if (panelBody) panelBody.scrollTop = 0;
     requestAnimationFrame(function () {
       syncTabVisuals(state.activeTab);
+      if (toolKey === "upscale" && window.AetherUpscaleAI && window.AetherUpscaleAI.onOpened) {
+        setTimeout(function () {
+          window.AetherUpscaleAI.onOpened();
+        }, 360);
+      }
     });
   }
 
@@ -13319,6 +13397,8 @@
     var pane = document.querySelector('#tab-ai .ai-cat-pane[data-aicat="' + cat + '"]');
     if (!pane) return;
     pane.classList.remove("is-tool-open");
+    var hubGrid = pane.querySelector(".ai-hub-grid");
+    if (hubGrid) triggerDirectionalSlide(hubGrid, -1);
     syncAiHubHeaderBack();
     pane.querySelectorAll(":scope > .module.is-hub-active").forEach(function (mod) {
       mod.classList.remove("is-hub-active");
@@ -13378,6 +13458,102 @@
     });
   }
 
+  var UI_HUB_CONFIG = {
+    crumb: "Theme & UI",
+    tools: [
+      { key: "theme",   title: "Theme & Accent",    desc: "Base surface presets, accent colors & custom color picker.", icon: "color" },
+      { key: "bg",      title: "Custom Background", desc: "Panel wallpaper, blur, glass opacity, anchor & curve media.", icon: "image" },
+      { key: "display", title: "Display & Style",   desc: "UI blur glass, icon style, labels, comp widget, scale & density.", icon: "sparkles" },
+      { key: "tabs",    title: "Tabs & Reset",      desc: "Startup tab preference, tab ordering & reset to defaults.", icon: "layers" }
+    ]
+  };
+
+  function openUiSettingsSection(toolKey) {
+    var pane = document.getElementById("settings-pane-ui");
+    if (!pane || pane.getAttribute("data-hub") !== "1") return;
+    var matched = null;
+    pane.querySelectorAll(":scope > .module[data-hub-tool]").forEach(function (mod) {
+      var on = mod.getAttribute("data-hub-tool") === toolKey;
+      mod.classList.toggle("is-hub-active", on);
+      if (on) matched = mod;
+    });
+    if (!matched) return;
+    pane.classList.add("is-tool-open");
+    triggerDirectionalSlide(matched, 1);
+    var crumbEl = pane.querySelector(".ai-hub-crumb");
+    if (crumbEl) {
+      var tMeta = UI_HUB_CONFIG.tools.filter(function (t) { return t.key === toolKey; })[0];
+      crumbEl.textContent = UI_HUB_CONFIG.crumb + (tMeta ? " · " + tMeta.title : "");
+    }
+    var ob = settingsOverlay ? settingsOverlay.querySelector(".overlay-body") : null;
+    if (ob) ob.scrollTop = 0;
+    syncAllRangeTracks();
+  }
+
+  function closeUiSettingsSection(silent) {
+    var pane = document.getElementById("settings-pane-ui");
+    if (!pane) return;
+    var wasOpen = pane.classList.contains("is-tool-open");
+    pane.classList.remove("is-tool-open");
+    if (!silent && wasOpen) {
+      var hubGrid = pane.querySelector(".ai-hub-grid");
+      if (hubGrid) triggerDirectionalSlide(hubGrid, -1);
+    }
+    pane.querySelectorAll(":scope > .module.is-hub-active").forEach(function (mod) {
+      mod.classList.remove("is-hub-active");
+    });
+    var ob = settingsOverlay ? settingsOverlay.querySelector(".overlay-body") : null;
+    if (ob) ob.scrollTop = 0;
+  }
+
+  function initUiSettingsHub() {
+    var pane = document.getElementById("settings-pane-ui");
+    if (!pane || pane.getAttribute("data-hub") === "1") return;
+    var mods = Array.prototype.slice.call(pane.children).filter(function (el) {
+      return el.classList && el.classList.contains("module");
+    });
+    if (mods.length !== UI_HUB_CONFIG.tools.length) return;
+
+    pane.setAttribute("data-hub", "1");
+    mods.forEach(function (mod, idx) {
+      mod.setAttribute("data-hub-tool", UI_HUB_CONFIG.tools[idx].key);
+    });
+
+    var backbar = document.createElement("div");
+    backbar.className = "ai-hub-backbar";
+    backbar.innerHTML =
+      '<button type="button" class="ai-hub-back-btn"><span class="dot-icon dot-icon-sm" data-icon="chevronLeft">' + makeIconSVG("chevronLeft") + '</span><span>Back</span></button>' +
+      '<span class="ai-hub-crumb">' + UI_HUB_CONFIG.crumb + "</span>";
+    backbar.querySelector(".ai-hub-back-btn").addEventListener("click", function () {
+      closeUiSettingsSection(false);
+    });
+
+    var hubGrid = document.createElement("div");
+    hubGrid.className = "ai-hub-grid";
+    UI_HUB_CONFIG.tools.forEach(function (tool) {
+      var card = document.createElement("button");
+      card.type = "button";
+      card.className = "ai-hub-card";
+      card.setAttribute("data-hub-open", tool.key);
+      card.innerHTML =
+        '<div class="ai-hub-card-top">' +
+          '<span class="ai-hub-ico"><span class="dot-icon" data-icon="' + tool.icon + '">' + makeIconSVG(tool.icon) + "</span></span>" +
+          '<span class="dot-icon dot-icon-sm ai-hub-arrow" data-icon="chevronRight">' + makeIconSVG("chevronRight") + "</span>" +
+        "</div>" +
+        '<div class="ai-hub-body">' +
+          '<div class="ai-hub-title">' + tool.title + "</div>" +
+          '<div class="ai-hub-desc">' + tool.desc + "</div>" +
+        "</div>";
+      card.addEventListener("click", function () {
+        openUiSettingsSection(tool.key);
+      });
+      hubGrid.appendChild(card);
+    });
+
+    pane.insertBefore(hubGrid, pane.firstChild);
+    pane.insertBefore(backbar, hubGrid);
+  }
+
   function initUniversalSearch() {
     var triggerBtns = [
       document.getElementById("btn-universal-search"),
@@ -13408,6 +13584,7 @@
       { title: "Share & Collect Project", path: "Workspace · Share", tab: "share", selector: "#tab-share .module", icon: "share", aliases: "collect package export share" },
       { title: "Dead Frame Detection / Remover", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "deadframe", selector: "#btn-df-scan", icon: "film", aliases: "dead frame remover detection duplicate frames" },
       { title: "AI Interpolation (RIFE)", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "interp", selector: "#btn-interp-run", icon: "sparkles", aliases: "rife slowmo fps interpolation 2x 4x 8x 16x" },
+      { title: "Upscale AI (Image & Video)", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "upscale", selector: "#btn-up-run", icon: "fitcomp", aliases: "upscale super resolution span realesrgan hat swinir basicvsr 2x 4x denoise" },
       { title: "Depth Map", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "depth", selector: "#btn-depth-run", icon: "depth", aliases: "depth anything vda zdepth 16-bit" },
       { title: "Normal Map", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "normal", selector: "#btn-normal-run", icon: "normal", aliases: "normal relight 3d normalcrafter" },
       { title: "Smart Roto", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "roto", selector: "#btn-roto-run", icon: "roto", aliases: "roto matte edgetam rvm isnet mask" },
@@ -13462,17 +13639,41 @@
     var currentMatches = [];
     var glowTimer = 0;
 
+    function syncSearchOrigin(originBtn) {
+      if (!pop) return;
+      var src = originBtn;
+      if (!src || !src.offsetWidth) {
+        for (var i = 0; i < triggerBtns.length; i++) {
+          if (triggerBtns[i] && triggerBtns[i].offsetWidth) {
+            src = triggerBtns[i];
+            break;
+          }
+        }
+      }
+      if (!src || !src.offsetWidth) return;
+      var btnRect = src.getBoundingClientRect();
+      var popCx = pop.offsetLeft + (pop.offsetWidth / 2);
+      var popCy = pop.offsetTop + (pop.offsetHeight / 2);
+      var dx = (btnRect.left + btnRect.width / 2) - popCx;
+      var dy = (btnRect.top + btnRect.height / 2) - popCy;
+      pop.style.setProperty("--us-origin-x", dx.toFixed(1) + "px");
+      pop.style.setProperty("--us-origin-y", dy.toFixed(1) + "px");
+    }
+
     function closeSearch() {
+      syncSearchOrigin();
       overlay.classList.remove("open");
       overlay.setAttribute("aria-hidden", "true");
       triggerBtns.forEach(function (b) { b.classList.remove("is-open"); });
     }
 
-    function openSearch() {
+    function openSearch(originBtn) {
+      renderResults(input.value);
+      syncSearchOrigin(originBtn);
+      void pop.offsetWidth;
       overlay.classList.add("open");
       overlay.setAttribute("aria-hidden", "false");
       triggerBtns.forEach(function (b) { b.classList.add("is-open"); });
-      renderResults(input.value);
       setTimeout(function () { input.focus(); input.select(); }, 30);
     }
 
@@ -13541,7 +13742,7 @@
       btn.addEventListener("click", function (e) {
         e.stopPropagation();
         if (overlay.classList.contains("open")) closeSearch();
-        else openSearch();
+        else openSearch(btn);
       });
     });
 
@@ -13600,8 +13801,38 @@
     });
   }
 
+  function initPanelScrollEdges() {
+    var shellWrap = document.getElementById("spatial-main-shell");
+    var body = shellWrap ? shellWrap.querySelector(":scope > .panel-body") : null;
+    if (!shellWrap || !body) return;
+    var rafId = 0;
+    function sync() {
+      rafId = 0;
+      var canUp = body.scrollTop > 2;
+      var canDown = (body.scrollTop + body.clientHeight) < (body.scrollHeight - 2);
+      shellWrap.classList.toggle("can-scroll-up", canUp);
+      shellWrap.classList.toggle("can-scroll-down", canDown);
+    }
+    function schedule() {
+      if (!rafId) rafId = window.requestAnimationFrame(sync);
+    }
+    body.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+    if (typeof ResizeObserver === "function") {
+      var ro = new ResizeObserver(schedule);
+      ro.observe(body);
+    }
+    if (typeof MutationObserver === "function") {
+      var mo = new MutationObserver(schedule);
+      mo.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    }
+    sync();
+  }
+
   initAiFeatureHubs();
+  initUiSettingsHub();
   initUniversalSearch();
+  initPanelScrollEdges();
   syncResponsiveShell();
   applyPrefs();
   renderTabs();

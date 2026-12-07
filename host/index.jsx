@@ -5914,6 +5914,187 @@ var Aether = (function () {
     return ok("Sampled layer color(s).", { colors: colors, compBg: compBg });
   }
 
+  // =========================================================================
+  // UPSCALE AI (IMAGE & VIDEO)
+  // =========================================================================
+  function upscaleGetTargetLayer() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var target = null;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
+        target = sel[i];
+        break;
+      }
+    }
+    if (!target) return fail("Select an image, video, or visual layer in timeline.");
+
+    var isStill = false;
+    var filePath = "";
+    var srcFps = comp.frameRate > 0 ? comp.frameRate : 24;
+    try {
+      if (target.source && target.source.mainSource && target.source.mainSource.isStill) isStill = true;
+    } catch (eSt) {}
+    try {
+      if (target.source && target.source instanceof FootageItem && target.source.file && target.source.file.exists) {
+        filePath = target.source.file.fsName;
+        var ext = filePath.toLowerCase().replace(/^.*\./, "");
+        if (ext === "png" || ext === "jpg" || ext === "jpeg" || ext === "webp" || ext === "bmp" || ext === "tif" || ext === "tiff" || ext === "psd" || ext === "exr") {
+          isStill = true;
+        }
+      }
+    } catch (eFp) {}
+    try {
+      if (!isStill && target.source && target.source.frameRate > 0) srcFps = target.source.frameRate;
+    } catch (eFr) {}
+
+    var waStart = comp.workAreaStart;
+    var waEnd = comp.workAreaStart + comp.workAreaDuration;
+    var lIn = target.inPoint;
+    var lOut = target.outPoint;
+    var trimIn = Math.max(lIn, waStart);
+    var trimOut = Math.min(lOut, waEnd);
+    if (trimOut <= trimIn) {
+      trimIn = lIn;
+      trimOut = lOut;
+    }
+    var srcTrimIn = Math.max(0, trimIn - target.startTime);
+    var srcTrimOut = Math.max(srcTrimIn + (1 / srcFps), trimOut - target.startTime);
+    var w = target.width || comp.width;
+    var h = target.height || comp.height;
+    try {
+      if (target.source && target.source.width > 0 && target.source.height > 0) {
+        w = target.source.width;
+        h = target.source.height;
+      }
+    } catch (eDim) {}
+
+    return ok("Layer probed.", {
+      layerIndex: target.index,
+      layerName: target.name,
+      isStill: isStill,
+      isProcedural: !filePath,
+      filePath: filePath,
+      width: w,
+      height: h,
+      fps: Number(srcFps.toFixed(3)),
+      compFps: Number((comp.frameRate || 24).toFixed(3)),
+      compTime: comp.time,
+      layerIn: lIn,
+      layerOut: lOut,
+      trimIn: trimIn,
+      trimOut: trimOut,
+      srcTrimIn: srcTrimIn,
+      srcTrimOut: srcTrimOut,
+      hasAudio: Boolean(target.hasAudio)
+    });
+  }
+
+  function upscaleCaptureSingleFrame(layerIndex, timeSec) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var target = null;
+    if (layerIndex > 0 && layerIndex <= comp.numLayers) target = comp.layer(layerIndex);
+    if (!target) return fail("Target layer not found.");
+
+    var t = (typeof timeSec === "number" && isFinite(timeSec)) ? timeSec : comp.time;
+    t = clamp(t, 0, Math.max(0, comp.duration - (comp.frameDuration || 0.01)));
+    var tmpPath = Folder.temp.fsName + "/aether_upscale_src_" + (new Date().getTime()) + ".png";
+    var tmpFile = new File(tmpPath);
+    var prevSolo = target.solo;
+    var toggledSolo = false;
+    try {
+      if (comp.numLayers > 1 && !target.locked && !prevSolo) {
+        target.solo = true;
+        toggledSolo = true;
+      }
+      comp.saveFrameToPng(t, tmpFile);
+      var checkFile = waitForPngFile(tmpFile, 4000);
+      if (!checkFile.exists || checkFile.length <= 0) return fail("Failed to capture frame from AE.");
+      return ok("Single frame captured.", {
+        path: checkFile.fsName,
+        width: comp.width,
+        height: comp.height
+      });
+    } catch (err) {
+      return fail("Frame capture error: " + err.toString());
+    } finally {
+      if (toggledSolo) { try { target.solo = prevSolo; } catch (eS) {} }
+    }
+  }
+
+  function upscaleApplyResult(outputPath, layerIndex, scaleFactor, replaceAndAutoScale, isImage) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var f = new File(outputPath);
+    if (!f.exists) return fail("Upscaled output file not found: " + outputPath);
+    var sf = (typeof scaleFactor === "number" && scaleFactor > 0) ? scaleFactor : 2;
+
+    app.beginUndoGroup("Aether: Upscale AI " + sf + "x");
+    try {
+      var io = new ImportOptions(f);
+      var footage = app.project.importFile(io);
+      var bin = getAetherImportBin("Upscaled");
+      if (bin) { try { footage.parentFolder = bin; } catch (eBin) {} }
+
+      var target = (layerIndex > 0 && layerIndex <= comp.numLayers) ? comp.layer(layerIndex) : null;
+      if (replaceAndAutoScale && target && target.source) {
+        target.replaceSource(footage, true);
+        if (sf !== 1) {
+          var xf = target.property("ADBE Transform Group");
+          var sc = xf ? xf.property("ADBE Scale") : null;
+          if (sc) {
+            if (sc.numKeys > 0) {
+              for (var k = 1; k <= sc.numKeys; k++) {
+                var kv = sc.keyValue(k);
+                if (kv && kv.length >= 2) {
+                  var nkv = [kv[0] / sf, kv[1] / sf];
+                  if (kv.length >= 3) nkv.push(kv[2]);
+                  sc.setValueAtKey(k, nkv);
+                }
+              }
+            } else {
+              var sv = sc.value;
+              if (sv && sv.length >= 2) {
+                var nsv = [sv[0] / sf, sv[1] / sf];
+                if (sv.length >= 3) nsv.push(sv[2]);
+                sc.setValue(nsv);
+              }
+            }
+          }
+        }
+        return ok("Layer replaced & auto-scaled (" + sf + "x).", { name: footage.name });
+      }
+
+      var newLyr = comp.layers.add(footage);
+      if (target) {
+        try {
+          newLyr.startTime = target.inPoint;
+          newLyr.inPoint = target.inPoint;
+          newLyr.outPoint = target.outPoint;
+          if (target.parent) newLyr.parent = target.parent;
+          newLyr.moveBefore(target);
+        } catch (eLyr) {}
+      }
+      if (sf !== 1) {
+        try {
+          var nXf = newLyr.property("ADBE Transform Group");
+          var nSc = nXf ? nXf.property("ADBE Scale") : null;
+          if (nSc && nSc.numKeys === 0) {
+            var cur = nSc.value;
+            nSc.setValue([cur[0] / sf, cur[1] / sf, cur.length >= 3 ? cur[2] : 100]);
+          }
+        } catch (eSc) {}
+      }
+      return ok("Upscaled " + (isImage ? "image" : "video") + " added to comp.", { name: footage.name });
+    } catch (err) {
+      return fail("Apply upscale error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
+
   return {
     setAnchorPoint: setAnchorPoint,
     alignLayers: alignLayers,
@@ -5988,6 +6169,9 @@ var Aether = (function () {
     applyColorToLayer: applyColorToLayer,
     applyGradientToLayer: applyGradientToLayer,
     applyPaletteNull: applyPaletteNull,
-    getLayerColors: getLayerColors
+    getLayerColors: getLayerColors,
+    upscaleGetTargetLayer: upscaleGetTargetLayer,
+    upscaleCaptureSingleFrame: upscaleCaptureSingleFrame,
+    upscaleApplyResult: upscaleApplyResult
   };
 })();

@@ -105,58 +105,71 @@
         <nav class="seg-nav" id="seg-nav" role="tablist" aria-label="Sub Tabs">
           <div class="seg-nav-pill" id="seg-nav-pill" aria-hidden="true"></div>
         </nav>
-        <button type="button" class="gear-btn search-trigger-btn search-pill-btn" id="btn-universal-search-top" title="Search Features (Ctrl+K)">
-          <span class="dot-icon dot-icon-sm" data-icon="search"></span>
-        </button>
+        <div class="seg-nav-actions">
+          <div class="rail-menu-wrap" id="rail-menu-wrap">
+            <button type="button" class="gear-btn search-trigger-btn rail-menu-trigger-btn" id="btn-rail-menu" title="Switch Workspace" aria-haspopup="true" aria-expanded="false">
+              <span class="rail-menu-trigger-icon" id="rail-menu-trigger-icon">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                  <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                  <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                  <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                </svg>
+              </span>
+            </button>
+            <div class="left-circular-rail rail-popover-menu" id="left-circular-rail" role="menu" aria-label="Primary Workspace Navigation">
+              <button type="button" class="rail-item active" data-pillar="workspace" title="Workspace" role="menuitem">
+                <span class="rail-circle">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                  </svg>
+                </span>
+                <span class="rail-label">Workspace</span>
+              </button>
+
+              <button type="button" class="rail-item" data-pillar="ai" title="A.I. Tools" role="menuitem">
+                <span class="rail-circle">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/>
+                  </svg>
+                </span>
+                <span class="rail-label">A.I. Tools</span>
+              </button>
+
+              <button type="button" class="rail-item" data-pillar="assets" title="Assets" role="menuitem">
+                <span class="rail-circle">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                  </svg>
+                </span>
+                <span class="rail-label">Assets</span>
+              </button>
+
+              <div class="rail-divider" aria-hidden="true"></div>
+
+              <button type="button" class="rail-item" data-pillar="settings" title="Settings" role="menuitem">
+                <span class="rail-circle">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                  </svg>
+                </span>
+                <span class="rail-label">Settings</span>
+              </button>
+            </div>
+          </div>
+          <button type="button" class="gear-btn search-trigger-btn search-pill-btn" id="btn-universal-search-top" title="Search Features (Ctrl+K)">
+            <span class="dot-icon dot-icon-sm" data-icon="search"></span>
+          </button>
+        </div>
       </div>
     </header>
 
-    <!-- SPATIAL BODY: DETACHED LEFT CIRCULAR RAIL (WIDE) + FROSTED MAIN SHELL -->
+    <!-- SPATIAL BODY: FULL-WIDTH FROSTED MAIN SHELL -->
     <div class="spatial-stage-wrap" id="spatial-stage-wrap">
-      <aside class="left-circular-rail" id="left-circular-rail" aria-label="Primary Workspace Navigation">
-        <button type="button" class="rail-item active" data-pillar="workspace" title="Workspace">
-          <span class="rail-circle">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="3" width="7" height="7" rx="1.5"/>
-              <rect x="14" y="3" width="7" height="7" rx="1.5"/>
-              <rect x="14" y="14" width="7" height="7" rx="1.5"/>
-              <rect x="3" y="14" width="7" height="7" rx="1.5"/>
-            </svg>
-          </span>
-          <span class="rail-label">Workspace</span>
-        </button>
-
-        <button type="button" class="rail-item" data-pillar="ai" title="A.I. Tools">
-          <span class="rail-circle">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/>
-            </svg>
-          </span>
-          <span class="rail-label">A.I. Tools</span>
-        </button>
-
-        <button type="button" class="rail-item" data-pillar="assets" title="Assets">
-          <span class="rail-circle">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-            </svg>
-          </span>
-          <span class="rail-label">Assets</span>
-        </button>
-
-        <div class="rail-divider" aria-hidden="true"></div>
-
-        <button type="button" class="rail-item" data-pillar="settings" title="Settings">
-          <span class="rail-circle">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-            </svg>
-          </span>
-          <span class="rail-label">Settings</span>
-        </button>
-      </aside>
-
       <div class="spatial-main-shell" id="spatial-main-shell">
         <!-- SCROLLABLE BODY -->
         <main class="panel-body">
@@ -855,6 +868,94 @@
           </div>
           <div class="prog-track">
             <div class="prog-fill" id="roto-prog-fill"></div>
+          </div>
+        </div>
+
+        <!-- 06 UPSCALE AI (VIDEO AI HUB TOOL) -->
+        <div class="module" id="upscale-ai-root">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">06</span> UPSCALE AI</span>
+            <div class="band-seg" id="up-scale-seg" title="Upscale factor (1X = Denoise / Clean)">
+              <button type="button" class="band-btn active" data-scale="2">2X</button>
+              <button type="button" class="band-btn" data-scale="4">4X</button>
+              <button type="button" class="band-btn" data-scale="1">1X</button>
+            </div>
+          </div>
+
+          <div class="up-dd-row">
+            <div class="ai-dd flex-1" id="upscale-model-dd"></div>
+            <button type="button" class="btn-dark up-dl-mini" id="btn-up-download" style="display:none;" title="Download selected model to %APPDATA%\Aether\models">
+              <span class="dot-icon dot-icon-sm" data-icon="download"></span>
+              <span class="btn-lbl" id="up-dl-btn-lbl">GET</span>
+            </button>
+          </div>
+
+          <div class="interp-row" style="gap:6px;flex-wrap:wrap;justify-content:space-between;">
+            <div class="band-seg" id="up-tier-seg" title="Hardware tier & tile size">
+              <button type="button" class="band-btn active" data-tier="auto">AUTO</button>
+              <button type="button" class="band-btn" data-tier="low">LOW</button>
+              <button type="button" class="band-btn" data-tier="mid">MID</button>
+              <button type="button" class="band-btn" data-tier="high">HIGH</button>
+            </div>
+            <div class="band-seg" id="up-content-seg" title="Content type">
+              <button type="button" class="band-btn active" data-content="live">LIVE</button>
+              <button type="button" class="band-btn" data-content="anime">ANIME</button>
+            </div>
+            <div class="band-seg" id="up-device-seg" title="Compute device (GPU default, or CPU)">
+              <button type="button" class="band-btn active" data-device="gpu">GPU</button>
+              <button type="button" class="band-btn" data-device="cpu">CPU</button>
+            </div>
+          </div>
+
+          <div class="interp-row" style="gap:6px;flex-wrap:wrap;justify-content:space-between;">
+            <div class="band-seg" id="up-target-seg" title="Input target">
+              <button type="button" class="band-btn active" data-target="layer">LAYER</button>
+              <button type="button" class="band-btn" data-target="file">FILE</button>
+            </div>
+            <div class="band-seg" id="up-codec-seg" title="Video output codec">
+              <button type="button" class="band-btn active" data-codec="prores">PRORES</button>
+              <button type="button" class="band-btn" data-codec="h264">MP4</button>
+            </div>
+            <div class="head-chips">
+              <button type="button" class="chip-toggle is-on" id="btn-up-trim" title="Process only trimmed Work Area / Layer In-Out">TRIM</button>
+              <button type="button" class="chip-toggle is-on" id="btn-up-replace-scale" title="Replace layer source & auto-divide Transform Scale">AUTO-SCALE</button>
+            </div>
+          </div>
+
+          <div class="interp-row" id="up-denoise-row" style="display:none;gap:6px;justify-content:space-between;">
+            <span class="ctrl-lbl">DENOISE (REAL-CUGAN)</span>
+            <div class="band-seg" id="up-denoise-seg">
+              <button type="button" class="band-btn active" data-denoise="0">0</button>
+              <button type="button" class="band-btn" data-denoise="1">1</button>
+              <button type="button" class="band-btn" data-denoise="2">2</button>
+              <button type="button" class="band-btn" data-denoise="3">3</button>
+            </div>
+          </div>
+
+          <div class="up-source-bar">
+            <span class="badge-tag badge-accent" id="up-gpu-badge">GPU...</span>
+            <span class="up-source-lbl" id="up-source-lbl">Select a layer &amp; refresh</span>
+            <button type="button" class="icon-sq" id="btn-up-refresh-layer" title="Detect selected After Effects layer"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span></button>
+            <button type="button" class="btn-dark up-pick-btn" id="btn-up-pick-file" style="display:none;" title="Choose external image or video file">FILE</button>
+          </div>
+          <input type="file" id="up-ext-file-input" style="display:none;" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.tif,.tiff,.exr,.mp4,.mov,.mkv,.webm,.avi,.m4v" />
+
+          <div class="prog-meta">
+            <span id="up-status-txt">READY · SPAN-X2 · TILE 128PX</span>
+            <span class="mono-accent" id="up-pct-txt">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="up-prog-fill"></div>
+          </div>
+
+          <div class="up-cta-row">
+            <button type="button" class="btn-accent ai-cta-btn flex-1" id="btn-up-run" title="Run AI Upscaler">
+              <span class="dot-icon" data-icon="fitcomp"></span>
+              <span id="up-run-lbl" class="btn-lbl">UPSCALE LAYER</span>
+            </button>
+            <button type="button" class="btn-dark up-stop-btn" id="btn-up-stop" style="display:none;" title="Stop upscaling &amp; clean temp buffer">
+              <span class="dot-icon dot-icon-sm" data-icon="close"></span>
+            </button>
           </div>
         </div>
         </div>
@@ -2560,6 +2661,7 @@
   <script src="./js/share.js"></script>
   <script src="./js/color_ai.js"></script>
   <script src="./js/text_ai.js"></script>
+  <script src="./js/upscale_ai.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>
