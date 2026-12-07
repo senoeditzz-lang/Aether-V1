@@ -27,3 +27,6 @@ core_location.json
 *.zip
 *.rar
 *.ico
+
+# Runtime user media memory
+memory/

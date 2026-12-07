@@ -768,14 +768,22 @@ var Aether = (function () {
       }
     }
     try {
+      var prePos = getLayerPos(child, t);
       child.parent = parentLayer;
-      if (parentLayer.nullLayer) {
-        var ctf = child.property("ADBE Transform Group");
-        var ptf = parentLayer.property("ADBE Transform Group");
-        var pAnc = ptf.property("ADBE Anchor Point").valueAtTime(t, false);
-        var cPos = ctf.property("ADBE Position");
-        if (cPos.numKeys === 0 && !cPos.dimensionsSeparated && pAnc && pAnc.length >= 2) {
-          cPos.setValue(child.threeDLayer ? [pAnc[0], pAnc[1], pAnc.length >= 3 ? pAnc[2] : 0] : [pAnc[0], pAnc[1]]);
+      var ctf = child.property("ADBE Transform Group");
+      var ptf = parentLayer.property("ADBE Transform Group");
+      var pPos = getLayerPos(parentLayer, t);
+      var pAnc = ptf.property("ADBE Anchor Point").valueAtTime(t, false);
+      var cPos = ctf.property("ADBE Position");
+      if (prePos && prePos.length >= 2 && pPos && pPos.length >= 2 && pAnc && pAnc.length >= 2) {
+        var ax = pAnc[0] || 0, ay = pAnc[1] || 0, az = pAnc.length >= 3 ? pAnc[2] : 0;
+        var px = pPos[0] || 0, py = pPos[1] || 0, pz = pPos.length >= 3 ? pPos[2] : 0;
+        if (cPos.numKeys === 0 && !cPos.dimensionsSeparated) {
+          cPos.setValue(
+            child.threeDLayer
+              ? [ax + (prePos[0] - px), ay + (prePos[1] - py), az + ((prePos.length >= 3 ? prePos[2] : 0) - pz)]
+              : [ax + (prePos[0] - px), ay + (prePos[1] - py)]
+          );
         }
       }
     } catch (ePar2) {}
@@ -806,44 +814,6 @@ var Aether = (function () {
       layer.outPoint = srcOut;
       layer.inPoint = srcIn;
     }
-  }
-
-  function shiftLayerPosAfterNullParent(child, dx, dy, dz) {
-    if (!child || (dx === 0 && dy === 0 && dz === 0)) return;
-    try {
-      var tf = child.property("ADBE Transform Group");
-      var posProp = tf.property("ADBE Position");
-      if (posProp.dimensionsSeparated) {
-        shift1DProp(tf.property("ADBE Position_0"), dx);
-        shift1DProp(tf.property("ADBE Position_1"), dy);
-        if (child.threeDLayer) shift1DProp(tf.property("ADBE Position_2"), dz);
-      } else if (posProp.numKeys > 0) {
-        for (var k = 1; k <= posProp.numKeys; k++) {
-          var kv = posProp.keyValue(k);
-          posProp.setValueAtKey(k, kv.length >= 3 ? [kv[0] + dx, kv[1] + dy, kv[2] + dz] : [kv[0] + dx, kv[1] + dy]);
-        }
-      } else {
-        var pv = posProp.value;
-        posProp.setValue(pv.length >= 3 ? [pv[0] + dx, pv[1] + dy, pv[2] + dz] : [pv[0] + dx, pv[1] + dy]);
-      }
-      // Also shift Point of Interest for Cameras / Spot & Parallel Lights
-      var poiProp = tf.property("ADBE Anchor Point");
-      if ((child instanceof CameraLayer) || (child instanceof LightLayer)) {
-        try {
-          if (poiProp && poiProp.canSetExpression !== undefined) {
-            if (poiProp.numKeys > 0) {
-              for (var pk = 1; pk <= poiProp.numKeys; pk++) {
-                var pkv = poiProp.keyValue(pk);
-                poiProp.setValueAtKey(pk, pkv.length >= 3 ? [pkv[0] + dx, pkv[1] + dy, pkv[2] + dz] : [pkv[0] + dx, pkv[1] + dy]);
-              }
-            } else {
-              var ppv = poiProp.value;
-              poiProp.setValue(ppv.length >= 3 ? [ppv[0] + dx, ppv[1] + dy, ppv[2] + dz] : [ppv[0] + dx, ppv[1] + dy]);
-            }
-          }
-        } catch (ePoi) {}
-      }
-    } catch (eShift) {}
   }
 
   var AETHER_LAYER_LABELS = {
@@ -888,10 +858,13 @@ var Aether = (function () {
 
     if (type === "null") {
       newLayer = comp.layers.addNull(reqDur);
-      newLayer.name = (src && parentMode) ? "Null Ctrl" : "Null";
+      var lockRef = topTarget || src;
+      newLayer.name = (src && parentMode && (!lockRef || !lockRef.locked)) ? "Null Ctrl" : "Null";
       try {
-        var refFor3D = topTarget || src;
-        var is3D = Boolean(refFor3D && (refFor3D.threeDLayer || (refFor3D instanceof CameraLayer) || (refFor3D instanceof LightLayer)));
+        var is3D = Boolean(
+          (src && (src.threeDLayer || (src instanceof CameraLayer) || (src instanceof LightLayer)))
+          || (topTarget && (topTarget.threeDLayer || (topTarget instanceof CameraLayer) || (topTarget instanceof LightLayer)))
+        );
         if (is3D) newLayer.threeDLayer = true;
         var ntf = newLayer.property("ADBE Transform Group");
         ntf.property("ADBE Anchor Point").setValue(is3D ? [50, 50, 0] : [50, 50]);
@@ -942,52 +915,31 @@ var Aether = (function () {
       try {
         if (newLayer.index !== placeRef.index - 1) newLayer.moveBefore(placeRef);
       } catch (eMv) {}
-      if (parentMode) {
+      if (parentMode && type !== "camera" && type !== "light") {
         if (type === "null") {
           if (!placeRef.locked) {
             try {
-              var nPos = newLayer.property("ADBE Transform Group").property("ADBE Position").valueAtTime(compTime, false);
-              var nAnc = newLayer.property("ADBE Transform Group").property("ADBE Anchor Point").valueAtTime(compTime, false);
-              var ax = nAnc[0] || 0;
-              var ay = nAnc[1] || 0;
-              var az = nAnc.length >= 3 ? nAnc[2] : 0;
-              var nx = nPos[0] || 0;
-              var ny = nPos[1] || 0;
-              var nz = nPos.length >= 3 ? nPos[2] : 0;
-
-              // Read child world Position & Point of Interest BEFORE parenting
+              var ntf2 = newLayer.property("ADBE Transform Group");
+              var nPos = ntf2.property("ADBE Position").valueAtTime(compTime, false);
+              var nAnc = ntf2.property("ADBE Anchor Point").valueAtTime(compTime, false);
+              var ax = nAnc[0] || 0, ay = nAnc[1] || 0, az = nAnc.length >= 3 ? nAnc[2] : 0;
+              var nx = nPos[0] || 0, ny = nPos[1] || 0, nz = nPos.length >= 3 ? nPos[2] : 0;
               var prePos = getLayerPos(placeRef, compTime);
-              var prePoi = null;
-              if ((placeRef instanceof CameraLayer) || (placeRef instanceof LightLayer)) {
-                try { prePoi = placeRef.property("ADBE Transform Group").property("ADBE Anchor Point").valueAtTime(compTime, false); } catch (eP1) {}
-              }
-
               placeRef.parent = newLayer;
               var ctf = placeRef.property("ADBE Transform Group");
               var cPos = ctf.property("ADBE Position");
-
-              if ((placeRef instanceof CameraLayer) || (placeRef instanceof LightLayer)) {
-                if (cPos.numKeys === 0 && !cPos.dimensionsSeparated && prePos && prePos.length >= 3) {
-                  cPos.setValue([ax + (prePos[0] - nx), ay + (prePos[1] - ny), az + (prePos[2] - nz)]);
-                }
-                if (prePoi && prePoi.length >= 3) {
-                  try {
-                    var poiProp = ctf.property("ADBE Anchor Point");
-                    if (poiProp && poiProp.numKeys === 0) {
-                      poiProp.setValue([ax + (prePoi[0] - nx), ay + (prePoi[1] - ny), az + (prePoi[2] - nz)]);
-                    }
-                  } catch (eP2) {}
-                }
-              } else if (cPos.dimensionsSeparated) {
+              if (cPos.dimensionsSeparated && prePos && prePos.length >= 2) {
                 var p0 = ctf.property("ADBE Position_0");
                 var p1 = ctf.property("ADBE Position_1");
                 var p2 = placeRef.threeDLayer ? ctf.property("ADBE Position_2") : null;
-                if (p0.numKeys === 0 && p1.numKeys === 0 && (!p2 || p2.numKeys === 0) && prePos && prePos.length >= 2) {
+                if (p0.numKeys === 0 && p1.numKeys === 0 && (!p2 || p2.numKeys === 0)) {
                   p0.setValue(ax + (prePos[0] - nx));
                   p1.setValue(ay + (prePos[1] - ny));
                   if (p2) p2.setValue(az + ((prePos.length >= 3 ? prePos[2] : 0) - nz));
                 } else {
-                  shiftLayerPosAfterNullParent(placeRef, ax - nx, ay - ny, az - nz);
+                  shift1DProp(p0, ax - nx);
+                  shift1DProp(p1, ay - ny);
+                  if (p2) shift1DProp(p2, az - nz);
                 }
               } else if (cPos.numKeys === 0 && prePos && prePos.length >= 2) {
                 cPos.setValue(
@@ -995,13 +947,17 @@ var Aether = (function () {
                     ? [ax + (prePos[0] - nx), ay + (prePos[1] - ny), az + ((prePos.length >= 3 ? prePos[2] : 0) - nz)]
                     : [ax + (prePos[0] - nx), ay + (prePos[1] - ny)]
                 );
-              } else {
-                shiftLayerPosAfterNullParent(placeRef, ax - nx, ay - ny, az - nz);
+              } else if (cPos.numKeys > 0) {
+                var dx = ax - nx, dy = ay - ny, dz = az - nz;
+                for (var k = 1; k <= cPos.numKeys; k++) {
+                  var kv = cPos.keyValue(k);
+                  cPos.setValueAtKey(k, kv.length >= 3 ? [kv[0] + dx, kv[1] + dy, kv[2] + dz] : [kv[0] + dx, kv[1] + dy]);
+                }
               }
-            } catch (eNP) {}
+            } catch (eNullPar) {}
           }
-        } else if (!src.locked) {
-          safeSetParentKeepXform(src, newLayer, compTime);
+        } else {
+          safeSetParentKeepXform(newLayer, src, compTime);
         }
       }
     }
@@ -1012,10 +968,11 @@ var Aether = (function () {
   /**
    * 7-Layer Creation Suite with Per-Layer Duration/Size Matching & Shift Parenting
    * Creates one individual layer above each selected layer (or 1 comp-sized layer if none selected).
-   * parentMode=true (default click):
-   *   - Null: each selected layer is parented TO its new Null (inserts into existing parent chain if any)
-   *   - Other layers: each new layer is parented TO its respective source layer
-   * parentMode=false (Shift+Click): created unparented
+   * parentMode=true:
+   *   - Null: target layer is parented TO its new Null (using setParentWithJump)
+   *   - Text / Solid / Adjustment / Shape: new layer is parented TO its source layer (Shift+Click)
+   *   - Camera / Light: created unparented so 2D/3D rigs aren't parented to a camera or light
+   * parentMode=false: created unparented
    */
   function createLayer(type, matchSel, parentMode) {
     var comp = getActiveComp();
@@ -1048,8 +1005,22 @@ var Aether = (function () {
         if (!single) return fail("Unknown layer type: " + type);
         created.push(single);
       } else {
-        for (var i = 0; i < selList.length; i++) {
-          var lyr = createSingleMatchedLayer(ctx, type, selList[i], doMatch, parentMode);
+        var targets = selList;
+        if (type === "null" && parentMode && selList.length > 1) {
+          // Deduplicate shared rig roots so selecting multiple layers in one chain creates one Null per root
+          targets = [];
+          for (var tIdx = 0; tIdx < selList.length; tIdx++) {
+            var rootLyr = selList[tIdx];
+            while (rootLyr.parent) rootLyr = rootLyr.parent;
+            var seen = false;
+            for (var kIdx = 0; kIdx < targets.length; kIdx++) {
+              if (targets[kIdx] === rootLyr) { seen = true; break; }
+            }
+            if (!seen) targets.push(rootLyr);
+          }
+        }
+        for (var i = 0; i < targets.length; i++) {
+          var lyr = createSingleMatchedLayer(ctx, type, targets[i], doMatch, parentMode);
           if (!lyr) return fail("Unknown layer type: " + type);
           created.push(lyr);
         }
@@ -1063,7 +1034,20 @@ var Aether = (function () {
         created[c].selected = true;
       }
 
-      var suffix = hasSel ? (parentMode ? " (parented)." : " (unparented).") : ".";
+      var didParent = false;
+      if (hasSel && parentMode && type !== "camera" && type !== "light") {
+        for (var pChk = 0; pChk < created.length; pChk++) {
+          if (created[pChk].parent) { didParent = true; break; }
+        }
+        if (!didParent && type === "null") {
+          for (var sChk = 0; sChk < selList.length; sChk++) {
+            var rChk = selList[sChk];
+            while (rChk.parent && !rChk.parent.nullLayer) rChk = rChk.parent;
+            if (rChk.parent) { didParent = true; break; }
+          }
+        }
+      }
+      var suffix = hasSel ? (didParent ? " (parented)." : " (unparented).") : ".";
       var d0 = (created[0].outPoint - created[0].inPoint).toFixed(2);
       var i0 = created[0].inPoint.toFixed(2);
       var o0 = created[0].outPoint.toFixed(2);

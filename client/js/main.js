@@ -8,6 +8,248 @@
   var KEY_CURVE_FAVS = "aether_curve_favs_v1";
   var KEY_CURVE_OPTS = "aether_curve_opts_v2";
 
+  // ── Portable runtime memory/ media manager (zero hardcoded paths) ──────────
+  function getCepRequire() {
+    if (typeof require === "function") return require;
+    if (window.cep_node && typeof window.cep_node.require === "function") return window.cep_node.require;
+    return null;
+  }
+
+  function getAetherExtRoot() {
+    var req = getCepRequire();
+    var pathMod = null;
+    try { if (req) pathMod = req("path"); } catch (eP) {}
+    var raw = "";
+    try {
+      if (cs && typeof cs.getSystemPath === "function" && typeof SystemPath !== "undefined" && SystemPath.EXTENSION) {
+        raw = cs.getSystemPath(SystemPath.EXTENSION) || "";
+      }
+    } catch (eCs) {}
+    if (!raw && window.location && window.location.pathname) {
+      try {
+        var locPath = decodeURIComponent(window.location.pathname);
+        if (/^\/[A-Za-z]:/.test(locPath)) locPath = locPath.slice(1);
+        raw = locPath.replace(/[\\/]+client[\\/]+index\.html$/i, "");
+      } catch (eLoc) {}
+    }
+    if (!raw) return "";
+    if (raw.indexOf("file:///") === 0) {
+      raw = decodeURIComponent(raw.slice(8));
+      if (!/^[A-Za-z]:/.test(raw) && raw.charAt(0) !== "/") raw = "/" + raw;
+    }
+    return pathMod ? pathMod.normalize(raw) : raw;
+  }
+
+  function mkdirRecursiveSync(fs, dirPath) {
+    if (fs.existsSync(dirPath)) return;
+    try {
+      fs.mkdirSync(dirPath, { recursive: true });
+    } catch (eMk) {
+      var req = getCepRequire();
+      var pathMod = req("path");
+      var parent = pathMod.dirname(dirPath);
+      if (parent && parent !== dirPath && !fs.existsSync(parent)) {
+        mkdirRecursiveSync(fs, parent);
+      }
+      if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath);
+    }
+  }
+
+  function ensureMemorySubdir(subName) {
+    var req = getCepRequire();
+    if (!req) return "";
+    try {
+      var fs = req("fs");
+      var pathMod = req("path");
+      var root = getAetherExtRoot();
+      if (!root) return "";
+      var safeSub = String(subName || "misc").replace(/[^a-zA-Z0-9_-]/g, "") || "misc";
+      var subDir = pathMod.join(root, "memory", safeSub);
+      mkdirRecursiveSync(fs, subDir);
+      return subDir;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function clearMemoryMedia(subName, prevManagedPath) {
+    var req = getCepRequire();
+    if (!req) return;
+    try {
+      var fs = req("fs");
+      var pathMod = req("path");
+      var root = getAetherExtRoot();
+      var safeSub = String(subName || "").replace(/[^a-zA-Z0-9_-]/g, "");
+      if (root && safeSub) {
+        var subDir = pathMod.join(root, "memory", safeSub);
+        if (fs.existsSync(subDir)) {
+          var entries = fs.readdirSync(subDir);
+          for (var i = 0; i < entries.length; i++) {
+            var p = pathMod.join(subDir, entries[i]);
+            try {
+              if (fs.statSync(p).isFile()) fs.unlinkSync(p);
+            } catch (eUnlink) {}
+          }
+        }
+      }
+      if (prevManagedPath && root) {
+        var memBase = pathMod.resolve(pathMod.join(root, "memory"));
+        var prevRes = pathMod.resolve(prevManagedPath);
+        if (prevRes.indexOf(memBase + pathMod.sep) === 0 && fs.existsSync(prevRes)) {
+          try { if (fs.statSync(prevRes).isFile()) fs.unlinkSync(prevRes); } catch (ePrev) {}
+        }
+      }
+    } catch (e) {}
+  }
+
+  function toMemoryFileUrl(diskPath) {
+    return "file:///" + String(diskPath || "").replace(/\\/g, "/").replace(/^\/+/, "");
+  }
+
+  function isGifPath(p) {
+    return /\.gif(?:$|[?#])/i.test(String(p || ""));
+  }
+
+  function isVideoPath(p) {
+    return /\.(mp4|webm|mov|m4v)(?:$|[?#])/i.test(String(p || ""));
+  }
+
+  function createGifBlobUrl(diskPath) {
+    var req = getCepRequire();
+    if (!req || !diskPath) return "";
+    try {
+      var fs = req("fs");
+      if (!fs.existsSync(diskPath)) return "";
+      return URL.createObjectURL(new Blob([fs.readFileSync(diskPath)], { type: "image/gif" }));
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function findAvailableFfmpegExe() {
+    var req = getCepRequire();
+    if (!req) return "";
+    try {
+      var fs = req("fs");
+      if (window.AetherCore && typeof window.AetherCore.findFfmpegExe === "function") {
+        var found = window.AetherCore.findFfmpegExe();
+        if (found && fs.existsSync(found)) return found;
+      }
+    } catch (e) {}
+    return "ffmpeg";
+  }
+
+  function convertMemoryGifToMp4(subName, gifPath, maxWidth, onDone) {
+    var req = getCepRequire();
+    if (!req || !gifPath || !isGifPath(gifPath)) {
+      if (onDone) onDone("");
+      return;
+    }
+    try {
+      var fs = req("fs");
+      var pathMod = req("path");
+      var cp = req("child_process");
+      if (!fs.existsSync(gifPath)) { if (onDone) onDone(""); return; }
+      var root = getAetherExtRoot();
+      if (!root) { if (onDone) onDone(""); return; }
+      var subDir = pathMod.resolve(pathMod.join(root, "memory", String(subName || "").replace(/[^a-zA-Z0-9_-]/g, "")));
+      var resolvedGif = pathMod.resolve(gifPath);
+      if (resolvedGif.indexOf(subDir + pathMod.sep) !== 0) { if (onDone) onDone(""); return; }
+
+      var ffExe = findAvailableFfmpegExe();
+      var base = pathMod.basename(resolvedGif, pathMod.extname(resolvedGif)) || "media";
+      var tmpMp4 = pathMod.join(subDir, base + ".tmp-" + Date.now() + ".mp4");
+      var finalMp4 = pathMod.join(subDir, base + ".mp4");
+      var capW = Math.max(256, Number(maxWidth) || 1280);
+      var vf = "scale=trunc(min(" + capW + "\\,iw)/2)*2:-2";
+
+      cp.execFile(
+        ffExe,
+        ["-y", "-i", resolvedGif, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-vf", vf, tmpMp4],
+        { windowsHide: true, timeout: 45000 },
+        function (err) {
+          if (err || !fs.existsSync(tmpMp4)) {
+            try { if (fs.existsSync(tmpMp4)) fs.unlinkSync(tmpMp4); } catch (eCl) {}
+            if (onDone) onDone("");
+            return;
+          }
+          try {
+            if (fs.statSync(tmpMp4).size < 256) {
+              fs.unlinkSync(tmpMp4);
+              if (onDone) onDone("");
+              return;
+            }
+            if (fs.existsSync(finalMp4)) fs.unlinkSync(finalMp4);
+            fs.renameSync(tmpMp4, finalMp4);
+            if (fs.existsSync(resolvedGif)) fs.unlinkSync(resolvedGif);
+            if (onDone) onDone(finalMp4);
+          } catch (eMv) {
+            try { if (fs.existsSync(tmpMp4)) fs.unlinkSync(tmpMp4); } catch (eCl2) {}
+            if (onDone) onDone("");
+          }
+        }
+      );
+    } catch (e) {
+      if (onDone) onDone("");
+    }
+  }
+
+  function saveMediaToMemory(subName, srcPath, preferredName) {
+    var req = getCepRequire();
+    if (!req || !srcPath) return "";
+    try {
+      var fs = req("fs");
+      var pathMod = req("path");
+      if (!fs.existsSync(srcPath)) return "";
+      var subDir = ensureMemorySubdir(subName);
+      if (!subDir) return "";
+      var rawName = preferredName || pathMod.basename(srcPath) || "media";
+      var safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_") || "media";
+      var destPath = pathMod.join(subDir, safeName);
+      if (pathMod.resolve(srcPath) === pathMod.resolve(destPath)) return destPath;
+      clearMemoryMedia(subName, "");
+      if (typeof fs.copyFileSync === "function") {
+        fs.copyFileSync(srcPath, destPath);
+      } else {
+        fs.writeFileSync(destPath, fs.readFileSync(srcPath));
+      }
+      return destPath;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function saveFileBlobToMemory(subName, fileObj, cb) {
+    var req = getCepRequire();
+    if (!req || !fileObj || typeof FileReader === "undefined") {
+      if (cb) cb("");
+      return;
+    }
+    try {
+      var fs = req("fs");
+      var pathMod = req("path");
+      var subDir = ensureMemorySubdir(subName);
+      if (!subDir) { if (cb) cb(""); return; }
+      var rawName = (fileObj && fileObj.name) ? fileObj.name : "media";
+      var safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_") || "media";
+      var destPath = pathMod.join(subDir, safeName);
+      var rdr = new FileReader();
+      rdr.onload = function () {
+        try {
+          clearMemoryMedia(subName, "");
+          fs.writeFileSync(destPath, Buffer.from(rdr.result));
+          if (cb) cb(destPath);
+        } catch (eW) {
+          if (cb) cb("");
+        }
+      };
+      rdr.onerror = function () { if (cb) cb(""); };
+      rdr.readAsArrayBuffer(fileObj);
+    } catch (e) {
+      if (cb) cb("");
+    }
+  }
+
   // Crisp 24x24 Precision Vector SVG Icons (1.85px stroke, geometricPrecision)
   var ICON_SVGS = {
     logo:     '<polygon points="12 2 14.8 9.2 22 12 14.8 14.8 12 22 9.2 14.8 2 12 9.2 9.2" fill="currentColor" fill-opacity="0.22"/><polygon points="12 2 14.8 9.2 22 12 14.8 14.8 12 22 9.2 14.8 2 12 9.2 9.2"/>',
@@ -763,7 +1005,18 @@
     root.setProperty("--bg-fit", p.bgFit === "contain" ? "contain" : "cover");
 
     var mediaKey = hasBg ? (p.bgType + "|" + activeUrl) : "";
-    if (mediaKey !== lastBgAppliedKey) {
+    var bootKey = (typeof window !== "undefined" && window.__aetherBootBgKey) ? window.__aetherBootBgKey : "";
+    if (hasBg && p.bgPath && bootKey === (p.bgType + "|" + p.bgPath)) {
+      window.__aetherBootBgKey = "";
+      if (window.__aetherBootBgBlobUrl) {
+        if (state.bgSessionUrl && state.bgSessionUrl.indexOf("blob:") === 0 && state.bgSessionUrl !== window.__aetherBootBgBlobUrl) {
+          try { URL.revokeObjectURL(state.bgSessionUrl); } catch (eRev) {}
+        }
+        state.bgSessionUrl = window.__aetherBootBgBlobUrl;
+        window.__aetherBootBgBlobUrl = "";
+      }
+      lastBgAppliedKey = mediaKey;
+    } else if (mediaKey !== lastBgAppliedKey) {
       lastBgAppliedKey = mediaKey;
       if (!hasBg) {
         bgImgEl.removeAttribute("src");
@@ -771,7 +1024,18 @@
         stopBgVideo();
       } else if (p.bgType === "image") {
         stopBgVideo();
-        bgImgEl.src = activeUrl;
+        var imgSrcUrl = activeUrl;
+        if (p.bgPath && isGifPath(p.bgPath)) {
+          var blobGif = createGifBlobUrl(p.bgPath);
+          if (blobGif) {
+            if (state.bgSessionUrl && state.bgSessionUrl.indexOf("blob:") === 0) {
+              try { URL.revokeObjectURL(state.bgSessionUrl); } catch (eRev2) {}
+            }
+            state.bgSessionUrl = blobGif;
+            imgSrcUrl = blobGif;
+          }
+        }
+        bgImgEl.src = imgSrcUrl;
         bgImgEl.style.display = "block";
       } else if (p.bgType === "video") {
         bgImgEl.removeAttribute("src");
@@ -953,6 +1217,17 @@
     fixedShiftBtn.addEventListener("click", function () {
       state.shiftLocked = !state.shiftLocked;
       syncShiftUI();
+
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(function () {
+      var sh = document.getElementById("aether-shell");
+      if (sh) sh.classList.remove("is-booting");
+      if (typeof positionTabIndicator === "function") positionTabIndicator(true);
+    });
+  } else {
+    var shFallback = document.getElementById("aether-shell");
+    if (shFallback) shFallback.classList.remove("is-booting");
+  }
     });
   }
 
@@ -1930,7 +2205,7 @@
     btn.addEventListener("click", function (e) {
       var type = btn.getAttribute("data-create");
       var shift = isShiftActive(e);
-      var parentMode = !shift;
+      var parentMode = (type === "null") ? !shift : shift;
       runJSX('Aether.createLayer("' + type + '", true, ' + parentMode + ")");
     });
   });
@@ -5440,8 +5715,10 @@
       badge: "HQ",
       label: "High Quality · Universal (ONNX DirectML)",
       items: [
-        { id: "rife_425", name: "RIFE 4.9 Ensemble (HQ)", desc: "Universal · Highest quality, sharpest edges" },
-        { id: "rife_48_ens", name: "RIFE 4.8 Ensemble", desc: "Universal · Clean & reliable motion" }
+        { id: "rife_425_heavy", name: "RIFE 4.25 Heavy", desc: "Universal · Highest quality, sharpest edges" },
+        { id: "rife_425", name: "RIFE 4.25", desc: "Universal · Balanced full-quality default" },
+        { id: "rife_48_ens", name: "RIFE 4.8 Ensemble", desc: "Universal · Clean & reliable motion" },
+        { id: "rife_422", name: "RIFE 4.22", desc: "Universal · Clean & reliable motion" }
       ]
     },
     {
@@ -5449,7 +5726,9 @@
       badge: "ANIME",
       label: "Anime & Big Motion (ONNX DirectML)",
       items: [
-        { id: "rife_47_elexor", name: "RIFE 4.7 Ensemble", desc: "Anime · Strong big-motion & panning stability" }
+        { id: "rife_47_elexor", name: "RIFE 4.7 Elexor", desc: "Anime · RIFE fine-tune for big motion" },
+        { id: "distil_drba", name: "Distil DRBA", desc: "Anime · Large jumps & camera panning" },
+        { id: "distil_drba_lite", name: "Distil DRBA Lite", desc: "Anime · Large jumps & panning, faster" }
       ]
     },
     {
@@ -5457,19 +5736,15 @@
       badge: "FAST",
       label: "Fast · Low VRAM (ONNX DirectML)",
       items: [
-        { id: "rife_425_lite", name: "RIFE 4.25 Lite", desc: "Universal · Fastest, lightweight 4 GB VRAM safe" }
+        { id: "rife_425_lite", name: "RIFE 4.25 Lite", desc: "Universal · Faster, lighter detail" },
+        { id: "rife_46", name: "RIFE 4.6", desc: "Universal · Legacy ultra-light build" }
       ]
     }
   ];
 
   var _rifeAliasMap = {
     pro: "rife_425",
-    rife_425_heavy: "rife_425",
-    rife_422: "rife_425",
-    distil_drba: "rife_425",
-    flash: "rife_425_lite",
-    distil_drba_lite: "rife_425_lite",
-    rife_46: "rife_425_lite"
+    flash: "rife_425_lite"
   };
   var _storedRife = readStore("aether_rife_model_v1");
   if (_storedRife && _rifeAliasMap[_storedRife]) {
@@ -11186,6 +11461,10 @@
         var savedKind = classifyBgMedia(savedPath, "");
         if (savedKind) {
           var cleanUrl = savedPath.indexOf("file://") === 0 ? savedPath : ("file:///" + savedPath.replace(/\\/g, "/").replace(/^\/+/, ""));
+          if (savedKind === "image" && isGifPath(savedPath)) {
+            var aBlob = createGifBlobUrl(savedPath);
+            if (aBlob) { sessionUrl = aBlob; cleanUrl = aBlob; }
+          }
           var baseName = savedPath.split(/[\\/]/).pop() || savedPath;
           applyAnchorMedia(cleanUrl, savedKind, baseName);
         }
@@ -11221,18 +11500,60 @@
             activeCrop = crop;
             try { localStorage.setItem("aether_anchor_crop_v1", JSON.stringify(crop)); } catch (eSc) {}
             if (diskPath) {
-              try { localStorage.setItem("aether_anchor_media_v1", diskPath); } catch (eS) {}
+              var managedA = saveMediaToMemory("anchor", diskPath, label) || diskPath;
+              var managedAUrl = (kind === "image" && isGifPath(managedA)) ? (createGifBlobUrl(managedA) || toMemoryFileUrl(managedA)) : toMemoryFileUrl(managedA);
+              if (managedAUrl.indexOf("blob:") === 0) {
+                if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eRa) {} }
+                sessionUrl = managedAUrl;
+              }
+              try { localStorage.setItem("aether_anchor_media_v1", managedA); } catch (eS) {}
+              applyAnchorMedia(managedAUrl, kind, label);
+              if (kind === "image" && isGifPath(managedA)) {
+                convertMemoryGifToMp4("anchor", managedA, 480, function (mp4A) {
+                  if (!mp4A) return;
+                  try {
+                    if (localStorage.getItem("aether_anchor_media_v1") !== managedA) return;
+                    localStorage.setItem("aether_anchor_media_v1", mp4A);
+                  } catch (eSa) { return; }
+                  if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eRa2) {} sessionUrl = ""; }
+                  applyAnchorMedia(toMemoryFileUrl(mp4A), "video", label);
+                });
+              }
             } else {
-              if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eR) {} }
-              sessionUrl = srcUrl;
+              saveFileBlobToMemory("anchor", file, function (managedA) {
+                if (managedA) {
+                  var managedAUrl = (kind === "image" && isGifPath(managedA)) ? (createGifBlobUrl(managedA) || toMemoryFileUrl(managedA)) : toMemoryFileUrl(managedA);
+                  if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eR) {} sessionUrl = ""; }
+                  if (managedAUrl.indexOf("blob:") === 0) sessionUrl = managedAUrl;
+                  try { localStorage.setItem("aether_anchor_media_v1", managedA); } catch (eS2) {}
+                  applyAnchorMedia(managedAUrl, kind, label);
+                  if (kind === "image" && isGifPath(managedA)) {
+                    convertMemoryGifToMp4("anchor", managedA, 480, function (mp4A) {
+                      if (!mp4A) return;
+                      try {
+                        if (localStorage.getItem("aether_anchor_media_v1") !== managedA) return;
+                        localStorage.setItem("aether_anchor_media_v1", mp4A);
+                      } catch (eSa2) { return; }
+                      if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eRa3) {} sessionUrl = ""; }
+                      applyAnchorMedia(toMemoryFileUrl(mp4A), "video", label);
+                    });
+                  }
+                } else {
+                  if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eR3) {} }
+                  sessionUrl = srcUrl;
+                  applyAnchorMedia(srcUrl, kind, label);
+                }
+              });
             }
-            applyAnchorMedia(srcUrl, kind, label);
           }
         });
       });
     }
     if (clrBtn) {
       clrBtn.addEventListener("click", function () {
+        var prevA = "";
+        try { prevA = localStorage.getItem("aether_anchor_media_v1") || ""; } catch (eG) {}
+        clearMemoryMedia("anchor", prevA);
         try {
           localStorage.removeItem("aether_anchor_media_v1");
           localStorage.removeItem("aether_anchor_crop_v1");
@@ -11298,6 +11619,10 @@
         var savedKind = classifyBgMedia(savedPath, "");
         if (savedKind) {
           var cleanUrl = savedPath.indexOf("file://") === 0 ? savedPath : ("file:///" + savedPath.replace(/\\/g, "/").replace(/^\/+/, ""));
+          if (savedKind === "image" && isGifPath(savedPath)) {
+            var cBlob = createGifBlobUrl(savedPath);
+            if (cBlob) { sessionUrl = cBlob; cleanUrl = cBlob; }
+          }
           applyCeMedia(cleanUrl, savedKind, savedPath.split(/[\\/]/).pop() || savedPath);
         }
       }
@@ -11331,18 +11656,60 @@
             activeCrop = crop;
             try { localStorage.setItem("aether_ce_crop_v1", JSON.stringify(crop)); } catch (eSc) {}
             if (diskPath) {
-              try { localStorage.setItem("aether_ce_media_v1", diskPath); } catch (eS) {}
+              var managedC = saveMediaToMemory("curve", diskPath, label) || diskPath;
+              var managedCUrl = (kind === "image" && isGifPath(managedC)) ? (createGifBlobUrl(managedC) || toMemoryFileUrl(managedC)) : toMemoryFileUrl(managedC);
+              if (managedCUrl.indexOf("blob:") === 0) {
+                if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eRc) {} }
+                sessionUrl = managedCUrl;
+              }
+              try { localStorage.setItem("aether_ce_media_v1", managedC); } catch (eS) {}
+              applyCeMedia(managedCUrl, kind, label);
+              if (kind === "image" && isGifPath(managedC)) {
+                convertMemoryGifToMp4("curve", managedC, 480, function (mp4C) {
+                  if (!mp4C) return;
+                  try {
+                    if (localStorage.getItem("aether_ce_media_v1") !== managedC) return;
+                    localStorage.setItem("aether_ce_media_v1", mp4C);
+                  } catch (eSc2) { return; }
+                  if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eRc2) {} sessionUrl = ""; }
+                  applyCeMedia(toMemoryFileUrl(mp4C), "video", label);
+                });
+              }
             } else {
-              if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eR) {} }
-              sessionUrl = srcUrl;
+              saveFileBlobToMemory("curve", file, function (managedC) {
+                if (managedC) {
+                  var managedCUrl = (kind === "image" && isGifPath(managedC)) ? (createGifBlobUrl(managedC) || toMemoryFileUrl(managedC)) : toMemoryFileUrl(managedC);
+                  if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eR) {} sessionUrl = ""; }
+                  if (managedCUrl.indexOf("blob:") === 0) sessionUrl = managedCUrl;
+                  try { localStorage.setItem("aether_ce_media_v1", managedC); } catch (eS2) {}
+                  applyCeMedia(managedCUrl, kind, label);
+                  if (kind === "image" && isGifPath(managedC)) {
+                    convertMemoryGifToMp4("curve", managedC, 480, function (mp4C) {
+                      if (!mp4C) return;
+                      try {
+                        if (localStorage.getItem("aether_ce_media_v1") !== managedC) return;
+                        localStorage.setItem("aether_ce_media_v1", mp4C);
+                      } catch (eSc3) { return; }
+                      if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eRc3) {} sessionUrl = ""; }
+                      applyCeMedia(toMemoryFileUrl(mp4C), "video", label);
+                    });
+                  }
+                } else {
+                  if (sessionUrl) { try { URL.revokeObjectURL(sessionUrl); } catch (eR3) {} }
+                  sessionUrl = srcUrl;
+                  applyCeMedia(srcUrl, kind, label);
+                }
+              });
             }
-            applyCeMedia(srcUrl, kind, label);
           }
         });
       });
     }
     if (clrBtn) {
       clrBtn.addEventListener("click", function () {
+        var prevC = "";
+        try { prevC = localStorage.getItem("aether_ce_media_v1") || ""; } catch (eG) {}
+        clearMemoryMedia("curve", prevC);
         try {
           localStorage.removeItem("aether_ce_media_v1");
           localStorage.removeItem("aether_ce_crop_v1");
@@ -11414,6 +11781,23 @@
     return "";
   }
 
+  function maybeOptimizeBgGifToMp4(expectedPath) {
+    if (!expectedPath || !isGifPath(expectedPath)) return;
+    convertMemoryGifToMp4("backgrounds", expectedPath, 1280, function (mp4Path) {
+      if (!mp4Path || state.prefs.bgPath !== expectedPath) return;
+      if (state.bgSessionUrl && state.bgSessionUrl.indexOf("blob:") === 0) {
+        try { URL.revokeObjectURL(state.bgSessionUrl); } catch (eR) {}
+      }
+      state.bgSessionUrl = "";
+      state.prefs.bgPath = mp4Path;
+      state.prefs.bgType = "video";
+      lastBgAppliedKey = "";
+      savePrefs();
+      applyPrefs();
+      renderSettingsUI();
+    });
+  }
+
   function applySelectedBgFile(file) {
     if (!file) return;
     var kind = classifyBgMedia(file.path || file.name, file.type);
@@ -11422,24 +11806,42 @@
       return;
     }
     var diskPath = file.path || "";
+    var fileName = file.name || diskPath.split(/[\\/]/).pop();
     if (diskPath) {
-      state.prefs.bgPath = diskPath;
+      state.prefs.bgPath = saveMediaToMemory("backgrounds", diskPath, fileName) || diskPath;
       state.bgSessionUrl = "";
+      state.prefs.bgName = fileName;
+      state.prefs.bgType = kind;
+      state.prefs.bgPaused = false;
+      lastBgAppliedKey = ""; // Force reload media element even if same filename
+      savePrefs();
+      applyPrefs();
+      renderSettingsUI();
+      setStatus("Applied custom " + kind + " background: " + state.prefs.bgName, "ok");
+      if (kind === "image" && isGifPath(state.prefs.bgPath)) maybeOptimizeBgGifToMp4(state.prefs.bgPath);
     } else {
-      state.prefs.bgPath = "";
-      if (state.bgSessionUrl && state.bgSessionUrl.indexOf("blob:") === 0) {
-        try { URL.revokeObjectURL(state.bgSessionUrl); } catch (e) {}
-      }
-      state.bgSessionUrl = URL.createObjectURL(file);
+      saveFileBlobToMemory("backgrounds", file, function (managedBg) {
+        if (state.bgSessionUrl && state.bgSessionUrl.indexOf("blob:") === 0) {
+          try { URL.revokeObjectURL(state.bgSessionUrl); } catch (e) {}
+        }
+        if (managedBg) {
+          state.prefs.bgPath = managedBg;
+          state.bgSessionUrl = "";
+        } else {
+          state.prefs.bgPath = "";
+          state.bgSessionUrl = URL.createObjectURL(file);
+        }
+        state.prefs.bgName = fileName;
+        state.prefs.bgType = kind;
+        state.prefs.bgPaused = false;
+        lastBgAppliedKey = ""; // Force reload media element even if same filename
+        savePrefs();
+        applyPrefs();
+        renderSettingsUI();
+        setStatus("Applied custom " + kind + " background: " + state.prefs.bgName, "ok");
+        if (kind === "image" && state.prefs.bgPath && isGifPath(state.prefs.bgPath)) maybeOptimizeBgGifToMp4(state.prefs.bgPath);
+      });
     }
-    state.prefs.bgName = file.name || diskPath.split(/[\\/]/).pop();
-    state.prefs.bgType = kind;
-    state.prefs.bgPaused = false;
-    lastBgAppliedKey = ""; // Force reload media element even if same filename
-    savePrefs();
-    applyPrefs();
-    renderSettingsUI();
-    setStatus("Applied custom " + kind + " background: " + state.prefs.bgName, "ok");
   }
 
   document.getElementById("btn-pick-bg").addEventListener("click", function () {
@@ -11454,8 +11856,9 @@
           var chosen = res.data[0];
           var k = classifyBgMedia(chosen, "");
           if (k) {
-            state.prefs.bgPath = chosen;
-            state.prefs.bgName = chosen.split(/[\\/]/).pop();
+            var bgFileName = chosen.split(/[\\/]/).pop();
+            state.prefs.bgPath = saveMediaToMemory("backgrounds", chosen, bgFileName) || chosen;
+            state.prefs.bgName = bgFileName;
             state.prefs.bgType = k;
             state.prefs.bgPaused = false;
             state.bgSessionUrl = "";
@@ -11464,6 +11867,7 @@
             applyPrefs();
             renderSettingsUI();
             setStatus("Applied custom " + k + " background.", "ok");
+            if (k === "image" && isGifPath(state.prefs.bgPath)) maybeOptimizeBgGifToMp4(state.prefs.bgPath);
             return;
           }
         }
@@ -11498,12 +11902,15 @@
   }
 
   document.getElementById("btn-clear-bg").addEventListener("click", function () {
+    clearMemoryMedia("backgrounds", state.prefs.bgPath);
+    if (state.bgSessionUrl && state.bgSessionUrl.indexOf("blob:") === 0) {
+      try { URL.revokeObjectURL(state.bgSessionUrl); } catch (e) {}
+    }
     state.prefs.bgPath = "";
     state.prefs.bgName = "";
     state.prefs.bgType = "";
     state.prefs.bgPaused = false;
     state.bgSessionUrl = "";
-    lastBgAppliedKey = "";
     savePrefs();
     applyPrefs();
     renderSettingsUI();
@@ -11788,11 +12195,36 @@
         setTimeout(renderCompWidget, 300);
       });
     } else if (mode === "media") {
-      var mediaUrl = p.compWidgetMediaPath ? toFileUrl(p.compWidgetMediaPath) : (state.widgetSessionUrl || "");
+      var mediaPath = p.compWidgetMediaPath || "";
+      var isVidWidget = mediaPath && isVideoPath(mediaPath);
+      var mediaUrl = "";
+      if (mediaPath) {
+        if (!isVidWidget && isGifPath(mediaPath)) {
+          if (state.widgetSessionUrl && state.widgetSessionUrl.indexOf("blob:") === 0 && state.widgetBlobForPath === mediaPath) {
+            mediaUrl = state.widgetSessionUrl;
+          } else {
+            if (state.widgetSessionUrl && state.widgetSessionUrl.indexOf("blob:") === 0) {
+              try { URL.revokeObjectURL(state.widgetSessionUrl); } catch (eWr) {}
+            }
+            mediaUrl = createGifBlobUrl(mediaPath) || toFileUrl(mediaPath);
+            if (mediaUrl.indexOf("blob:") === 0) {
+              state.widgetSessionUrl = mediaUrl;
+              state.widgetBlobForPath = mediaPath;
+            }
+          }
+        } else {
+          mediaUrl = toFileUrl(mediaPath);
+        }
+      } else {
+        mediaUrl = state.widgetSessionUrl || "";
+      }
       if (mediaUrl) {
+        var safeMediaSrc = mediaUrl.replace(/"/g, "&quot;");
         slot.innerHTML =
           '<div class="comp-widget-card is-media" id="comp-widget-card" title="Click to change Image / GIF in Settings">' +
-          '<img class="comp-widget-media" src="' + mediaUrl.replace(/"/g, "&quot;") + '" alt="" />' +
+          (isVidWidget
+            ? ('<video class="comp-widget-media" src="' + safeMediaSrc + '" autoplay loop muted playsinline></video>')
+            : ('<img class="comp-widget-media" src="' + safeMediaSrc + '" alt="" />')) +
           '</div>';
       } else {
         slot.innerHTML =
@@ -11825,28 +12257,64 @@
       if (!f) return;
       state.prefs.compWidget = "media";
       state.prefs.compWidgetMediaName = f.name || "Widget Media";
-      if (f.path) {
-        state.prefs.compWidgetMediaPath = f.path;
-        state.widgetSessionUrl = "";
-        savePrefs();
-        applyPrefs();
-        renderSettingsUI();
-      } else {
-        var rdr = new FileReader();
-        rdr.onload = function () {
-          state.widgetSessionUrl = String(rdr.result || "");
-          state.prefs.compWidgetMediaPath = "";
+      function maybeOptimizeWidgetGifToMp4(expectedPath) {
+        if (!expectedPath || !isGifPath(expectedPath)) return;
+        convertMemoryGifToMp4("widget", expectedPath, 480, function (mp4W) {
+          if (!mp4W || state.prefs.compWidgetMediaPath !== expectedPath) return;
+          if (state.widgetSessionUrl && state.widgetSessionUrl.indexOf("blob:") === 0) {
+            try { URL.revokeObjectURL(state.widgetSessionUrl); } catch (eWr2) {}
+          }
+          state.widgetSessionUrl = "";
+          state.widgetBlobForPath = "";
+          state.prefs.compWidgetMediaPath = mp4W;
           savePrefs();
           applyPrefs();
           renderSettingsUI();
-        };
-        rdr.readAsDataURL(f);
+        });
+      }
+      if (f.path) {
+        state.prefs.compWidgetMediaPath = saveMediaToMemory("widget", f.path, f.name) || f.path;
+        if (state.widgetSessionUrl && state.widgetSessionUrl.indexOf("blob:") === 0) {
+          try { URL.revokeObjectURL(state.widgetSessionUrl); } catch (eWr3) {}
+        }
+        state.widgetSessionUrl = "";
+        state.widgetBlobForPath = "";
+        savePrefs();
+        applyPrefs();
+        renderSettingsUI();
+        maybeOptimizeWidgetGifToMp4(state.prefs.compWidgetMediaPath);
+      } else {
+        saveFileBlobToMemory("widget", f, function (managedW) {
+          if (managedW) {
+            if (state.widgetSessionUrl && state.widgetSessionUrl.indexOf("blob:") === 0) {
+              try { URL.revokeObjectURL(state.widgetSessionUrl); } catch (eWr4) {}
+            }
+            state.prefs.compWidgetMediaPath = managedW;
+            state.widgetSessionUrl = "";
+            state.widgetBlobForPath = "";
+            savePrefs();
+            applyPrefs();
+            renderSettingsUI();
+            maybeOptimizeWidgetGifToMp4(managedW);
+          } else {
+            var rdr = new FileReader();
+            rdr.onload = function () {
+              state.widgetSessionUrl = String(rdr.result || "");
+              state.prefs.compWidgetMediaPath = "";
+              savePrefs();
+              applyPrefs();
+              renderSettingsUI();
+            };
+            rdr.readAsDataURL(f);
+          }
+        });
       }
       widgetFileIn.value = "";
     });
   }
   if (widgetClearBtn) {
     widgetClearBtn.addEventListener("click", function () {
+      clearMemoryMedia("widget", state.prefs.compWidgetMediaPath);
       state.prefs.compWidgetMediaPath = "";
       state.prefs.compWidgetMediaName = "";
       state.widgetSessionUrl = "";
@@ -13843,6 +14311,17 @@
   renderPresets();
   syncShiftUI();
 
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(function () {
+      var sh = document.getElementById("aether-shell");
+      if (sh) sh.classList.remove("is-booting");
+      if (typeof positionTabIndicator === "function") positionTabIndicator(true);
+    });
+  } else {
+    var shFallback = document.getElementById("aether-shell");
+    if (shFallback) shFallback.classList.remove("is-booting");
+  }
+
   // Deferred startup cleanup: remove orphaned Aether temp dirs/files > 6h old without slowing panel boot
   setTimeout(function () {
     try {
@@ -13880,5 +14359,24 @@
         }
       });
     } catch (eClean) {}
+    // Deferred auto-upgrade: if user installed FFmpeg later, optimize any remaining memory/*.gif once
+    try {
+      if (state.prefs.bgPath && isGifPath(state.prefs.bgPath)) {
+        maybeOptimizeBgGifToMp4(state.prefs.bgPath);
+      }
+      if (state.prefs.compWidgetMediaPath && isGifPath(state.prefs.compWidgetMediaPath)) {
+        convertMemoryGifToMp4("widget", state.prefs.compWidgetMediaPath, 480, function (mp4W) {
+          if (!mp4W || state.prefs.compWidgetMediaPath === mp4W) return;
+          if (state.widgetSessionUrl && state.widgetSessionUrl.indexOf("blob:") === 0) {
+            try { URL.revokeObjectURL(state.widgetSessionUrl); } catch (eWr5) {}
+          }
+          state.widgetSessionUrl = "";
+          state.widgetBlobForPath = "";
+          state.prefs.compWidgetMediaPath = mp4W;
+          savePrefs();
+          applyPrefs();
+        });
+      }
+    } catch (eOpt) {}
   }, 4000);
 })();

@@ -60,7 +60,7 @@
   </script>
 </head>
 <body>
-  <div class="aether-shell" id="aether-shell">
+  <div class="aether-shell is-booting" id="aether-shell">
 
     <!-- CUSTOM BACKGROUND MEDIA LAYER + VISIONOS ATMOSPHERIC ORBS -->
     <div class="aether-bg-layer" id="aether-bg-layer" aria-hidden="true">
@@ -69,9 +69,53 @@
         <div class="ambient-orb orb-2"></div>
         <div class="arch-horizon"></div>
       </div>
-      <img class="aether-bg-media" id="aether-bg-img" alt="" />
-      <video class="aether-bg-media" id="aether-bg-video" autoplay loop muted playsinline></video>
+      <img class="aether-bg-media" id="aether-bg-img" decoding="sync" alt="" />
+      <video class="aether-bg-media" id="aether-bg-video" autoplay loop muted playsinline preload="auto"></video>
       <div class="aether-bg-scrim" id="aether-bg-scrim"></div>
+      <script>
+        (function () {
+          try {
+            var raw = localStorage.getItem("aether_prefs_v2");
+            if (!raw) return;
+            var p = JSON.parse(raw);
+            if (!p || !p.bgPath || (p.bgType !== "image" && p.bgType !== "video")) return;
+            var bgPath = String(p.bgPath);
+            var fileUrl = "file:///" + bgPath.replace(/\\/g, "/").replace(/^\/+/, "");
+            var isGif = /\.gif(?:$|[?#])/i.test(bgPath);
+            if (p.bgType === "image") {
+              var img = document.getElementById("aether-bg-img");
+              if (!img) return;
+              var src = fileUrl;
+              if (isGif) {
+                var req = typeof require === "function" ? require : (window.cep_node && typeof window.cep_node.require === "function" ? window.cep_node.require : null);
+                if (req) {
+                  try {
+                    var fs = req("fs");
+                    if (fs.existsSync(bgPath)) {
+                      src = URL.createObjectURL(new Blob([fs.readFileSync(bgPath)], { type: "image/gif" }));
+                      window.__aetherBootBgBlobUrl = src;
+                    }
+                  } catch (eB) {}
+                }
+              }
+              img.src = src;
+              img.style.display = "block";
+              window.__aetherBootBgKey = "image|" + bgPath;
+            } else if (p.bgType === "video") {
+              var vid = document.getElementById("aether-bg-video");
+              if (!vid) return;
+              vid.muted = true;
+              vid.loop = true;
+              vid.src = fileUrl;
+              vid.style.display = "block";
+              if (!p.bgPaused) {
+                try { var pr = vid.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (eP) {}
+              }
+              window.__aetherBootBgKey = "video|" + bgPath;
+            }
+          } catch (e) {}
+        })();
+      </script>
     </div>
 
     <!-- TWO-ROW NON-CLIPPING HEADER -->
