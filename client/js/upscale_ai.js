@@ -1094,11 +1094,12 @@
     var foundPrev = models.some(function (m) { return m.id === state.modelId; });
     if (!foundPrev && models.length) state.modelId = models[0].id;
 
-    var ddKey = tier + "|" + state.content + "|" + state.modelId;
+    var ddKey = tier + "|" + state.content;
     if (ddKey !== state.lastDdKey && typeof window.AetherBindModelDropdown === "function") {
       state.lastDdKey = ddKey;
       var groups = [{
-        tier: tMeta.label,
+        tier: tier,
+        label: tMeta.label,
         badge: tMeta.tile + "px",
         items: models.map(function (m) {
           return {
@@ -1110,16 +1111,17 @@
       }];
       window.AetherBindModelDropdown(
         "upscale-model-dd",
-        "Upscale Model",
+        "upscale",
         groups,
         "up-status-txt",
         "aether_upscale_model",
         state,
         state.modelId,
-        function (pickedId) {
+        function (pickedInfo, persist) {
+          var pickedId = (pickedInfo && typeof pickedInfo === "object") ? (pickedInfo.id || "") : String(pickedInfo || "");
+          if (!pickedId) return;
           state.modelId = pickedId;
-          state.lastDdKey = tier + "|" + state.content + "|" + pickedId;
-          syncTierAndModelUI();
+          if (persist) syncTierAndModelUI();
         }
       );
     }

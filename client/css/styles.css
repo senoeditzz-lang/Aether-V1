@@ -192,8 +192,13 @@ input[type="text"] {
 }
 
 .aether-shell.is-perf-paused .ambient-orb,
-.aether-shell.is-glass-off .ambient-orb {
+.aether-shell.is-glass-off .ambient-orb,
+.aether-shell.has-custom-bg .ambient-orb {
   animation-play-state: paused !important;
+}
+
+.aether-shell.has-custom-bg .vision-backdrop {
+  display: none;
 }
 
 .aether-shell.is-glass-off .vision-backdrop {
@@ -527,13 +532,11 @@ input[type="text"] {
 
 @keyframes tabPopIn {
   0% {
-    opacity: 0.45;
-    filter: blur(8px);
-    transform: translate3d(var(--slide-enter-x, var(--tab-enter-x, 24px)), 0, 0) scale(0.978);
+    opacity: 0.35;
+    transform: translate3d(var(--slide-enter-x, var(--tab-enter-x, 20px)), 0, 0) scale(0.985);
   }
   100% {
     opacity: 1;
-    filter: blur(0);
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
@@ -558,7 +561,7 @@ input[type="text"] {
 .tab-panel.active {
   display: flex;
   flex: 1 0 auto;
-  transition: opacity 200ms ease, transform 280ms var(--ease-flow), filter 260ms var(--ease-flow);
+  transition: opacity 200ms ease, transform 240ms var(--ease-flow);
 }
 
 .tab-panel.active.is-popping,
@@ -566,8 +569,8 @@ input[type="text"] {
 .ai-cat-pane.is-popping,
 .ai-hub-grid.is-popping,
 .module.is-hub-active.is-popping {
-  animation: tabPopIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity, filter;
+  animation: tabPopIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 .tab-panel.active.is-popping > .module,
@@ -576,8 +579,8 @@ input[type="text"] {
 .settings-pane.active.is-popping > .settings-card,
 .ai-cat-pane.is-popping > .module,
 .ai-hub-grid.is-popping > .ai-hub-card {
-  animation: aetherCardDisplace 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity, filter;
+  animation: aetherCardDisplace 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 .tab-panel.active.is-popping > :nth-child(2),
@@ -6131,10 +6134,12 @@ body.ce-dragging * {
 
 @keyframes cosPulseDot {
   0%, 100% {
-    box-shadow: 0 0 0 0 var(--accent-soft);
+    opacity: 0.72;
+    transform: scale(0.94);
   }
   50% {
-    box-shadow: 0 0 8px 2px var(--accent-glow);
+    opacity: 1;
+    transform: scale(1.08);
   }
 }
 
@@ -11861,7 +11866,6 @@ select option {
   grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
   gap: 10px;
   width: 100%;
-  animation: hubExpandIn 200ms var(--ease-flow) both;
 }
 
 .ai-hub-card {
@@ -12018,14 +12022,12 @@ select option {
 .ai-cat-pane[data-hub="1"].is-tool-open > .ai-hub-backbar,
 #settings-pane-ui[data-hub="1"].is-tool-open > .ai-hub-backbar {
   display: flex !important;
-  animation: hubExpandIn 180ms var(--ease-flow) both;
 }
 
 .ai-cat-pane[data-hub="1"].is-tool-open > .module.is-hub-active,
 #settings-pane-ui[data-hub="1"].is-tool-open > .module.is-hub-active {
   display: flex !important;
   grid-column: 1 / -1 !important;
-  animation: hubExpandIn 220ms var(--ease-flow) both;
 }
 
 @keyframes hubExpandIn {
@@ -12638,8 +12640,7 @@ select option {
 .aether-shell.is-spatial-rail .seg-nav,
 .aether-shell.is-spatial-rail .ai-hub-header-back,
 .aether-shell.is-spatial-rail .search-pill-btn {
-  transition: filter 240ms var(--ease-flow), opacity 220ms ease;
-  will-change: filter;
+  transition: filter 220ms var(--ease-flow), opacity 200ms ease;
 }
 
 .aether-shell.is-spatial-rail.is-rail-menu-open .spatial-main-shell,
@@ -12652,14 +12653,12 @@ select option {
 
 @keyframes sectionBlurEnter {
   0% {
-    filter: blur(8px);
-    opacity: 0.45;
-    transform: scale(0.98);
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
   }
   100% {
-    filter: blur(0);
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -13839,6 +13838,16 @@ select option {
   transform: scale(0.96);
   opacity: 0.88;
   transition-duration: 100ms;
+}
+
+.ai-hub-back-btn.ai-hub-header-back:active {
+  transform: translateY(-50%) scale(0.96);
+}
+
+.ai-hub-header-back::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 /* ==========================================================================

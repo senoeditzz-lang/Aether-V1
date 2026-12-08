@@ -5578,7 +5578,7 @@
       var listEl = document.getElementById("ai-model-list");
       if (!modal || !listEl) return;
 
-      var taskTitle = taskName === "rife" ? "INTERPOLATION" : (taskName === "normal" ? "NORMAL MAP" : (taskName === "roto" ? "SMART ROTO" : (taskName === "whisper" ? "WHISPER" : "DEPTH MAP")));
+      var taskTitle = taskName === "rife" ? "INTERPOLATION" : (taskName === "normal" ? "NORMAL MAP" : (taskName === "roto" ? "SMART ROTO" : (taskName === "whisper" ? "WHISPER" : (taskName === "upscale" ? "UPSCALE" : "DEPTH MAP"))));
       if (titleEl) titleEl.textContent = "SELECT " + taskTitle + " MODEL";
       listEl.innerHTML = "";
 
@@ -14292,7 +14292,7 @@
     }
     if (typeof MutationObserver === "function") {
       var mo = new MutationObserver(schedule);
-      mo.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+      mo.observe(body, { childList: true });
     }
     sync();
   }

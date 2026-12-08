@@ -1601,6 +1601,8 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         _sn_kw = dict(
             torch_dtype=dtype,
             trust_remote_code=True,
+            local_files_only=True,
+            low_cpu_mem_usage=True,
             feature_extractor=None,
             image_encoder=None,
             safety_checker=None,
@@ -1611,18 +1613,33 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         try:
             pipe = YOSONormalsPipeline.from_pretrained(model_dir, variant="fp16", **_sn_kw).to(device)
         except Exception:
-            pipe = YOSONormalsPipeline.from_pretrained(model_dir, **_sn_kw).to(device)
+            try:
+                pipe = YOSONormalsPipeline.from_pretrained(model_dir, **_sn_kw).to(device)
+            except Exception:
+                _sn_kw.pop("low_cpu_mem_usage", None)
+                pipe = YOSONormalsPipeline.from_pretrained(model_dir, **_sn_kw).to(device)
+        if device.type == "cuda" and 0 < vram_cfg.get("limit_gb", 8) <= 8:
+            try: pipe.enable_vae_slicing()
+            except Exception: pass
+            try: pipe.enable_attention_slicing()
+            except Exception: pass
         _ca_dim = getattr(getattr(pipe.unet, "config", None), "cross_attention_dim", 1024) or 1024
         if getattr(pipe, "empty_text_embedding", None) is None:
             pipe.empty_text_embedding = torch.zeros((1, 2, _ca_dim), dtype=dtype, device=device)
         if getattr(pipe, "prompt_embeds", None) is None:
             pipe.prompt_embeds = torch.zeros((1, 77, _ca_dim), dtype=dtype, device=device)
+        _sn_max = vram_cfg["max_res"]
+        _sn_scale = min(1.0, _sn_max / float(max(out_w, out_h)))
+        _sn_w = max(64, (int(out_w * _sn_scale) // 64) * 64)
+        _sn_h = max(64, (int(out_h * _sn_scale) // 64) * 64)
 
         def infer(chunk):
             res_list = []
             with torch.inference_mode():
                 for i in range(chunk.shape[0]):
                     im = Image.fromarray(chunk[i])
+                    if _sn_w != out_w or _sn_h != out_h:
+                        im = im.resize((_sn_w, _sn_h), Image.BICUBIC)
                     res_im = pipe(im, num_inference_steps=1).prediction[0]
                     arr = (np.asarray(res_im, dtype=np.float32) * 2.0 - 1.0) if res_im.max() <= 1.0 else (np.asarray(res_im, dtype=np.float32) / 127.5 - 1.0)
                     res_list.append(resize_map(arr, out_w, out_h))
@@ -1633,13 +1650,29 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
     if backend == "marigold_normals":
         from diffusers import MarigoldNormalsPipeline
         dtype = torch.float16 if device.type == "cuda" else torch.float32
-        pipe = MarigoldNormalsPipeline.from_pretrained(model_dir, torch_dtype=dtype).to(device)
+        try:
+            pipe = MarigoldNormalsPipeline.from_pretrained(
+                model_dir, torch_dtype=dtype, local_files_only=True, low_cpu_mem_usage=True
+            ).to(device)
+        except Exception:
+            pipe = MarigoldNormalsPipeline.from_pretrained(model_dir, torch_dtype=dtype, local_files_only=True).to(device)
+        if device.type == "cuda" and 0 < vram_cfg.get("limit_gb", 8) <= 8:
+            try: pipe.enable_vae_slicing()
+            except Exception: pass
+            try: pipe.enable_attention_slicing()
+            except Exception: pass
+        _mg_max = vram_cfg["max_res"]
+        _mg_scale = min(1.0, _mg_max / float(max(out_w, out_h)))
+        _mg_w = max(64, (int(out_w * _mg_scale) // 64) * 64)
+        _mg_h = max(64, (int(out_h * _mg_scale) // 64) * 64)
 
         def infer(chunk):
             res_list = []
             with torch.inference_mode():
                 for i in range(chunk.shape[0]):
                     im = Image.fromarray(chunk[i])
+                    if _mg_w != out_w or _mg_h != out_h:
+                        im = im.resize((_mg_w, _mg_h), Image.BICUBIC)
                     res_im = pipe(im, num_inference_steps=1, ensemble_size=1).prediction[0]
                     arr = np.asarray(res_im, dtype=np.float32)
                     if arr.max() > 1.05:
@@ -1657,22 +1690,22 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         from normalcrafter.normal_crafter_ppl import NormalCrafterPipeline
         from normalcrafter.unet import DiffusersUNetSpatioTemporalConditionModelNormalCrafter
         unet = DiffusersUNetSpatioTemporalConditionModelNormalCrafter.from_pretrained(
-            model_dir, subfolder="unet", torch_dtype=torch.float16, low_cpu_mem_usage=True
+            model_dir, subfolder="unet", torch_dtype=torch.float16, low_cpu_mem_usage=True, local_files_only=True
         )
         vae = AutoencoderKLTemporalDecoder.from_pretrained(
-            model_dir, subfolder="vae", torch_dtype=torch.float16
+            model_dir, subfolder="vae", torch_dtype=torch.float16, low_cpu_mem_usage=True, local_files_only=True
         )
         pipe = NormalCrafterPipeline.from_pretrained(
-            model_dir, unet=unet, vae=vae, torch_dtype=torch.float16, variant="fp16"
+            model_dir, unet=unet, vae=vae, torch_dtype=torch.float16, variant="fp16",
+            low_cpu_mem_usage=True, local_files_only=True
         )
+        _nc_lim = vram_cfg.get("limit_gb", 8)
         if device.type == "cuda":
-            if vram_cfg["pin_vram"] and not spec.get("offload"):
-                pipe.to(device)
-            elif vram_cfg["limit_gb"] == 0:
+            if _nc_lim == 0 or (vram_cfg["pin_vram"] and not spec.get("offload") and _nc_lim > 8):
                 pipe.to(device)
             else:
                 pipe.enable_model_cpu_offload()
-            if vram_cfg["limit_gb"] > 0 and vram_cfg["limit_gb"] <= 6:
+            if _nc_lim > 0 and _nc_lim <= 8:
                 try:
                     pipe.enable_attention_slicing()
                 except Exception:
@@ -1685,6 +1718,7 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         scale = min(1.0, max_res / float(max(out_w, out_h)))
         rw = max(64, (int(out_w * scale) // 64) * 64)
         rh = max(64, (int(out_h * scale) // 64) * 64)
+        nc_win = min(8, vram_cfg["window"]) if (_nc_lim > 0 and _nc_lim <= 8) else vram_cfg["window"]
 
         def infer(chunk):
             imgs = [Image.fromarray(chunk[i]).resize((rw, rh), Image.BICUBIC) for i in range(chunk.shape[0])]
@@ -1700,7 +1734,7 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
             nrms = res if (res.min() < -0.05) else (res * 2.0 - 1.0)
             return [resize_map(nrms[i], out_w, out_h) for i in range(t_n)]
 
-        return vram_cfg["window"], infer
+        return nc_win, infer
 
     if backend == "lotus":
         import importlib.machinery
@@ -1712,16 +1746,34 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
             sys.modules["tensorboard"] = _tb
         from pipeline import LotusDPipeline
         dtype = torch.float16 if device.type == "cuda" else torch.float32
-        pipe = LotusDPipeline.from_pretrained(model_dir, torch_dtype=dtype).to(device)
+        try:
+            pipe = LotusDPipeline.from_pretrained(
+                model_dir, torch_dtype=dtype, local_files_only=True, low_cpu_mem_usage=True
+            ).to(device)
+        except Exception:
+            pipe = LotusDPipeline.from_pretrained(model_dir, torch_dtype=dtype, local_files_only=True).to(device)
+        if device.type == "cuda" and 0 < vram_cfg.get("limit_gb", 8) <= 8:
+            try: pipe.enable_vae_slicing()
+            except Exception: pass
+            try: pipe.enable_attention_slicing()
+            except Exception: pass
         t_raw = torch.tensor([1, 0], device=device, dtype=dtype).unsqueeze(0)
         task_emb = torch.cat([torch.sin(t_raw), torch.cos(t_raw)], dim=-1)
+        _lt_max = vram_cfg["max_res"]
+        _lt_scale = min(1.0, _lt_max / float(max(out_w, out_h)))
+        _lt_w = max(64, (int(out_w * _lt_scale) // 64) * 64)
+        _lt_h = max(64, (int(out_h * _lt_scale) // 64) * 64)
 
         def infer(chunk):
             res_list = []
             with torch.inference_mode():
                 for i in range(chunk.shape[0]):
+                    im = Image.fromarray(chunk[i])
+                    if _lt_w != out_w or _lt_h != out_h:
+                        im = im.resize((_lt_w, _lt_h), Image.BICUBIC)
+                    arr_in = np.asarray(im, dtype=np.float32) / 127.5 - 1.0
                     rgb_in = (
-                        torch.from_numpy(chunk[i].astype(np.float32) / 127.5 - 1.0)
+                        torch.from_numpy(arr_in)
                         .permute(2, 0, 1)
                         .unsqueeze(0)
                         .to(device=device, dtype=dtype)
@@ -1804,6 +1856,8 @@ def load_backend_with_auto_deps(task, model_dir, code_dir, spec, fps, w, h, vram
     # On 4 GB low-VRAM streaming mode, skip multi-tile RAM/GPU passes and stream full-frame directly
     lim_gb = vram_cfg.get("limit_gb", 8)
     if lim_gb > 0 and lim_gb <= 4:
+        return win_n, base_infer
+    if backend in ("stablenormal", "lotus", "marigold_normals", "normalcrafter") and (lim_gb > 0 and lim_gb <= 8):
         return win_n, base_infer
     # Proportional tile size (~54% of working frame) preserves global depth context while keeping 1080p edges crisp
     prop_tile = max(518, (int(round(max(w, h) * 0.54)) // 14) * 14)
@@ -1911,7 +1965,7 @@ def main():
             else:
                 progress(60, f"{spec['name'].upper()} · {done_frames} FRAMES")
             del chunk, outputs
-            if vram_cfg.get("limit_gb", 0) <= 4 and "torch" in sys.modules:
+            if (vram_cfg.get("limit_gb", 0) <= 4 or (args.task == "normal" and vram_cfg.get("limit_gb", 0) <= 8)) and "torch" in sys.modules:
                 try:
                     tmod = sys.modules["torch"]
                     if tmod.cuda.is_available():
