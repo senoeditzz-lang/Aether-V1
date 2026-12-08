@@ -1938,6 +1938,129 @@
         </div>
       </section>
 
+      <!-- ==================== TURBO EXPORT TAB (HEADLESS AERENDER + FFMPEG) ==================== -->
+      <section id="tab-export" class="tab-panel" role="tabpanel">
+        <!-- 01 COMPOSITION & FORMAT -->
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">01</span> COMPOSITION &amp; FORMAT</span>
+            <span class="badge-tag badge-accent" id="exp-comp-pill">No Comp</span>
+          </div>
+
+          <div class="exp-row">
+            <div class="band-seg exp-seg-flex" id="exp-range-seg" title="Render range">
+              <button type="button" class="band-btn active" data-range="work">Work Area</button>
+              <button type="button" class="band-btn" data-range="full">Full Comp</button>
+            </div>
+            <button type="button" class="icon-sq" id="btn-exp-refresh" title="Refresh active composition info">
+              <span class="dot-icon dot-icon-sm" data-icon="refresh"></span>
+            </button>
+          </div>
+
+          <div class="exp-preset-grid" id="exp-preset-seg" title="Output format preset">
+            <button type="button" class="band-btn active" data-preset="h264">MP4 (H.264)</button>
+            <button type="button" class="band-btn" data-preset="hevc10">MP4 (HEVC 10-bit)</button>
+            <button type="button" class="band-btn" data-preset="prores422">ProRes 422</button>
+            <button type="button" class="band-btn" data-preset="prores4444">ProRes 4444 (Alpha)</button>
+            <button type="button" class="band-btn" data-preset="vp9">WebM (VP9)</button>
+            <button type="button" class="band-btn" data-preset="png">PNG Sequence</button>
+          </div>
+
+          <div class="exp-row" style="flex-wrap:wrap;">
+            <div class="band-seg exp-seg-flex" id="exp-qual-seg" title="Encoding quality">
+              <button type="button" class="band-btn" data-qual="draft">Draft</button>
+              <button type="button" class="band-btn active" data-qual="high">High (CRF 18)</button>
+              <button type="button" class="band-btn" data-qual="master">Master (CRF 14)</button>
+            </div>
+          </div>
+
+          <div class="exp-row" style="justify-content:space-between;flex-wrap:wrap;">
+            <div class="band-seg" id="exp-enc-seg" title="Hardware GPU encoder vs CPU x264">
+              <button type="button" class="band-btn active" data-enc="gpu">Auto GPU (NVENC/AMF/VT)</button>
+              <button type="button" class="band-btn" data-enc="cpu">CPU x264</button>
+            </div>
+            <button type="button" class="chip-toggle is-on" id="btn-exp-audio" title="Export WAV audio &amp; mux into final video">AUDIO</button>
+          </div>
+
+          <div class="exp-path-row">
+            <input type="text" id="exp-out-path" class="field-input exp-path-input" placeholder="Output file / folder path..." spellcheck="false" />
+            <button type="button" class="btn-dark exp-browse-btn" id="btn-exp-browse" title="Browse output destination">Browse</button>
+          </div>
+
+          <label class="exp-check-row" title="Open output folder in Explorer / Finder when done">
+            <input type="checkbox" id="chk-exp-open-folder" checked />
+            <span>Open Folder When Done</span>
+          </label>
+        </div>
+
+        <!-- 02 PERFORMANCE & CRASH PROTECTION -->
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">02</span> PERFORMANCE &amp; CRASH PROTECTION</span>
+            <span class="badge-tag" id="exp-hw-badge">AE Headless</span>
+          </div>
+
+          <div class="exp-row">
+            <div class="band-seg exp-seg-flex" id="exp-worker-seg" title="Worker process mode">
+              <button type="button" class="band-btn active" data-workers="1">1 Worker (Safe · ≤16GB)</button>
+              <button type="button" class="band-btn" data-workers="2">2 Workers (Split · 32GB+)</button>
+            </div>
+          </div>
+
+          <div class="exp-row" style="justify-content:space-between;flex-wrap:wrap;">
+            <span class="ctrl-lbl">RAM CAP</span>
+            <div class="band-seg" id="exp-mem-seg" title="aerender -mem_usage allocation cap">
+              <button type="button" class="band-btn" data-mem="50">50%</button>
+              <button type="button" class="band-btn active" data-mem="65">65%</button>
+              <button type="button" class="band-btn" data-mem="75">75%</button>
+            </div>
+            <button type="button" class="chip-toggle is-on" id="btn-exp-autoresume" title="Automatically recover &amp; resume from last valid frame on crash/stall">AUTO-RESUME</button>
+          </div>
+
+          <div class="exp-resume-banner" id="exp-resume-banner" style="display:none;">
+            <span class="exp-resume-txt" id="exp-resume-txt">Interrupted render job found on disk.</span>
+            <div class="exp-resume-actions">
+              <button type="button" class="btn-accent exp-mini-btn" id="btn-exp-resume-job">Resume Interrupted Job</button>
+              <button type="button" class="btn-dark exp-mini-btn" id="btn-exp-discard-job" title="Discard saved job">✕</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 03 RENDER QUEUE & PROGRESS -->
+        <div class="module">
+          <div class="mod-head">
+            <span class="mod-title"><span class="mod-num">03</span> RENDER QUEUE &amp; PROGRESS</span>
+            <span class="badge-tag badge-accent" id="exp-stage-badge">Ready</span>
+          </div>
+
+          <div class="exp-cta-row">
+            <button type="button" class="btn-accent flex-1 exp-run-btn" id="btn-exp-run">
+              <span class="dot-icon dot-icon-sm" data-icon="play"></span>
+              <span class="btn-lbl" id="exp-run-lbl">START TURBO EXPORT</span>
+            </button>
+            <button type="button" class="btn-dark exp-abort-btn" id="btn-exp-abort" style="display:none;" title="Abort render and clean temp files">ABORT</button>
+          </div>
+
+          <div class="prog-meta">
+            <span id="exp-prog-msg">READY · HEADLESS AERENDER + FFMPEG</span>
+            <span class="mono-accent" id="exp-prog-pct">0%</span>
+          </div>
+          <div class="prog-track">
+            <div class="prog-fill" id="exp-prog-fill"></div>
+          </div>
+
+          <div class="aether-dl-stats exp-stats-grid">
+            <span class="aether-dl-pill"><span class="aether-dl-k">FRAME</span> <span class="mono-accent" id="exp-stat-frame">0 / 0</span></span>
+            <span class="aether-dl-pill"><span class="aether-dl-k">SPEED</span> <span class="aether-dl-spd" id="exp-stat-fps">— FPS</span></span>
+            <span class="aether-dl-pill"><span class="aether-dl-k">ELAPSED</span> <span class="mono-accent" id="exp-stat-elapsed">0s</span></span>
+            <span class="aether-dl-pill"><span class="aether-dl-k">ETA</span> <span class="mono-accent" id="exp-stat-eta">—</span></span>
+          </div>
+
+          <button type="button" class="exp-log-toggle" id="exp-log-toggle">▸ Render Log</button>
+          <pre class="exp-log-box" id="exp-log-box" style="display:none;"></pre>
+        </div>
+      </section>
+
       <!-- ==================== TEXT TAB (CHARACTER & PARAGRAPH) ==================== -->
       <section id="tab-text" class="tab-panel" role="tabpanel">
         <div class="tx-action-bar">
@@ -2311,6 +2434,21 @@
             </div>
             <div class="tab-order-list" id="tab-order-list"></div>
             <button type="button" class="btn-dark" id="btn-reset-prefs" title="Restore default visual &amp; background settings"><span class="dot-icon dot-icon-sm" data-icon="refresh"></span><span class="btn-lbl">Reset Settings to Default</span></button>
+          </div>
+
+          <div class="module">
+            <div class="mod-head">
+              <span class="mod-title"><span class="mod-num">05</span> LAYER LABEL THEME</span>
+              <button type="button" class="btn-dark lbl-rand-btn" id="btn-lbl-randomize" title="Randomly assign a fresh AE label color preset to all layer types">
+                <span class="dot-icon dot-icon-sm" data-icon="sparkles"></span>
+                <span class="btn-lbl">Randomize</span>
+              </button>
+            </div>
+            <div class="lbl-theme-list" id="lbl-theme-list"></div>
+            <button type="button" class="btn-accent" id="btn-lbl-apply" title="Apply these label colors to all layers in the active composition">
+              <span class="dot-icon dot-icon-sm" data-icon="palette"></span>
+              <span class="btn-lbl">APPLY LABELS TO COMP</span>
+            </button>
           </div>
         </div>
 
@@ -2706,6 +2844,7 @@
   <script src="./js/color_ai.js"></script>
   <script src="./js/text_ai.js"></script>
   <script src="./js/upscale_ai.js"></script>
+  <script src="./js/export_ai.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>

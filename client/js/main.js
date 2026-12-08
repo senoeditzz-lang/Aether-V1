@@ -418,47 +418,22 @@
     });
   }
 
-  // Base Surface Palettes
+  // Base Surface Palettes (Light, OLED Dark, Dark)
   var SURFACE_THEMES = [
     {
-      id: "vision_warm", name: "Vision Warm", swatch: "#292431",
-      bg: "22, 20, 26", s1: "38, 34, 46", s2: "52, 47, 63", s3: "68, 62, 82", well: "14, 12, 18",
-      ivory: "#FFFFFF", dim: "#CAC6D2", muted: "#8C8798"
+      id: "light", name: "Light Theme", swatch: "#E6E6EE",
+      bg: "240, 240, 246", s1: "255, 255, 255", s2: "234, 234, 242", s3: "220, 220, 232", well: "228, 228, 236",
+      ivory: "#141418", dim: "#50505C", muted: "#787886"
     },
     {
-      id: "vision_cool", name: "Vision Cool", swatch: "#1D2434",
-      bg: "16, 20, 31", s1: "28, 35, 50", s2: "40, 49, 68", s3: "54, 65, 89", well: "10, 13, 21",
-      ivory: "#F8FAFC", dim: "#B8C4D8", muted: "#7C8AA3"
-    },
-    {
-      id: "obsidian", name: "Obsidian", swatch: "#141418",
-      bg: "13, 13, 15", s1: "21, 21, 25", s2: "29, 29, 35", s3: "39, 39, 47", well: "10, 10, 12",
-      ivory: "#F5F3EE", dim: "#ABA9A3", muted: "#76746F"
-    },
-    {
-      id: "midnight", name: "Midnight", swatch: "#121826",
-      bg: "10, 14, 22", s1: "17, 23, 35", s2: "24, 33, 49", s3: "33, 44, 65", well: "7, 10, 17",
-      ivory: "#F1F5F9", dim: "#9FB0C7", muted: "#677992"
-    },
-    {
-      id: "void", name: "OLED Void", swatch: "#050506",
+      id: "void", name: "OLED Dark", swatch: "#050506",
       bg: "0, 0, 0", s1: "11, 11, 13", s2: "19, 19, 23", s3: "29, 29, 35", well: "4, 4, 5",
       ivory: "#F7F7F8", dim: "#A2A2AA", muted: "#686870"
     },
     {
-      id: "graphite", name: "Graphite", swatch: "#232429",
-      bg: "22, 22, 26", s1: "31, 32, 37", s2: "41, 42, 49", s3: "52, 54, 63", well: "16, 16, 19",
-      ivory: "#F5F5F7", dim: "#B2B3BC", muted: "#7B7D86"
-    },
-    {
-      id: "plum", name: "Night Plum", swatch: "#1D1628",
-      bg: "15, 11, 21", s1: "24, 19, 33", s2: "34, 27, 46", s3: "45, 36, 61", well: "11, 8, 16",
-      ivory: "#F6F1FA", dim: "#B3A4C4", muted: "#7B6B8D"
-    },
-    {
-      id: "pine", name: "Deep Pine", swatch: "#12201B",
-      bg: "10, 17, 15", s1: "17, 28, 24", s2: "24, 39, 34", s3: "32, 51, 45", well: "7, 12, 11",
-      ivory: "#EFF7F4", dim: "#9EB7AE", muted: "#688078"
+      id: "obsidian", name: "Dark Theme", swatch: "#18181D",
+      bg: "13, 13, 15", s1: "21, 21, 25", s2: "29, 29, 35", s3: "39, 39, 47", well: "10, 10, 12",
+      ivory: "#F5F3EE", dim: "#ABA9A3", muted: "#76746F"
     }
   ];
 
@@ -481,6 +456,7 @@
     motion: "Motion",
     text: "Text",
     project: "Project",
+    export: "Export",
     share: "Share",
     video_ai: "VIDEO AI",
     audio_ai: "AUDIO AI",
@@ -495,6 +471,7 @@
     motion: "curve",
     text: "text",
     project: "props",
+    export: "play",
     share: "share",
     video_ai: "film",
     audio_ai: "audio",
@@ -504,7 +481,7 @@
     assets: "download",
     preview: "play"
   };
-  var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "text", "project", "share"];
+  var WORKSPACE_DEFAULT_ORDER = ["layers", "motion", "text", "project", "export", "share"];
   var AI_SUB_ORDER = ["video_ai", "audio_ai", "color_ai", "text_ai"];
   var AI_SUB_CAT = { video_ai: "video", audio_ai: "audio", color_ai: "color", text_ai: "text" };
   var ASSETS_SUB_ORDER = ["assets", "library", "preview"];
@@ -887,6 +864,7 @@
     clearTimeout(statusTimer);
     statusTimer = setTimeout(function () { statusBar.className = "status-bar"; }, 4200);
   }
+  window._aetherSetStatus = setStatus;
 
   var _jsxPath = null;
   var _jsxMtime = 0;
@@ -1093,7 +1071,11 @@
     var root = document.documentElement.style;
     var p = state.prefs;
 
-    var surf = SURFACE_THEMES.filter(function (x) { return x.id === p.surfaceTheme; })[0] || SURFACE_THEMES[0];
+    var surf = SURFACE_THEMES.filter(function (x) { return x.id === p.surfaceTheme; })[0];
+    if (!surf) {
+      p.surfaceTheme = "obsidian";
+      surf = SURFACE_THEMES[2];
+    }
     root.setProperty("--rgb-bg", surf.bg);
     root.setProperty("--rgb-surface", surf.s1);
     root.setProperty("--rgb-surface-2", surf.s2);
@@ -1148,6 +1130,7 @@
     var sh = document.getElementById("aether-shell");
     if (sh) {
       sh.classList.toggle("is-compact", Boolean(p.compact));
+      sh.classList.toggle("is-light-theme", surf.id === "light");
       sh.classList.toggle("is-green-theme", isGreenishAccent(p.theme, activeAccent));
       var useGlass = p.glassBlur !== false;
       sh.classList.toggle("cos-glass", useGlass);
@@ -1514,6 +1497,12 @@
     if (subId === "project" && typeof drawCompSubjectPreview === "function") drawCompSubjectPreview();
     if (subId === "text" && typeof window._txRefreshFonts === "function") window._txRefreshFonts(false);
     if (subId === "library" && typeof library !== "undefined" && library && library.onVisible) library.onVisible();
+    if (subId === "export" && window.AetherExport) {
+      setTimeout(function () {
+        if (window.AetherExport.refreshCompInfo) window.AetherExport.refreshCompInfo();
+        if (window.AetherExport.syncResumeBanner) window.AetherExport.syncResumeBanner();
+      }, 360);
+    }
   }
 
   function scrubPagerPanels(info, getSubIdFromBtn) {
@@ -13932,7 +13921,8 @@
       { key: "theme",   title: "Theme & Accent",    desc: "Base surface presets, accent colors & custom color picker.", icon: "color" },
       { key: "bg",      title: "Custom Background", desc: "Panel wallpaper, blur, glass opacity, anchor & curve media.", icon: "image" },
       { key: "display", title: "Display & Style",   desc: "UI blur glass, icon style, labels, comp widget, scale & density.", icon: "sparkles" },
-      { key: "tabs",    title: "Tabs & Reset",      desc: "Startup tab preference, tab ordering & reset to defaults.", icon: "layers" }
+      { key: "tabs",    title: "Tabs & Reset",      desc: "Startup tab preference, tab ordering & reset to defaults.", icon: "layers" },
+      { key: "labels",  title: "Layer Labels",      desc: "Custom After Effects layer label colors & randomizer presets.", icon: "palette" }
     ]
   };
 
@@ -14050,6 +14040,7 @@
       { title: "Active Comp & Project Utilities", path: "Workspace · Project", tab: "project", selector: "#tab-project .module", icon: "props", aliases: "comp settings fps resolution clean organize purge" },
       { title: "Clean Unused Footage", path: "Workspace · Project", tab: "project", selector: "#btn-clean", icon: "clean", aliases: "remove unused project clean" },
       { title: "Share & Collect Project", path: "Workspace · Share", tab: "share", selector: "#tab-share .module", icon: "share", aliases: "collect package export share" },
+      { title: "Turbo Export (Headless Render)", path: "Workspace · Export", tab: "export", selector: "#btn-exp-run", icon: "play", aliases: "export render aerender ffmpeg mp4 prores webm crash resume" },
       { title: "Dead Frame Detection / Remover", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "deadframe", selector: "#btn-df-scan", icon: "film", aliases: "dead frame remover detection duplicate frames" },
       { title: "AI Interpolation (RIFE)", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "interp", selector: "#btn-interp-run", icon: "sparkles", aliases: "rife slowmo fps interpolation 2x 4x 8x 16x" },
       { title: "Upscale AI (Image & Video)", path: "A.I Tools · Video AI", tab: "video_ai", hubCat: "video", hubTool: "upscale", selector: "#btn-up-run", icon: "fitcomp", aliases: "upscale super resolution span realesrgan hat swinir basicvsr 2x 4x denoise" },
@@ -14297,8 +14288,149 @@
     sync();
   }
 
+  var AE_LABEL_COLORS = [
+    { idx: 0,  name: "None",       hex: "#71717A" },
+    { idx: 1,  name: "Red",        hex: "#B53838" },
+    { idx: 2,  name: "Yellow",     hex: "#E4D84C" },
+    { idx: 3,  name: "Aqua",       hex: "#A9CBC7" },
+    { idx: 4,  name: "Pink",       hex: "#E5BCC9" },
+    { idx: 5,  name: "Lavender",   hex: "#A9A9CA" },
+    { idx: 6,  name: "Peach",      hex: "#E7C19E" },
+    { idx: 7,  name: "Sea Foam",   hex: "#B3C7B3" },
+    { idx: 8,  name: "Blue",       hex: "#677DE0" },
+    { idx: 9,  name: "Green",      hex: "#4AA44C" },
+    { idx: 10, name: "Purple",     hex: "#8E2C9A" },
+    { idx: 11, name: "Orange",     hex: "#E8920D" },
+    { idx: 12, name: "Brown",      hex: "#7F452A" },
+    { idx: 13, name: "Fuchsia",    hex: "#F46DD6" },
+    { idx: 14, name: "Cyan",       hex: "#3DA2A5" },
+    { idx: 15, name: "Sandstone",  hex: "#A89677" },
+    { idx: 16, name: "Dark Green", hex: "#1E401E" }
+  ];
+
+  var LAYER_LABEL_ROWS = [
+    { key: "null",       label: "Null",       def: 1 },
+    { key: "text",       label: "Text",       def: 14 },
+    { key: "solid",      label: "Solid",      def: 1 },
+    { key: "adjustment", label: "Adjustment", def: 7 },
+    { key: "shape",      label: "Shape",      def: 8 },
+    { key: "light",      label: "Light",      def: 6 },
+    { key: "camera",     label: "Camera",     def: 1 },
+    { key: "footage",    label: "Footage",    def: 3 },
+    { key: "precomp",    label: "Precomp",    def: 5 }
+  ];
+
+  function loadLabelTheme() {
+    var out = {};
+    LAYER_LABEL_ROWS.forEach(function (r) { out[r.key] = r.def; });
+    try {
+      var raw = localStorage.getItem("aether_label_theme");
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          LAYER_LABEL_ROWS.forEach(function (r) {
+            if (parsed[r.key] !== undefined) out[r.key] = Number(parsed[r.key]);
+          });
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  var activeLabelTheme = loadLabelTheme();
+
+  function syncLabelThemeToHost(applyToComp) {
+    var jsonStr = JSON.stringify(activeLabelTheme).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    var fn = applyToComp ? "applyLayerLabelThemeToComp" : "setLayerLabelTheme";
+    runJSX("Aether." + fn + '("' + jsonStr + '")', function (res) {
+      if (applyToComp && res && res.ok) setStatus(res.msg || "Label theme applied.", "ok");
+      else if (applyToComp && res && res.error) setStatus(res.error, "warn");
+    });
+  }
+
+  function saveLabelTheme() {
+    try { localStorage.setItem("aether_label_theme", JSON.stringify(activeLabelTheme)); } catch (e) {}
+    syncLabelThemeToHost(false);
+  }
+
+  function renderLabelThemeUI() {
+    var list = document.getElementById("lbl-theme-list");
+    if (!list) return;
+    list.innerHTML = "";
+    LAYER_LABEL_ROWS.forEach(function (row) {
+      var curIdx = activeLabelTheme[row.key] !== undefined ? activeLabelTheme[row.key] : row.def;
+      var curColor = AE_LABEL_COLORS[curIdx] || AE_LABEL_COLORS[0];
+
+      var wrap = document.createElement("div");
+      wrap.className = "lbl-theme-row";
+
+      var left = document.createElement("span");
+      left.className = "lbl-name-wrap";
+      var dot = document.createElement("span");
+      dot.className = "lbl-dot";
+      dot.style.background = curColor.hex;
+      var nameEl = document.createElement("span");
+      nameEl.className = "lbl-name";
+      nameEl.textContent = row.label;
+      left.appendChild(dot);
+      left.appendChild(nameEl);
+
+      var sel = document.createElement("select");
+      sel.className = "cai-select lbl-color-sel";
+      AE_LABEL_COLORS.forEach(function (c) {
+        var opt = document.createElement("option");
+        opt.value = String(c.idx);
+        opt.textContent = c.name;
+        sel.appendChild(opt);
+      });
+      sel.value = String(curIdx);
+      sel.addEventListener("change", function () {
+        var v = parseInt(sel.value, 10);
+        activeLabelTheme[row.key] = v;
+        var picked = AE_LABEL_COLORS[v] || AE_LABEL_COLORS[0];
+        dot.style.background = picked.hex;
+        saveLabelTheme();
+      });
+
+      wrap.appendChild(left);
+      wrap.appendChild(sel);
+      list.appendChild(wrap);
+    });
+  }
+
+  function initLayerLabelTheme() {
+    renderLabelThemeUI();
+    syncLabelThemeToHost(false);
+
+    var randBtn = document.getElementById("btn-lbl-randomize");
+    if (randBtn) {
+      randBtn.addEventListener("click", function () {
+        var pool = AE_LABEL_COLORS.slice(1).map(function (c) { return c.idx; });
+        for (var i = pool.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+        }
+        LAYER_LABEL_ROWS.forEach(function (row, idx) {
+          activeLabelTheme[row.key] = pool[idx % pool.length];
+        });
+        renderLabelThemeUI();
+        saveLabelTheme();
+        syncLabelThemeToHost(true);
+      });
+    }
+
+    var applyBtn = document.getElementById("btn-lbl-apply");
+    if (applyBtn) {
+      applyBtn.addEventListener("click", function () {
+        saveLabelTheme();
+        syncLabelThemeToHost(true);
+      });
+    }
+  }
+
   initAiFeatureHubs();
   initUiSettingsHub();
+  initLayerLabelTheme();
   initUniversalSearch();
   initPanelScrollEdges();
   syncResponsiveShell();

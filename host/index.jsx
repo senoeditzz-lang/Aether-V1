@@ -823,8 +823,76 @@ var Aether = (function () {
     "light": 6,
     "adjustment": 7,
     "shape": 8,
-    "text": 14
+    "text": 14,
+    "footage": 3,
+    "precomp": 5
   };
+
+  function parseLabelThemeJson(themeJson) {
+    if (!themeJson) return null;
+    try {
+      var obj = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(themeJson) : eval("(" + themeJson + ")");
+      if (!obj || typeof obj !== "object") return null;
+      var keys = ["null", "text", "solid", "adjustment", "shape", "light", "camera", "footage", "precomp"];
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (obj[k] !== undefined) {
+          var v = parseInt(obj[k], 10);
+          if (!isNaN(v) && v >= 0 && v <= 16) AETHER_LAYER_LABELS[k] = v;
+        }
+      }
+      return AETHER_LAYER_LABELS;
+    } catch (e) { return null; }
+  }
+
+  function setLayerLabelTheme(themeJson) {
+    var parsed = parseLabelThemeJson(themeJson);
+    if (!parsed) return fail("Invalid label theme.");
+    return ok("Label theme synced.");
+  }
+
+  function classifyLayerForLabel(lyr) {
+    try {
+      if (lyr.nullLayer) return "null";
+      if (lyr instanceof TextLayer) return "text";
+      if (lyr instanceof CameraLayer) return "camera";
+      if (lyr instanceof LightLayer) return "light";
+      if (lyr.adjustmentLayer) return "adjustment";
+      if (lyr.matchName === "ADBE Vector Layer") return "shape";
+      if (lyr.source) {
+        if (lyr.source instanceof CompItem) return "precomp";
+        if (lyr.source.mainSource && (lyr.source.mainSource instanceof SolidSource)) return "solid";
+        if (lyr.source instanceof FootageItem) return "footage";
+      }
+    } catch (e) {}
+    return "footage";
+  }
+
+  function applyLayerLabelThemeToComp(themeJson) {
+    parseLabelThemeJson(themeJson);
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    app.beginUndoGroup("Aether: Apply Label Theme");
+    var updated = 0;
+    try {
+      for (var i = 1; i <= comp.numLayers; i++) {
+        var lyr = comp.layer(i);
+        var kind = classifyLayerForLabel(lyr);
+        var lblIdx = AETHER_LAYER_LABELS[kind];
+        if (lblIdx !== undefined) {
+          try {
+            lyr.label = lblIdx;
+            updated++;
+          } catch (eSet) {}
+        }
+      }
+      return ok("Applied label colors to " + updated + " layer(s).", { count: updated });
+    } catch (err) {
+      return fail("Label theme error: " + err.toString());
+    } finally {
+      app.endUndoGroup();
+    }
+  }
 
   function createSingleMatchedLayer(ctx, type, src, matchSel, parentMode) {
     var comp = ctx.comp;
@@ -873,9 +941,13 @@ var Aether = (function () {
     } else if (type === "text") {
       newLayer = comp.layers.addText("Text");
       try {
-        var ttf = newLayer.property("ADBE Transform Group");
-        ttf.property("ADBE Position").setValue([compW / 2, compH / 2]);
-      } catch (eT) {}
+        var txDocProp = newLayer.property("ADBE Text Properties").property("ADBE Text Document");
+        if (txDocProp) {
+          var txDoc = txDocProp.value;
+          txDoc.justification = ParagraphJustification.CENTER_JUSTIFY;
+          txDocProp.setValue(txDoc);
+        }
+      } catch (eTd) {}
     } else if (type === "solid") {
       newLayer = comp.layers.addSolid([0.08, 0.08, 0.09], "Solid", sz.width, sz.height, compPA, reqDur);
     } else if (type === "adjustment") {
@@ -909,6 +981,21 @@ var Aether = (function () {
     } catch (eLbl) {}
 
     applyLayerTimingBounds(newLayer, srcIn, srcOut);
+
+    if (type === "text") {
+      try {
+        var rectT = clamp(compTime, newLayer.inPoint, Math.max(newLayer.inPoint, newLayer.outPoint - 0.01));
+        var tRect = newLayer.sourceRectAtTime(rectT, false);
+        var ttf = newLayer.property("ADBE Transform Group");
+        if (tRect && tRect.width > 0 && tRect.height > 0) {
+          ttf.property("ADBE Anchor Point").setValue([
+            tRect.left + tRect.width * 0.5,
+            tRect.top + tRect.height * 0.5
+          ]);
+        }
+        ttf.property("ADBE Position").setValue([compW / 2, compH / 2]);
+      } catch (eTCent) {}
+    }
 
     if (src && src !== newLayer) {
       var placeRef = topTarget || src;
@@ -5954,12 +6041,20 @@ var Aether = (function () {
       }
     } catch (eDim) {}
 
+    var projDir = "";
+    try {
+      if (app.project && app.project.file && app.project.file.parent && app.project.file.parent.exists) {
+        projDir = app.project.file.parent.fsName;
+      }
+    } catch (ePd) {}
+
     return ok("Layer probed.", {
       layerIndex: target.index,
       layerName: target.name,
       isStill: isStill,
       isProcedural: !filePath,
       filePath: filePath,
+      projectDir: projDir,
       width: w,
       height: h,
       fps: Number(srcFps.toFixed(3)),
@@ -6005,6 +6100,46 @@ var Aether = (function () {
       return fail("Frame capture error: " + err.toString());
     } finally {
       if (toggledSolo) { try { target.solo = prevSolo; } catch (eS) {} }
+    }
+  }
+
+  function upscaleRenderFrameChunk(layerIndex, startTimeSec, fps, count, outDir) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var target = (layerIndex > 0 && layerIndex <= comp.numLayers) ? comp.layer(layerIndex) : null;
+    if (!target) return fail("Target layer not found.");
+
+    var dirObj = new Folder(outDir);
+    if (!dirObj.exists) { try { dirObj.create(); } catch (eMk) {} }
+    if (!dirObj.exists) return fail("Output chunk folder unavailable.");
+
+    var rate = (typeof fps === "number" && fps > 0) ? fps : (comp.frameRate || 24);
+    var fd = 1 / rate;
+    var n = Math.max(1, Math.round(count || 1));
+    var prevTime = comp.time;
+    var prevSolo = target.solo;
+    var toggledSolo = false;
+
+    try {
+      if (comp.numLayers > 1 && !target.locked && !prevSolo) {
+        target.solo = true;
+        toggledSolo = true;
+      }
+      var maxT = Math.max(0, comp.duration - fd * 0.1);
+      for (var i = 0; i < n; i++) {
+        var t = clamp(startTimeSec + (i * fd) + (fd * 0.25), 0, maxT);
+        var idxStr = String(i + 1);
+        while (idxStr.length < 3) idxStr = "0" + idxStr;
+        var outFile = new File(dirObj.fsName + "/f_" + idxStr + ".png");
+        comp.saveFrameToPng(t, outFile);
+        waitForPngFile(outFile, 3000);
+      }
+      return ok("Rendered chunk.", { rendered: n });
+    } catch (err) {
+      return fail("Chunk render error: " + err.toString());
+    } finally {
+      if (toggledSolo) { try { target.solo = prevSolo; } catch (eS) {} }
+      try { comp.time = prevTime; } catch (eTm) {}
     }
   }
 
@@ -6077,6 +6212,175 @@ var Aether = (function () {
     } finally {
       app.endUndoGroup();
     }
+  }
+
+  // =========================================================================
+  // TURBO EXPORT (HEADLESS AERENDER + AUDIO SNAPSHOT)
+  // =========================================================================
+  function resolveAerenderBinary() {
+    try {
+      var pkg = Folder.appPackage.fsName;
+      var isWin = ($.os && $.os.toLowerCase().indexOf("windows") !== -1);
+      var cands = isWin
+        ? [pkg + "\\aerender.exe", pkg + "\\Support Files\\aerender.exe"]
+        : [pkg + "/aerender", pkg + "/Contents/MacOS/aerender"];
+      for (var i = 0; i < cands.length; i++) {
+        var f = new File(cands[i]);
+        if (f.exists) return f.fsName;
+      }
+      return isWin ? (pkg + "\\aerender.exe") : (pkg + "/aerender");
+    } catch (e) { return ""; }
+  }
+
+  function compHasActiveAudio(comp) {
+    try {
+      for (var i = 1; i <= comp.numLayers; i++) {
+        var l = comp.layer(i);
+        if (l && l.enabled && l.hasAudio && l.audioEnabled) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function exportGetCompInfo() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var fps = comp.frameRate > 0 ? comp.frameRate : 24;
+    var waStart = comp.workAreaStart;
+    var waDur = comp.workAreaDuration;
+    var workStartFrame = Math.max(0, Math.round(waStart * fps));
+    var workEndFrame = Math.max(workStartFrame, Math.round((waStart + waDur) * fps) - 1);
+    var fullEndFrame = Math.max(0, Math.round(comp.duration * fps) - 1);
+    var projDir = "";
+    var projName = comp.name;
+    try {
+      if (app.project && app.project.file && app.project.file.parent && app.project.file.parent.exists) {
+        var candDir = app.project.file.parent.fsName;
+        var tmpNorm = Folder.temp.fsName.toLowerCase().replace(/[\\\/]+$/, "");
+        if (candDir.toLowerCase().indexOf(tmpNorm) === -1) {
+          projDir = candDir;
+        }
+      }
+    } catch (ePd) {}
+    return ok("Comp ready.", {
+      compName: comp.name,
+      width: comp.width,
+      height: comp.height,
+      fps: Number(fps.toFixed(3)),
+      duration: comp.duration,
+      workStartSec: waStart,
+      workDurSec: waDur,
+      workStartFrame: workStartFrame,
+      workEndFrame: workEndFrame,
+      fullStartFrame: 0,
+      fullEndFrame: fullEndFrame,
+      hasAudio: compHasActiveAudio(comp),
+      projectDir: projDir,
+      aerenderPath: resolveAerenderBinary()
+    });
+  }
+
+  function exportPrepareSnapshot(tempAepPath, wavOutPath, pngPatternPath, startSec, durSec, includeAudio) {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+
+    var origFile = null;
+    try {
+      if (app.project && app.project.file && app.project.file.exists) {
+        var tmpNorm = Folder.temp.fsName.toLowerCase().replace(/[\\\/]+$/, "");
+        if (app.project.file.fsName.toLowerCase().indexOf(tmpNorm) === -1) {
+          origFile = app.project.file;
+        }
+      }
+    } catch (eOf) {}
+
+    var audioExported = false;
+    var actualAudioPath = "";
+    var rq = app.project.renderQueue;
+    var prevStates = [];
+    for (var i = 1; i <= rq.numItems; i++) {
+      var it = rq.item(i);
+      prevStates.push({ item: it, render: it.render });
+      try { if (it.status === RQItemStatus.QUEUED) it.render = false; } catch (eRq) {}
+    }
+
+    if (includeAudio && wavOutPath && compHasActiveAudio(comp)) {
+      var prevWaStart = comp.workAreaStart;
+      var prevWaDur = comp.workAreaDuration;
+      var rqAudio = null;
+      try {
+        comp.workAreaStart = clamp(startSec, 0, Math.max(0, comp.duration - 0.01));
+        comp.workAreaDuration = clamp(durSec, 0.02, Math.max(0.02, comp.duration - comp.workAreaStart));
+        rqAudio = rq.items.add(comp);
+        var omAud = rqAudio.outputModule(1);
+        try {
+          var tpls = omAud.templates;
+          for (var t = 0; t < tpls.length; t++) {
+            if (/wav|aiff|audio/i.test(tpls[t])) { omAud.applyTemplate(tpls[t]); break; }
+          }
+        } catch (eTpl) {}
+        omAud.file = new File(wavOutPath);
+        rq.render();
+        var actualFile = omAud.file;
+        if (actualFile && actualFile.exists && actualFile.length > 0) {
+          audioExported = true;
+          actualAudioPath = actualFile.fsName;
+        } else {
+          var aifAlt = new File(wavOutPath.replace(/\.wav$/i, ".aif"));
+          if (aifAlt.exists && aifAlt.length > 0) {
+            audioExported = true;
+            actualAudioPath = aifAlt.fsName;
+          }
+        }
+      } catch (eAud) {
+        audioExported = false;
+      } finally {
+        try { if (rqAudio) rqAudio.remove(); } catch (eRmA) {}
+        try {
+          comp.workAreaStart = prevWaStart;
+          comp.workAreaDuration = prevWaDur;
+        } catch (eWa) {}
+      }
+    }
+
+    // Add a PNG Sequence Render Queue item into the snapshot .aep so aerender never needs -OMtemplate
+    var rqPng = null;
+    try {
+      rqPng = rq.items.add(comp);
+      var omPng = rqPng.outputModule(1);
+      var appliedPngTpl = false;
+      try {
+        var pTpls = omPng.templates;
+        for (var pt = 0; pt < pTpls.length; pt++) {
+          if (/png/i.test(pTpls[pt])) { omPng.applyTemplate(pTpls[pt]); appliedPngTpl = true; break; }
+        }
+      } catch (ePTpl) {}
+      if (!appliedPngTpl) {
+        try { omPng.setSettings({ "Format": "PNG Sequence" }); } catch (eFmt) {}
+      }
+      if (pngPatternPath) {
+        omPng.file = new File(pngPatternPath);
+      }
+      var snapFile = new File(tempAepPath);
+      app.project.save(snapFile);
+    } catch (errSave) {
+      return fail("Snapshot save failed: " + errSave.toString());
+    } finally {
+      try { if (rqPng) rqPng.remove(); } catch (eRmP) {}
+      for (var j = 0; j < prevStates.length; j++) {
+        try { prevStates[j].item.render = prevStates[j].render; } catch (eSt) {}
+      }
+      if (origFile && origFile.exists) {
+        try { app.project.save(origFile); } catch (eRest) {}
+      }
+    }
+
+    return ok("Snapshot prepared.", {
+      tempAepPath: tempAepPath,
+      audioExported: audioExported,
+      audioPath: actualAudioPath,
+      aerenderPath: resolveAerenderBinary()
+    });
   }
 
   return {
@@ -6156,6 +6460,11 @@ var Aether = (function () {
     getLayerColors: getLayerColors,
     upscaleGetTargetLayer: upscaleGetTargetLayer,
     upscaleCaptureSingleFrame: upscaleCaptureSingleFrame,
-    upscaleApplyResult: upscaleApplyResult
+    upscaleRenderFrameChunk: upscaleRenderFrameChunk,
+    upscaleApplyResult: upscaleApplyResult,
+    setLayerLabelTheme: setLayerLabelTheme,
+    applyLayerLabelThemeToComp: applyLayerLabelThemeToComp,
+    exportGetCompInfo: exportGetCompInfo,
+    exportPrepareSnapshot: exportPrepareSnapshot
   };
 })();

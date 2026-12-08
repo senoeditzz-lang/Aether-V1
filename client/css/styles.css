@@ -12689,7 +12689,11 @@ select option {
   padding: 3px 9px !important;
   min-height: 24px !important;
   font-size: calc(10px * var(--fit)) !important;
-  z-index: 5;
+  z-index: 60;
+}
+
+.ai-hub-header-back:active {
+  transform: translateY(-50%) scale(0.96) !important;
 }
 
 .ai-cat-pane[data-hub="1"].is-tool-open > .ai-hub-backbar {
@@ -13857,6 +13861,39 @@ select option {
   contain: layout style;
 }
 
+#upscale-ai-root .interp-row {
+  gap: 8px !important;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#upscale-ai-root .interp-row .band-seg {
+  flex: 1 1 auto;
+  justify-content: space-between;
+}
+
+#upscale-ai-root .interp-row .band-seg .band-btn {
+  flex: 1 1 auto !important;
+  min-width: max-content !important;
+  padding: 5px 10px !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap;
+}
+
+#upscale-ai-root .head-chips {
+  flex: 1 1 auto;
+  display: flex;
+  gap: 6px;
+}
+
+#upscale-ai-root .head-chips .chip-toggle {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 5px 10px !important;
+}
+
 #upscale-ai-root.is-popping,
 #upscale-ai-root.is-popping * {
   backdrop-filter: none !important;
@@ -13919,6 +13956,250 @@ select option {
 .up-stop-btn {
   min-height: 36px;
   padding: 0 12px !important;
+}
+
+/* ==========================================================================
+   LIGHT THEME POLISH & LAYER LABEL THEME
+   ========================================================================== */
+.aether-shell.is-light-theme {
+  --border: rgba(20, 20, 28, 0.14);
+  --border-hi: rgba(20, 20, 28, 0.28);
+  color: var(--ivory);
+}
+
+.aether-shell.is-light-theme .module,
+.aether-shell.is-light-theme .ai-hub-card,
+.aether-shell.is-light-theme .seg-nav,
+.aether-shell.is-light-theme .modal-box {
+  background: rgba(255, 255, 255, 0.78) !important;
+  border-color: rgba(20, 20, 28, 0.12) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+.aether-shell.is-light-theme .mod-title,
+.aether-shell.is-light-theme .tile-title,
+.aether-shell.is-light-theme .ai-hub-title,
+.aether-shell.is-light-theme .btn-dark,
+.aether-shell.is-light-theme .create-tile,
+.aether-shell.is-light-theme .status-bar {
+  color: var(--ivory) !important;
+  text-shadow: none !important;
+}
+
+.aether-shell.is-light-theme .ctrl-lbl,
+.aether-shell.is-light-theme .tile-sub,
+.aether-shell.is-light-theme .ai-hub-desc {
+  color: var(--text-dim) !important;
+  text-shadow: none !important;
+}
+
+.aether-shell.is-light-theme .surface-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lbl-theme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lbl-theme-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: var(--well);
+  border: 1px solid var(--border);
+}
+
+.lbl-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.lbl-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.lbl-name {
+  font-size: calc(10.5px * var(--fit));
+  font-weight: 600;
+  color: var(--ivory);
+}
+
+.lbl-color-sel {
+  width: 128px;
+  min-width: 110px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: calc(10px * var(--fit));
+}
+
+.lbl-rand-btn {
+  padding: 3px 9px !important;
+  min-height: 24px !important;
+  font-size: calc(9.5px * var(--fit)) !important;
+}
+
+/* ==========================================================================
+   TURBO EXPORT TAB
+   ========================================================================== */
+.exp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.exp-seg-flex {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+
+.exp-seg-flex .band-btn {
+  flex: 1 1 auto;
+}
+
+.exp-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.exp-preset-grid .band-btn {
+  padding: 5px 4px;
+  font-size: calc(9px * var(--fit));
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exp-path-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exp-path-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--fit));
+}
+
+.exp-browse-btn {
+  padding: 5px 10px !important;
+  min-height: 28px !important;
+  font-size: calc(9.5px * var(--fit)) !important;
+}
+
+.exp-check-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: calc(10px * var(--fit));
+  color: var(--ivory);
+  cursor: pointer;
+}
+
+.exp-check-row input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 13px;
+  height: 13px;
+}
+
+.exp-resume-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+}
+
+.exp-resume-txt {
+  font-size: calc(10px * var(--fit));
+  color: var(--ivory);
+  font-weight: 600;
+}
+
+.exp-resume-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.exp-mini-btn {
+  padding: 4px 10px !important;
+  min-height: 24px !important;
+  font-size: calc(9.5px * var(--fit)) !important;
+}
+
+.exp-cta-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.exp-run-btn {
+  min-height: 36px;
+  font-weight: 700;
+}
+
+.exp-abort-btn {
+  min-height: 36px;
+  padding: 0 12px !important;
+}
+
+.exp-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.exp-log-toggle {
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--fit));
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.exp-log-toggle:hover {
+  color: var(--ivory);
+}
+
+.exp-log-box {
+  margin: 0;
+  padding: 7px 9px;
+  max-height: 110px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: var(--well);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 
 /* Apple Sheet & Popover deceleration curves (< 400ms) */

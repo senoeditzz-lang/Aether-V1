@@ -825,7 +825,7 @@
       ];
       if (state.device === "cpu") args.push("-g", "-1");
       if (model.hasDenoise) args.push("-d", String(state.denoise));
-      if (isDir) args.push("-j", "2:2:2");
+      if (isDir) args.push("-j", getActiveTier() === "low" ? "2:4:2" : "4:4:4");
     }
     return runProc(runtimeExe, args);
   }
@@ -899,8 +899,9 @@
     }
   }
 
-  async function executeVideoRingPipeline(srcPath, layerIndex, fps, trimStart, trimEnd, hasAudio, model, modelDir, tileSize) {
+  async function executeVideoRingPipeline(srcPath, layerIndex, fps, trimStart, trimEnd, hasAudio, model, modelDir, tileSize, aeChunkSource) {
     var ffmpegExe = findFfmpeg();
+    var isAeChunked = !srcPath && Boolean(aeChunkSource);
     var dur = Math.max(1 / Math.max(1, fps), trimEnd - trimStart);
     var totalFrames = Math.max(1, Math.round(dur * fps));
     var ringRoot = path.join(os.tmpdir(), "aether_up_ring_" + Date.now());
@@ -910,7 +911,21 @@
     ensureDir(batchOut);
 
     var outExt = state.codec === "prores" ? ".mov" : ".mp4";
-    var outFile = path.join(path.dirname(srcPath), path.basename(srcPath, path.extname(srcPath)) + "_upscale_" + state.scale + "x_" + Date.now() + outExt);
+    var outBaseDir = "";
+    var outBaseName = "upscale";
+    if (srcPath) {
+      outBaseDir = path.dirname(srcPath);
+      outBaseName = path.basename(srcPath, path.extname(srcPath));
+    } else {
+      var projDir = (aeChunkSource && aeChunkSource.projectDir) || "";
+      var dirs = (window.AetherCore && window.AetherCore.ensureProjectOutputDirs)
+        ? window.AetherCore.ensureProjectOutputDirs(projDir, os.tmpdir())
+        : null;
+      outBaseDir = dirs && dirs.root ? path.join(dirs.root, "Upscaled") : os.tmpdir();
+      ensureDir(outBaseDir);
+      outBaseName = String((aeChunkSource && aeChunkSource.layerName) || "precomp").replace(/[^\w\-]+/g, "_");
+    }
+    var outFile = path.join(outBaseDir, outBaseName + "_upscale_" + state.scale + "x_" + Date.now() + outExt);
 
     // Spawn persistent FFmpeg encoder reading PNG frames from stdin + copying original audio
     var encArgs = [
@@ -920,13 +935,13 @@
       "-framerate", String(fps),
       "-i", "pipe:0"
     ];
-    if (hasAudio) {
+    if (hasAudio && srcPath) {
       encArgs.push("-ss", trimStart.toFixed(4), "-t", dur.toFixed(4), "-i", srcPath, "-map", "0:v:0", "-map", "1:a?", "-c:a", "copy");
     }
     if (state.codec === "prores") {
       encArgs.push("-c:v", "prores_ks", "-profile:v", "1", "-pix_fmt", "yuv422p10le");
     } else {
-      encArgs.push("-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p");
+      encArgs.push("-c:v", "libx264", "-preset", "fast", "-crf", "15", "-pix_fmt", "yuv420p");
     }
     encArgs.push(outFile);
 
@@ -942,8 +957,8 @@
     });
 
     var startMs = Date.now();
-    var RING_SIZE = 16;
-    updateProgressUI(0, totalFrames, startMs, "Ring Buffer 16f · " + TIER_INFO[getActiveTier()].tileLabel);
+    var RING_SIZE = 32;
+    updateProgressUI(0, totalFrames, startMs, (isAeChunked ? "PRECOMP " : "") + "RING 32F · " + TIER_INFO[getActiveTier()].tileLabel);
 
     try {
       for (var batchStart = 0; batchStart < totalFrames; batchStart += RING_SIZE) {
@@ -956,15 +971,27 @@
         clearFilesInDir(batchIn);
         clearFilesInDir(batchOut);
 
-        // 1. Decode only this 16-frame ring window via FFmpeg
-        var decArgs = [
-          "-y",
-          "-ss", batchTime.toFixed(4),
-          "-i", srcPath,
-          "-frames:v", String(count),
-          path.join(batchIn, "f_%03d.png")
-        ];
-        await runProc(ffmpegExe, decArgs);
+        // 1. Decode this 32-frame ring window (FFmpeg keyframe seek or AE precomp capture)
+        if (isAeChunked) {
+          await new Promise(function (resolve, reject) {
+            var escapedIn = batchIn.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+            var call = 'upscaleRenderFrameChunk(' + aeChunkSource.layerIndex + ', ' + batchTime.toFixed(5) + ', ' + fps + ', ' + count + ', "' + escapedIn + '")';
+            evalAether(call, function (res) {
+              if (res && res.ok) resolve(res);
+              else reject(new Error((res && res.error) || "Precomp frame capture failed"));
+            });
+          });
+        } else {
+          var decArgs = [
+            "-y",
+            "-ss", batchTime.toFixed(4),
+            "-i", srcPath,
+            "-frames:v", String(count),
+            "-compression_level", "1",
+            path.join(batchIn, "f_%03d.png")
+          ];
+          await runProc(ffmpegExe, decArgs);
+        }
 
         // 2. Run GPU batch inference
         await runInferenceBatch(batchIn, batchOut, true, model, modelDir, tileSize);
@@ -1063,14 +1090,21 @@
           }
           await executeImagePipeline(imgPath, isTemp, info.layerIndex, model, modelDir, tileSize);
         } else {
-          if (!info.filePath) {
-            throw new Error("Pre-render procedural video layers or select a Footage video layer.");
-          }
           var trimBtn = document.getElementById("btn-up-trim");
           var useTrim = Boolean(trimBtn && trimBtn.classList.contains("is-on"));
-          var t0 = useTrim ? info.srcTrimIn : 0;
-          var t1 = useTrim ? info.srcTrimOut : Math.max(info.srcTrimOut, info.layerOut - info.layerIn);
-          await executeVideoRingPipeline(info.filePath, info.layerIndex, info.fps || 24, t0, t1, info.hasAudio, model, modelDir, tileSize);
+          if (!info.filePath) {
+            var compT0 = useTrim ? info.trimIn : info.layerIn;
+            var compT1 = useTrim ? info.trimOut : info.layerOut;
+            await executeVideoRingPipeline("", info.layerIndex, info.compFps || info.fps || 24, compT0, compT1, false, model, modelDir, tileSize, {
+              layerIndex: info.layerIndex,
+              projectDir: info.projectDir || "",
+              layerName: info.layerName || "precomp"
+            });
+          } else {
+            var t0 = useTrim ? info.srcTrimIn : 0;
+            var t1 = useTrim ? info.srcTrimOut : Math.max(info.srcTrimOut, info.layerOut - info.layerIn);
+            await executeVideoRingPipeline(info.filePath, info.layerIndex, info.fps || 24, t0, t1, info.hasAudio, model, modelDir, tileSize, null);
+          }
         }
       }
     } catch (err) {
