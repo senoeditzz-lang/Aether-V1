@@ -472,12 +472,18 @@
   // ==================== GPU / VRAM DETECTION ====================
   function detectGpuProfile() {
     if (state.gpuProbed || state.gpuProbing) return;
-    state.gpuProbing = true;
-    var badge = document.getElementById("up-gpu-badge");
+    if (typeof window.AetherReadMemoryCache === "function") {
+      var cachedGpu = window.AetherReadMemoryCache("gpu.json");
+      if (cachedGpu && cachedGpu.gpu && cachedGpu.vramGb) {
+        applyDetectedGpu(cachedGpu.gpu, cachedGpu.vramGb, true);
+        return;
+      }
+    }
     if (!cp) {
-      if (badge) badge.textContent = "CPU Fallback · Tile 128px";
+      applyDetectedGpu("CPU", 4, true);
       return;
     }
+    state.gpuProbing = true;
     if (process && process.platform === "win32") {
       // Try nvidia-smi first for exact VRAM > 4GB, fallback to WMI/CIM Win32_VideoController
       cp.execFile("nvidia-smi", ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], { timeout: 3000, windowsHide: true }, function (err, stdout) {
@@ -530,12 +536,15 @@
     }
   }
 
-  function applyDetectedGpu(name, vramGb) {
+  function applyDetectedGpu(name, vramGb, fromCache) {
     state.gpuProbed = true;
     state.gpuProbing = false;
     state.detectedGpu = name;
     state.detectedVramGb = vramGb;
     state.detectedTier = vramGb >= 12 ? "high" : (vramGb >= 6 ? "mid" : "low");
+    if (!fromCache && typeof window.AetherWriteMemoryCache === "function") {
+      window.AetherWriteMemoryCache("gpu.json", { gpu: name, vramGb: vramGb });
+    }
     syncTierAndModelUI();
   }
 
@@ -602,13 +611,24 @@
         var total = parseInt(res.headers["content-length"] || "0", 10) || 0;
         var received = 0;
         var out = fs.createWriteStream(partPath);
+        var settled = false;
+        function failDl(err) {
+          if (settled) return;
+          settled = true;
+          try { out.destroy(); } catch (eD) {}
+          try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (eU) {}
+          cb(err);
+        }
         res.on("data", function (chunk) {
           received += chunk.length;
           if (onProgress) onProgress(received, total);
         });
+        res.on("error", failDl);
         res.pipe(out);
         out.on("finish", function () {
           out.close(function () {
+            if (settled) return;
+            settled = true;
             try {
               if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
               fs.renameSync(partPath, destPath);
@@ -616,9 +636,12 @@
             } catch (eRn) { cb(eRn); }
           });
         });
-        out.on("error", function (err) { cb(err); });
+        out.on("error", failDl);
       });
-      reqObj.on("error", function (err) { cb(err); });
+      reqObj.on("error", function (err) {
+        try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (eU2) {}
+        cb(err);
+      });
     }
     fetchUrl(url, 0);
   }
@@ -830,6 +853,9 @@
     return runProc(runtimeExe, args);
   }
 
+  var activeQueueId = 0;
+  var lastQueuedLogMsg = "";
+
   function updateProgressUI(doneFrames, totalFrames, startMs, statusNote) {
     var fill = document.getElementById("up-prog-fill");
     var pctEl = document.getElementById("up-pct-txt");
@@ -837,15 +863,25 @@
     var pct = totalFrames > 0 ? Math.min(100, Math.round((doneFrames / totalFrames) * 100)) : 0;
     if (fill) fill.style.width = pct + "%";
     if (pctEl) pctEl.textContent = pct + "%";
+    var dispText = statusNote ? String(statusNote) : "";
     if (statusEl) {
       var elapsedSec = Math.max(0.1, (Date.now() - startMs) / 1000);
       var fps = doneFrames > 0 ? (doneFrames / elapsedSec) : 0;
       if (totalFrames > 1 && doneFrames > 0) {
         var rem = fps > 0 && doneFrames < totalFrames ? Math.round((totalFrames - doneFrames) / fps) : 0;
         var etaStr = rem >= 60 ? Math.floor(rem / 60) + "m" + (rem % 60) + "s" : rem + "s";
-        statusEl.textContent = (statusNote ? statusNote + " · " : "") + doneFrames + "/" + totalFrames + "f · " + fps.toFixed(1) + " FPS · ETA " + etaStr;
+        dispText = (statusNote ? statusNote + " · " : "") + doneFrames + "/" + totalFrames + "f · " + fps.toFixed(1) + " FPS · ETA " + etaStr;
+        statusEl.textContent = dispText;
       } else {
-        statusEl.textContent = String(statusNote || ("READY · " + getSelectedModel().id.toUpperCase())).toUpperCase();
+        dispText = String(statusNote || ("READY · " + getSelectedModel().id.toUpperCase())).toUpperCase();
+        statusEl.textContent = dispText;
+      }
+    }
+    if (activeQueueId && window.AetherQueue) {
+      window.AetherQueue.setProgress(activeQueueId, pct, dispText);
+      if (statusNote && statusNote !== lastQueuedLogMsg) {
+        lastQueuedLogMsg = statusNote;
+        window.AetherQueue.addLog(activeQueueId, statusNote);
       }
     }
   }
@@ -887,7 +923,7 @@
       var replaceOn = Boolean(replaceBtn && replaceBtn.classList.contains("is-on"));
       await new Promise(function (resolve, reject) {
         var escaped = outPng.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-        var call = 'upscaleApplyResult("' + escaped + '", ' + (layerIndex || 0) + ', ' + state.scale + ', ' + (replaceOn ? "true" : "false") + ', true)';
+        var call = 'upscaleApplyResult("' + escaped + '", ' + (layerIndex || 0) + ', ' + state.scale + ', ' + (replaceOn ? "true" : "false") + ', true, ' + (state._activeLayerId || 0) + ')';
         evalAether(call, function (res) {
           if (res && res.ok) resolve(res);
           else reject(new Error((res && res.error) || "Failed to apply upscaled image"));
@@ -1018,7 +1054,7 @@
       var replaceOn = Boolean(replaceBtn && replaceBtn.classList.contains("is-on"));
       await new Promise(function (resolve, reject) {
         var escaped = outFile.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-        var call = 'upscaleApplyResult("' + escaped + '", ' + (layerIndex || 0) + ', ' + state.scale + ', ' + (replaceOn ? "true" : "false") + ', false)';
+        var call = 'upscaleApplyResult("' + escaped + '", ' + (layerIndex || 0) + ', ' + state.scale + ', ' + (replaceOn ? "true" : "false") + ', false, ' + (state._activeLayerId || 0) + ')';
         evalAether(call, function (res) {
           if (res && res.ok) resolve(res);
           else reject(new Error((res && res.error) || "Failed to apply upscaled video"));
@@ -1050,70 +1086,177 @@
       return;
     }
 
-    state.running = true;
-    state.paused = false;
-    state.cancelled = false;
-    syncRunButtonsUI();
-
     var tier = getActiveTier();
     var tileSize = TIER_INFO[tier].tile;
+    var jobLabel = model.name + " (" + state.scale + "x)";
 
-    try {
-      if (state.targetMode === "file") {
-        if (!state.externalFile || !fs.existsSync(state.externalFile)) {
-          throw new Error("Pick an external image or video file first.");
-        }
-        if (state.externalIsStill) {
-          await executeImagePipeline(state.externalFile, false, 0, model, modelDir, tileSize);
-        } else {
-          await executeVideoRingPipeline(state.externalFile, 0, 24, 0, 10, true, model, modelDir, tileSize);
-        }
-      } else {
-        var info = state.layerInfo;
-        if (!info) {
-          await new Promise(function (resolve) { refreshSelectedLayer(function (d) { info = d; resolve(); }); });
-        }
-        if (!info) throw new Error("Select a valid image, video, or visual layer in After Effects.");
-
-        if (info.isStill) {
-          var imgPath = info.filePath;
-          var isTemp = false;
-          if (!imgPath) {
-            var cap = await new Promise(function (resolve, reject) {
-              evalAether("upscaleCaptureSingleFrame(" + info.layerIndex + ", " + info.compTime + ")", function (r) {
-                if (r && r.ok && r.data && r.data.path) resolve(r.data);
-                else reject(new Error((r && r.error) || "Could not capture frame"));
-              });
-            });
-            imgPath = cap.path;
-            isTemp = true;
-          }
-          await executeImagePipeline(imgPath, isTemp, info.layerIndex, model, modelDir, tileSize);
-        } else {
-          var trimBtn = document.getElementById("btn-up-trim");
-          var useTrim = Boolean(trimBtn && trimBtn.classList.contains("is-on"));
-          if (!info.filePath) {
-            var compT0 = useTrim ? info.trimIn : info.layerIn;
-            var compT1 = useTrim ? info.trimOut : info.layerOut;
-            await executeVideoRingPipeline("", info.layerIndex, info.compFps || info.fps || 24, compT0, compT1, false, model, modelDir, tileSize, {
-              layerIndex: info.layerIndex,
-              projectDir: info.projectDir || "",
-              layerName: info.layerName || "precomp"
-            });
-          } else {
-            var t0 = useTrim ? info.srcTrimIn : 0;
-            var t1 = useTrim ? info.srcTrimOut : Math.max(info.srcTrimOut, info.layerOut - info.layerIn);
-            await executeVideoRingPipeline(info.filePath, info.layerIndex, info.fps || 24, t0, t1, info.hasAudio, model, modelDir, tileSize, null);
-          }
-        }
-      }
-    } catch (err) {
-      updateProgressUI(0, 0, Date.now(), (err && err.message) ? err.message : "Error");
-    } finally {
-      state.running = false;
+    var runBody = async function (qid, layerOverride) {
+      activeQueueId = qid || 0;
+      lastQueuedLogMsg = "";
+      state.running = true;
       state.paused = false;
       state.cancelled = false;
       syncRunButtonsUI();
+      try {
+        if (state.targetMode === "file") {
+          if (!state.externalFile || !fs.existsSync(state.externalFile)) {
+            throw new Error("Pick an external image or video file first.");
+          }
+          if (activeQueueId && window.AetherQueue) window.AetherQueue.setOutputPath(activeQueueId, state.externalFile);
+          if (state.externalIsStill) {
+            await executeImagePipeline(state.externalFile, false, 0, model, modelDir, tileSize);
+          } else {
+            var extFps = 24, extDur = 10;
+            try {
+              var probeRes = await new Promise(function (resolve) {
+                cp.execFile(findFfmpeg(), ["-hide_banner", "-i", state.externalFile], { env: getSpawnEnv(), timeout: 5000, windowsHide: true }, function (_e, _so, se) {
+                  resolve(se || "");
+                });
+              });
+              var mFps = /(\d+(?:\.\d+)?)\s*fps/.exec(probeRes);
+              var mDur = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(probeRes);
+              if (mFps) extFps = parseFloat(mFps[1]) || 24;
+              if (mDur) extDur = Math.max(0.1, parseInt(mDur[1], 10) * 3600 + parseInt(mDur[2], 10) * 60 + parseFloat(mDur[3]));
+            } catch (ePr) {}
+            await executeVideoRingPipeline(state.externalFile, 0, extFps, 0, extDur, true, model, modelDir, tileSize);
+          }
+        } else {
+          var info = layerOverride || state.layerInfo;
+          if (!info) {
+            await new Promise(function (resolve) { refreshSelectedLayer(function (d) { info = d; resolve(); }); });
+          }
+          if (!info) throw new Error("Select a valid image, video, or visual layer in After Effects.");
+          state._activeLayerId = info.layerId || 0;
+          if (info.filePath && activeQueueId && window.AetherQueue) {
+            window.AetherQueue.setOutputPath(activeQueueId, info.filePath);
+          } else if (info.projectDir && activeQueueId && window.AetherQueue) {
+            window.AetherQueue.setOutputPath(activeQueueId, info.projectDir);
+          }
+
+          if (info.isStill) {
+            var imgPath = info.preCapturedPath || info.filePath;
+            var isTemp = Boolean(info.preCapturedPath);
+            if (!imgPath) {
+              var cap = await new Promise(function (resolve, reject) {
+                evalAether("upscaleCaptureSingleFrame(" + info.layerIndex + ", " + info.compTime + ")", function (r) {
+                  if (r && r.ok && r.data && r.data.path) resolve(r.data);
+                  else reject(new Error((r && r.error) || "Could not capture frame"));
+                });
+              });
+              imgPath = cap.path;
+              isTemp = true;
+            }
+            await executeImagePipeline(imgPath, isTemp, info.layerIndex, model, modelDir, tileSize);
+          } else {
+            var trimBtn = document.getElementById("btn-up-trim");
+            var useTrim = Boolean(trimBtn && trimBtn.classList.contains("is-on"));
+            if (info.preRenderedPath) {
+              try {
+                await executeVideoRingPipeline(info.preRenderedPath, info.layerIndex, info.compFps || info.fps || 24, 0, Math.max(0.05, info.preRenderedDur || (info.layerOut - info.layerIn)), false, model, modelDir, tileSize, null);
+              } finally {
+                try { if (fs && fs.existsSync(info.preRenderedPath)) fs.unlinkSync(info.preRenderedPath); } catch (eUpCl) {}
+              }
+            } else if (!info.filePath) {
+              var compT0 = useTrim ? info.trimIn : info.layerIn;
+              var compT1 = useTrim ? info.trimOut : info.layerOut;
+              await executeVideoRingPipeline("", info.layerIndex, info.compFps || info.fps || 24, compT0, compT1, false, model, modelDir, tileSize, {
+                layerIndex: info.layerIndex,
+                projectDir: info.projectDir || "",
+                layerName: info.layerName || "precomp"
+              });
+            } else {
+              var t0 = useTrim ? info.srcTrimIn : 0;
+              var t1 = useTrim ? info.srcTrimOut : Math.max(info.srcTrimOut, info.layerOut - info.layerIn);
+              await executeVideoRingPipeline(info.filePath, info.layerIndex, info.fps || 24, t0, t1, info.hasAudio, model, modelDir, tileSize, null);
+            }
+          }
+        }
+      } catch (err) {
+        updateProgressUI(0, 0, Date.now(), (err && err.message) ? err.message : "Error");
+        throw err;
+      } finally {
+        state.running = false;
+        state.paused = false;
+        state.cancelled = false;
+        state._activeLayerId = 0;
+        activeQueueId = 0;
+        syncRunButtonsUI();
+      }
+    };
+
+    if (window.AetherQueue) {
+      if (state.targetMode === "layer") {
+        var multiRes = await new Promise(function (resolve) {
+          evalAether("upscaleGetTargetLayers()", function (r) { resolve(r); });
+        });
+        var layersList = (multiRes && multiRes.ok && multiRes.data && Array.isArray(multiRes.data.layers))
+          ? multiRes.data.layers
+          : (state.layerInfo ? [state.layerInfo] : []);
+        if (!layersList.length) {
+          updateProgressUI(0, 0, Date.now(), "Select an image, video, or visual layer in After Effects.");
+          return;
+        }
+        for (var ui = 0; ui < layersList.length; ui++) {
+          var lyrInfo = layersList[ui];
+          try {
+            if (!lyrInfo.filePath) {
+              if (lyrInfo.isStill) {
+                var capPre = await new Promise(function (resolve, reject) {
+                  evalAether("upscaleCaptureSingleFrame(" + lyrInfo.layerIndex + ", " + lyrInfo.compTime + ")", function (r) {
+                    if (r && r.ok && r.data && r.data.path) resolve(r.data);
+                    else reject(new Error((r && r.error) || "Could not capture frame"));
+                  });
+                });
+                lyrInfo.preCapturedPath = capPre.path;
+              } else {
+                var preDirU = path.join(os.tmpdir(), "Aether_Upscale_Pre");
+                ensureDir(preDirU);
+                var escPreU = preDirU.replace(/\\/g, "/").replace(/"/g, '\\"');
+                var safeHintU = String(lyrInfo.layerName || "precomp").replace(/[^a-zA-Z0-9._-]+/g, "_");
+                var preResU = await new Promise(function (resolve, reject) {
+                  evalAether('preRenderLayer("' + escPreU + '", ' + lyrInfo.layerIndex + ', "UPSCALE_' + safeHintU + '")', function (r) {
+                    if (r && r.ok && r.data && r.data.path) resolve(r.data);
+                    else reject(new Error((r && r.error) || "Precomp pre-render failed"));
+                  });
+                });
+                lyrInfo.preRenderedPath = preResU.path;
+                lyrInfo.preRenderedDur = preResU.dur || (lyrInfo.layerOut - lyrInfo.layerIn);
+              }
+            }
+            (function (oneLayer) {
+              var lLbl = (oneLayer.layerName ? (oneLayer.layerName + " · ") : "") + jobLabel;
+              window.AetherQueue.enqueue({
+                tool: "UPSCALE",
+                label: lLbl,
+                outputPath: oneLayer.filePath || oneLayer.projectDir || "",
+                run: function (qid) { return runBody(qid, oneLayer); },
+                cancel: function () {
+                  state.cancelled = true;
+                  state.paused = false;
+                  if (state.activeChild) { try { state.activeChild.kill(); } catch (eK) {} }
+                  try { if (oneLayer.preRenderedPath && fs.existsSync(oneLayer.preRenderedPath)) fs.unlinkSync(oneLayer.preRenderedPath); } catch (eCl1) {}
+                  try { if (oneLayer.preCapturedPath && fs.existsSync(oneLayer.preCapturedPath)) fs.unlinkSync(oneLayer.preCapturedPath); } catch (eCl2) {}
+                }
+              });
+            })(lyrInfo);
+          } catch (eLyr) {
+            updateProgressUI(0, 0, Date.now(), (eLyr && eLyr.message) ? eLyr.message : "Layer pre-render failed");
+          }
+        }
+      } else {
+        window.AetherQueue.enqueue({
+          tool: "UPSCALE",
+          label: jobLabel,
+          run: function (qid) { return runBody(qid, null); },
+          cancel: function () {
+            state.cancelled = true;
+            state.paused = false;
+            if (state.activeChild) { try { state.activeChild.kill(); } catch (eK) {} }
+          }
+        });
+      }
+    } else {
+      try { await runBody(0, null); } catch (eRun) {}
     }
   }
 
@@ -1330,11 +1473,17 @@
       });
     }
 
-    syncTierAndModelUI();
-    syncSourceUI();
+    var _bootSynced = false;
+    window._upBootSync = function () {
+      if (_bootSynced) return;
+      _bootSynced = true;
+      syncTierAndModelUI();
+      syncSourceUI();
+    };
   }
 
   function onOpened() {
+    if (typeof window._upBootSync === "function") window._upBootSync();
     detectGpuProfile();
     refreshSelectedLayer();
   }

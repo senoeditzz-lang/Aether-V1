@@ -59,7 +59,24 @@ var Aether = (function () {
       .replace(/\\/g, "\\\\")
       .replace(/"/g, '\\"')
       .replace(/\r/g, "\\r")
-      .replace(/\n/g, "\\n");
+      .replace(/\n/g, "\\n")
+      .replace(/\t/g, "\\t")
+      .replace(/\b/g, "\\b")
+      .replace(/\f/g, "\\f");
+  }
+
+  function findLayerByIdOrIndex(comp, layerId, fallbackIdx) {
+    if (layerId && layerId > 0) {
+      for (var fi = 1; fi <= comp.numLayers; fi++) {
+        try {
+          if (comp.layer(fi).id === layerId) return comp.layer(fi);
+        } catch (eFi) {}
+      }
+    }
+    if (fallbackIdx > 0 && fallbackIdx <= comp.numLayers) {
+      try { return comp.layer(fallbackIdx); } catch (eFb) {}
+    }
+    return null;
   }
 
   function toJSON(val) {
@@ -2869,24 +2886,12 @@ var Aether = (function () {
     return s;
   }
 
-  function interpGetTargetLayer() {
-    var comp = getActiveComp();
-    if (!comp) return fail("Select an active composition.");
-    var sel = comp.selectedLayers;
-    var target = null;
-    for (var i = 0; i < sel.length; i++) {
-      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
-        target = sel[i];
-        break;
-      }
-    }
-    if (!target) return fail("Select a video or precomp layer in timeline.");
-
+  function interpBuildLayerInfo(comp, target) {
     var isStill = false;
     try {
       if (target.source && target.source.mainSource && target.source.mainSource.isStill) isStill = true;
     } catch (eSt) {}
-    if (isStill) return fail("Select a video or precomp layer, not a still image.");
+    if (isStill) return null;
 
     var filePath = "";
     try {
@@ -2921,8 +2926,9 @@ var Aether = (function () {
       }
     } catch (ePd) {}
 
-    return ok("Clip ready for AI interpolation.", {
+    return {
       layerIndex: target.index,
+      layerId: target.id,
       name: target.name,
       path: filePath,
       projectDir: projectDir,
@@ -2934,7 +2940,39 @@ var Aether = (function () {
       width: w,
       height: h,
       totalFrames: totalFrames
-    });
+    };
+  }
+
+  function interpGetTargetLayer() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var target = null;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
+        target = sel[i];
+        break;
+      }
+    }
+    if (!target) return fail("Select a video or precomp layer in timeline.");
+    var info = interpBuildLayerInfo(comp, target);
+    if (!info) return fail("Select a video or precomp layer, not a still image.");
+    return ok("Clip ready for AI interpolation.", info);
+  }
+
+  function interpGetTargetLayers() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var out = [];
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
+        var info = interpBuildLayerInfo(comp, sel[i]);
+        if (info) out.push(info);
+      }
+    }
+    if (!out.length) return fail("Select one or more video/precomp layers in timeline.");
+    return ok("Clips ready.", { layers: out });
   }
 
   function interpRenderFrameChunk(layerIndex, startIdx, endIdx, outDir) {
@@ -3009,7 +3047,7 @@ var Aether = (function () {
     }
   }
 
-  function importInterpolatedClip(filePath, targetLayerIndex, mult, enableTimeRemap, usedAEFrames, slowmo) {
+  function importInterpolatedClip(filePath, targetLayerIndex, mult, enableTimeRemap, usedAEFrames, slowmo, targetLayerId) {
     var comp = getActiveComp();
     if (!comp) return fail("Select an active composition.");
     var f = new File(filePath);
@@ -3017,15 +3055,15 @@ var Aether = (function () {
 
     app.beginUndoGroup("Aether: AI Interpolate (" + mult + "x)");
     try {
+      var refBefore = findLayerByIdOrIndex(comp, targetLayerId, targetLayerIndex);
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
       var bin = getAetherImportBin("RIFE");
       if (bin) { try { footage.parentFolder = bin; } catch (eBin) {} }
       var newLyr = comp.layers.add(footage);
 
-      if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
-        var ref = comp.layer(targetLayerIndex + 1);
-        if (ref) {
+      var ref = refBefore || ((targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) ? comp.layer(targetLayerIndex + 1) : null);
+      if (ref) {
           var targetIn = ref.inPoint;
           var targetOut = ref.outPoint;
           newLyr.startTime = targetIn;
@@ -3052,7 +3090,6 @@ var Aether = (function () {
           newLyr.moveBefore(ref);
           try { if (ref.hasAudio) ref.audioEnabled = false; } catch (eAu) {}
         }
-      }
 
       if (!slowmo && enableTimeRemap && newLyr.canSetTimeRemapEnabled) {
         newLyr.timeRemapEnabled = true;
@@ -3070,7 +3107,7 @@ var Aether = (function () {
     }
   }
 
-  function importPassClip(filePath, targetLayerIndex, passLabel, usedAEFrames) {
+  function importPassClip(filePath, targetLayerIndex, passLabel, usedAEFrames, targetLayerId) {
     var comp = getActiveComp();
     if (!comp) return fail("Select an active composition.");
     var f = new File(filePath);
@@ -3079,6 +3116,7 @@ var Aether = (function () {
     var tag = passLabel || "Pass";
     app.beginUndoGroup("Aether: AI " + tag);
     try {
+      var refBefore = findLayerByIdOrIndex(comp, targetLayerId, targetLayerIndex);
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
       var passLower = String(tag || "").toLowerCase();
@@ -3086,9 +3124,8 @@ var Aether = (function () {
       if (passBin) { try { footage.parentFolder = passBin; } catch (eBin) {} }
       var newLyr = comp.layers.add(footage);
 
-      if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
-        var ref = comp.layer(targetLayerIndex + 1);
-        if (ref) {
+      var ref = refBefore || ((targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) ? comp.layer(targetLayerIndex + 1) : null);
+      if (ref) {
           var targetIn = ref.inPoint;
           var targetOut = ref.outPoint;
           newLyr.startTime = targetIn;
@@ -3107,8 +3144,6 @@ var Aether = (function () {
           newLyr.moveBefore(ref);
           try { newLyr.name = ref.name + " · " + tag; } catch (eNm) {}
         }
-      }
-
       return ok(tag + " pass added above layer.", {
         name: footage.name
       });
@@ -3767,7 +3802,7 @@ var Aether = (function () {
       var audioBin = getAetherImportBin("Audio");
       if (audioBin) { try { footage.parentFolder = audioBin; } catch (eBin) {} }
       var newLyr = comp.layers.add(footage);
-      if (targetLayerIndex > 0 && targetLayerIndex <= comp.numLayers) {
+      if (targetLayerIndex > 0 && targetLayerIndex < comp.numLayers) {
         var ref = comp.layer(targetLayerIndex + 1); // shifted by 1 after add
         if (ref) {
           newLyr.startTime = ref.startTime;
@@ -5988,19 +6023,7 @@ var Aether = (function () {
   // =========================================================================
   // UPSCALE AI (IMAGE & VIDEO)
   // =========================================================================
-  function upscaleGetTargetLayer() {
-    var comp = getActiveComp();
-    if (!comp) return fail("Select an active composition.");
-    var sel = comp.selectedLayers;
-    var target = null;
-    for (var i = 0; i < sel.length; i++) {
-      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
-        target = sel[i];
-        break;
-      }
-    }
-    if (!target) return fail("Select an image, video, or visual layer in timeline.");
-
+  function upscaleBuildLayerInfo(comp, target) {
     var isStill = false;
     var filePath = "";
     var srcFps = comp.frameRate > 0 ? comp.frameRate : 24;
@@ -6048,8 +6071,9 @@ var Aether = (function () {
       }
     } catch (ePd) {}
 
-    return ok("Layer probed.", {
+    return {
       layerIndex: target.index,
+      layerId: target.id,
       layerName: target.name,
       isStill: isStill,
       isProcedural: !filePath,
@@ -6067,7 +6091,36 @@ var Aether = (function () {
       srcTrimIn: srcTrimIn,
       srcTrimOut: srcTrimOut,
       hasAudio: Boolean(target.hasAudio)
-    });
+    };
+  }
+
+  function upscaleGetTargetLayer() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var target = null;
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
+        target = sel[i];
+        break;
+      }
+    }
+    if (!target) return fail("Select an image, video, or visual layer in timeline.");
+    return ok("Layer probed.", upscaleBuildLayerInfo(comp, target));
+  }
+
+  function upscaleGetTargetLayers() {
+    var comp = getActiveComp();
+    if (!comp) return fail("Select an active composition.");
+    var sel = comp.selectedLayers;
+    var out = [];
+    for (var i = 0; i < sel.length; i++) {
+      if (sel[i].hasVideo && sel[i].width > 0 && sel[i].height > 0) {
+        out.push(upscaleBuildLayerInfo(comp, sel[i]));
+      }
+    }
+    if (!out.length) return fail("Select one or more image, video, or visual layers in timeline.");
+    return ok("Layers probed.", { layers: out });
   }
 
   function upscaleCaptureSingleFrame(layerIndex, timeSec) {
@@ -6133,6 +6186,9 @@ var Aether = (function () {
         var outFile = new File(dirObj.fsName + "/f_" + idxStr + ".png");
         comp.saveFrameToPng(t, outFile);
         waitForPngFile(outFile, 3000);
+        if (!outFile.exists || outFile.length <= 0) {
+          return fail("Frame capture failed at frame " + (i + 1) + ".");
+        }
       }
       return ok("Rendered chunk.", { rendered: n });
     } catch (err) {
@@ -6143,7 +6199,7 @@ var Aether = (function () {
     }
   }
 
-  function upscaleApplyResult(outputPath, layerIndex, scaleFactor, replaceAndAutoScale, isImage) {
+  function upscaleApplyResult(outputPath, layerIndex, scaleFactor, replaceAndAutoScale, isImage, targetLayerId) {
     var comp = getActiveComp();
     if (!comp) return fail("Select an active composition.");
     var f = new File(outputPath);
@@ -6152,13 +6208,13 @@ var Aether = (function () {
 
     app.beginUndoGroup("Aether: Upscale AI " + sf + "x");
     try {
+      var target = findLayerByIdOrIndex(comp, targetLayerId, layerIndex);
       var io = new ImportOptions(f);
       var footage = app.project.importFile(io);
       var bin = getAetherImportBin("Upscaled");
       if (bin) { try { footage.parentFolder = bin; } catch (eBin) {} }
 
-      var target = (layerIndex > 0 && layerIndex <= comp.numLayers) ? comp.layer(layerIndex) : null;
-      if (replaceAndAutoScale && target && target.source) {
+      if (replaceAndAutoScale && target && target.source && !target.locked) {
         target.replaceSource(footage, true);
         if (sf !== 1) {
           var xf = target.property("ADBE Transform Group");
@@ -6410,6 +6466,7 @@ var Aether = (function () {
     applyCubicBezier: applyCubicBezier,
     sampleCurve: sampleCurve,
     interpGetTargetLayer: interpGetTargetLayer,
+    interpGetTargetLayers: interpGetTargetLayers,
     interpRenderFrameChunk: interpRenderFrameChunk,
     importInterpolatedClip: importInterpolatedClip,
     importPassClip: importPassClip,
@@ -6459,6 +6516,7 @@ var Aether = (function () {
     applyPaletteNull: applyPaletteNull,
     getLayerColors: getLayerColors,
     upscaleGetTargetLayer: upscaleGetTargetLayer,
+    upscaleGetTargetLayers: upscaleGetTargetLayers,
     upscaleCaptureSingleFrame: upscaleCaptureSingleFrame,
     upscaleRenderFrameChunk: upscaleRenderFrameChunk,
     upscaleApplyResult: upscaleApplyResult,

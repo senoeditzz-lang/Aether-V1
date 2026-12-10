@@ -102,6 +102,39 @@
     } catch (e) {}
   }
 
+  function readMemoryCacheJson(fileName) {
+    var req = getCepRequire();
+    if (!req || !fileName) return null;
+    try {
+      var fs = req("fs"), pathMod = req("path");
+      var root = getAetherExtRoot();
+      if (!root) return null;
+      var fp = pathMod.join(root, "memory", "cache", String(fileName).replace(/[^a-zA-Z0-9._-]/g, "_"));
+      if (!fs.existsSync(fp)) return null;
+      return JSON.parse(fs.readFileSync(fp, "utf8"));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeMemoryCacheJson(fileName, data) {
+    var req = getCepRequire();
+    if (!req || !fileName) return false;
+    try {
+      var fs = req("fs"), pathMod = req("path");
+      var dir = ensureMemorySubdir("cache");
+      if (!dir) return false;
+      var fp = pathMod.join(dir, String(fileName).replace(/[^a-zA-Z0-9._-]/g, "_"));
+      fs.writeFileSync(fp, JSON.stringify(data), "utf8");
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  window.AetherReadMemoryCache = readMemoryCacheJson;
+  window.AetherWriteMemoryCache = writeMemoryCacheJson;
+
   function toMemoryFileUrl(diskPath) {
     return "file:///" + String(diskPath || "").replace(/\\/g, "/").replace(/^\/+/, "");
   }
@@ -868,6 +901,7 @@
 
   var _jsxPath = null;
   var _jsxMtime = 0;
+  try { _jsxMtime = sessionStorage.getItem("aether_jsx_sig_v1") || 0; } catch (eJsxS) {}
   function ensureFreshJSX(cb) {
     try {
       var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
@@ -883,6 +917,7 @@
       var sig = (st.mtime ? st.mtime.getTime() : 0) + ":" + (st.size || 0);
       if (sig !== _jsxMtime) {
         _jsxMtime = sig;
+        try { sessionStorage.setItem("aether_jsx_sig_v1", sig); } catch (eJsxW) {}
         var normPath = _jsxPath.replace(/\\/g, "/");
         return cs.evalScript('$.evalFile("' + esc(normPath) + '")', function () { cb(); });
       }
@@ -929,7 +964,7 @@
   function syncPerfPauseState() {
     var sh = document.getElementById("aether-shell");
     var isHidden = typeof document !== "undefined" && Boolean(document.hidden);
-    var shouldPause = isHidden || isAnyAiBusy();
+    var shouldPause = isHidden;
     if (sh) sh.classList.toggle("is-perf-paused", shouldPause);
     if (bgVideoEl && state && state.prefs && state.prefs.bgType === "video" && bgVideoEl.getAttribute("src")) {
       if (shouldPause || state.prefs.bgPaused) {
@@ -948,6 +983,19 @@
     if (active) perfAiBusyJobs[jobKey] = true;
     else delete perfAiBusyJobs[jobKey];
     syncPerfPauseState();
+    if (window.AetherQueue && (jobKey === "df" || jobKey === "roto" || jobKey === "vocal" || jobKey === "text")) {
+      var toolNames = {
+        df: "DEAD FRAME",
+        roto: "SMART ROTO",
+        vocal: "AUDIO AI",
+        text: "TEXT AI"
+      };
+      if (active) {
+        window.AetherQueue.trackExternalStart(jobKey, toolNames[jobKey] || String(jobKey).toUpperCase(), (toolNames[jobKey] || jobKey) + " Job");
+      } else {
+        window.AetherQueue.trackExternalDone(jobKey, true, "Finished");
+      }
+    }
     if (wasBusy && !isAnyAiBusy() && typeof isCompToolsVisible === "function" && isCompToolsVisible()) {
       compWatchIdleMs = 450;
       if (typeof scheduleCompWatch === "function") scheduleCompWatch(120);
@@ -1200,17 +1248,6 @@
     fixedShiftBtn.addEventListener("click", function () {
       state.shiftLocked = !state.shiftLocked;
       syncShiftUI();
-
-  if (typeof requestAnimationFrame === "function") {
-    requestAnimationFrame(function () {
-      var sh = document.getElementById("aether-shell");
-      if (sh) sh.classList.remove("is-booting");
-      if (typeof positionTabIndicator === "function") positionTabIndicator(true);
-    });
-  } else {
-    var shFallback = document.getElementById("aether-shell");
-    if (shFallback) shFallback.classList.remove("is-booting");
-  }
     });
   }
 
@@ -1991,6 +2028,10 @@
 
     if (aiActive) {
       syncAiCategoryView(id);
+      if (!window.__aetherAiBadgesWarmed && typeof refreshAllAiModelCaches === "function") {
+        window.__aetherAiBadgesWarmed = true;
+        setTimeout(refreshAllAiModelCaches, 40);
+      }
     }
 
     // Measure & draw active canvases immediately on frame 0 (no 20ms delayed snap)
@@ -2006,38 +2047,32 @@
           pane.style.transition = "none";
           pane.style.transform = opts.aiPaneTransform;
           pane.style.opacity = opts.aiPaneOpacity || "1";
-          pane.style.filter = "blur(4px)";
           void pane.offsetWidth;
-          pane.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, filter 260ms ease";
+          pane.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
           pane.style.transform = "translate3d(0, 0, 0)";
           pane.style.opacity = "1";
-          pane.style.filter = "blur(0)";
           _tabHandoffTimer = setTimeout(function () {
             _tabHandoffTimer = 0;
             pane.style.transition = "";
             pane.style.transform = "";
             pane.style.opacity = "";
-            pane.style.filter = "";
-          }, 300);
+          }, 280);
         }
       } else if (opts.dragTransform) {
         targetPanel.style.transition = "none";
         targetPanel.style.transform = opts.dragTransform;
         targetPanel.style.opacity = opts.dragOpacity || "1";
-        targetPanel.style.filter = "blur(4px)";
         void targetPanel.offsetWidth;
-        targetPanel.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, filter 260ms ease";
+        targetPanel.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
         targetPanel.style.transform = "translate3d(0, 0, 0)";
         targetPanel.style.opacity = "1";
-        targetPanel.style.filter = "blur(0)";
         _tabHandoffTimer = setTimeout(function () {
           _tabHandoffTimer = 0;
           if (!targetPanel) return;
           targetPanel.style.transition = "";
           targetPanel.style.transform = "";
           targetPanel.style.opacity = "";
-          targetPanel.style.filter = "";
-        }, 300);
+        }, 280);
       }
     } else if (targetPanel && prevTab !== id) {
       if (prevMain !== mainId) {
@@ -2825,6 +2860,21 @@
     dfDaemon.ready = false;
     dfDaemon.buf = "";
 
+    child.on("error", function () {
+      if (window.AetherDlModal) window.AetherDlModal.hide();
+      dfDaemon.proc = null;
+      dfDaemon.ready = false;
+      while (dfDaemon.waitReady.length) {
+        var fnE = dfDaemon.waitReady.shift();
+        try { fnE(false); } catch (eW) {}
+      }
+      if (dfDaemon.pending) {
+        var fnP = dfDaemon.pending;
+        dfDaemon.pending = null;
+        try { fnP({ error: "Daemon spawn failed" }); } catch (eP) {}
+      }
+    });
+
     child.stdout.on("data", function (chunk) {
       dfDaemon.buf += chunk.toString();
       var idx;
@@ -2836,6 +2886,7 @@
         var dfPm = /^PROGRESS:(\d+):(.+)$/.exec(line);
         if (dfPm) {
           dfLastProg = parseInt(dfPm[1], 10);
+          if (window.AetherQueue) window.AetherQueue.trackExternalProgress("df", dfLastProg, dfPm[2], dfPm[2]);
           if (window.AetherDlModal) window.AetherDlModal.handleProgressLine(dfLastProg, dfPm[2], "DOWNLOADING AI TRACK MODEL");
           continue;
         }
@@ -5325,15 +5376,34 @@
 
   var openAiDropdowns = [];
   var refreshAiCacheFns = [];
+  var _aiBadgesCache = null;
+  var _aiBadgesDirty = false;
   function refreshAllAiModelCaches() {
+    _aiBadgesCache = {};
+    _aiBadgesDirty = false;
     refreshAiCacheFns.forEach(function (fn) { try { fn(); } catch (e) {} });
+    if (_aiBadgesDirty) {
+      writeMemoryCacheJson("ai_badges.json", _aiBadgesCache);
+      _aiBadgesDirty = false;
+    }
   }
 
   function isAiModelCached(task, modelId) {
     if (!window.AetherCore) return false;
+    var ck = task + ":" + modelId;
+    if (_aiBadgesCache === null) {
+      _aiBadgesCache = readMemoryCacheJson("ai_badges.json") || {};
+    }
+    if (Object.prototype.hasOwnProperty.call(_aiBadgesCache, ck)) {
+      return Boolean(_aiBadgesCache[ck]);
+    }
     try {
       var found = window.AetherCore.resolveCoreFile(["models", task, modelId, ".ready.json"]);
-      if (!found) return false;
+      if (!found) {
+        _aiBadgesCache[ck] = false;
+        _aiBadgesDirty = true;
+        return false;
+      }
       var req = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
       if (!req) return true;
       var fs = req("fs"), path = req("path");
@@ -5352,6 +5422,8 @@
         }
       };
       scan(dir);
+      _aiBadgesCache[ck] = hasWeight;
+      _aiBadgesDirty = true;
       return hasWeight;
     } catch (e) { return false; }
   }
@@ -5556,7 +5628,7 @@
       nameEl.textContent = info.name;
       subEl.textContent = info.desc;
       if (statEl) statEl.textContent = "READY · " + info.name.toUpperCase();
-      syncCachedBadges();
+      if (persist) syncCachedBadges();
       if (persist) writeStore(storeKey, info.id);
       if (onSelect) onSelect(info, persist);
     }
@@ -5831,13 +5903,17 @@
     var fillEl = document.getElementById(cfg.fillId);
     if (!btn) return;
 
-    var job = { running: false, aborted: false, proc: null };
+    var job = { running: false, aborted: false, proc: null, activeQid: 0 };
 
     function setProg(pct, msg) {
       var p = Math.max(0, Math.min(100, Math.round(pct || 0)));
       if (fillEl) fillEl.style.width = p + "%";
       if (pctEl) pctEl.textContent = p + "%";
       if (statEl && msg) statEl.textContent = msg;
+      if (job.activeQid && window.AetherQueue) {
+        window.AetherQueue.setProgress(job.activeQid, p, msg || "");
+        if (msg) window.AetherQueue.addLog(job.activeQid, msg);
+      }
     }
 
     function setRunning(active) {
@@ -5866,169 +5942,235 @@
         return;
       }
 
-      job.aborted = false;
-      job.proc = null;
-      setRunning(true);
-      setProg(2, "INSPECTING SELECTED CLIP...");
-
-      runJSX("Aether.interpGetTargetLayer()", function (info) {
-        if (!info || job.aborted) {
-          setRunning(false);
-          setProg(0, job.aborted ? "STOPPED" : "READY · SELECT VIDEO CLIPS");
-          return;
-        }
-
-        var st = cfg.getState();
-        var encCodec = (window.AetherCore && typeof window.AetherCore.getEncodeCodec === "function")
-          ? String(window.AetherCore.getEncodeCodec() || "x264").toLowerCase()
-          : "prores";
-        var ext = (encCodec === "prores") ? ".mov" : ".mp4";
-        var baseName = String(info.name || "Clip").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_");
-        var fileName = baseName + "_" + cfg.passLabel + "_" + Date.now() + ext;
-        var baseProjDir = info.projectDir || (info.path ? path.dirname(info.path) : os.tmpdir());
-        var outDirs = (window.AetherCore && typeof window.AetherCore.ensureProjectOutputDirs === "function")
-          ? window.AetherCore.ensureProjectOutputDirs(baseProjDir, os.tmpdir())
-          : null;
-        var outDir = outDirs
-          ? (cfg.task === "depth" ? outDirs.depthDir : outDirs.normalDir)
-          : (info.path ? path.dirname(info.path) : path.join(os.tmpdir(), "Aether_AI"));
-        try { if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true }); } catch (eM) {
-          outDir = path.join(os.tmpdir(), "Aether_AI");
-          if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
-        }
-        var outPath = path.join(outDir, fileName);
-        var preRenderPath = "";
-
-        function cleanupPreRender() {
-          if (!preRenderPath) return;
-          try { if (fs.existsSync(preRenderPath)) fs.unlinkSync(preRenderPath); } catch (eRm) {}
-        }
-
-        function launchPython(preRes) {
-          if (job.aborted) {
-            cleanupPreRender();
-            setRunning(false);
-            setProg(0, "STOPPED");
-            return;
-          }
-          var args = [
-            scriptPath,
-            "--task", cfg.task,
-            "--model", st.model,
-            "--output", outPath,
-            "--src-fps", String((preRes && preRes.fps) || info.compFps || info.srcFps),
-            "--width", String((preRes && preRes.width) || info.width),
-            "--height", String((preRes && preRes.height) || info.height),
-            "--bit-depth", st.format || "16bit",
-            "--strength", st.strength || "medium",
-            "--res-div", String(st.resDiv || 1),
-            "--invert", st.invert ? "1" : "0",
-            "--smooth", st.smooth === false ? "0" : "1",
-            "--flip-y", st.flipY ? "1" : "0",
-            "--input", preRenderPath,
-            "--start", "0",
-            "--dur", String((preRes && preRes.dur) || info.srcDur)
-          ];
-
-          var spawnOpts = { windowsHide: true };
-          if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
-            spawnOpts.env = window.AetherCore.getSpawnEnv(
-              cfg.task === "normal" ? { AETHER_NORMAL_STRENGTH: st.strength || "medium" } : undefined
-            );
-          }
-          if (window.AetherDlModal) window.AetherDlModal.reset();
-          var child = cp.spawn(pyExe, args, spawnOpts);
-          job.proc = child;
-          var buf = "", errLog = "";
-
-          child.stdout.on("data", function (chunk) {
-            buf += chunk.toString("utf8");
-            var lines = buf.split(/\r?\n/);
-            buf = lines.pop();
-            for (var i = 0; i < lines.length; i++) {
-              var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
-              if (m) {
-                var p = parseInt(m[1], 10);
-                var uiP = Math.round(18 + p * 0.79);
-                setProg(Math.min(97, uiP), m[2]);
-                if (window.AetherDlModal) {
-                  var dlTitle = cfg.task === "normal" ? "DOWNLOADING NORMAL MODEL" : "DOWNLOADING DEPTH MODEL";
-                  window.AetherDlModal.handleProgressLine(p, m[2], dlTitle);
-                }
+      function preRenderMapClip(info) {
+        return new Promise(function (resolve, reject) {
+          var baseProjDir = info.projectDir || (info.path ? path.dirname(info.path) : os.tmpdir());
+          var outDirs = (window.AetherCore && typeof window.AetherCore.ensureProjectOutputDirs === "function")
+            ? window.AetherCore.ensureProjectOutputDirs(baseProjDir, os.tmpdir())
+            : null;
+          var preDir = (outDirs && outDirs.preRendersDir) || os.tmpdir();
+          try { if (!fs.existsSync(preDir)) fs.mkdirSync(preDir, { recursive: true }); } catch (eMk) {}
+          var escPreDir = preDir.replace(/\\/g, "/").replace(/"/g, '\\"');
+          var safeHint = String(info.name || cfg.passLabel).replace(/[^a-zA-Z0-9._-]+/g, "_");
+          if (!job.running) setProg(6, "PRE-RENDERING " + (info.name || "CLIP") + " IN AE...");
+          runJSX(
+            'Aether.preRenderLayer("' + escPreDir + '", ' + info.layerIndex + ', "' + cfg.passLabel + "_" + safeHint + '")',
+            function (preRes) {
+              if (!preRes || !preRes.path) {
+                reject(new Error("AE PRE-RENDER FAILED"));
+                return;
               }
-            }
-          });
-          child.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
-          child.on("close", function (code) {
-            if (window.AetherDlModal) window.AetherDlModal.hide();
-            job.proc = null;
-            cleanupPreRender();
-            refreshAllAiModelCaches();
+              resolve({ preRes: preRes, outDirs: outDirs });
+            },
+            function (errPre) { reject(new Error(errPre || "PRE-RENDER FAILED")); },
+            true
+          );
+        });
+      }
 
+      function runMapForInfo(info, qid, preData) {
+        return new Promise(function (resolve, reject) {
+          job.activeQid = qid || 0;
+          job.aborted = false;
+          job.proc = null;
+          setRunning(true);
+
+          var st = cfg.getState();
+          var encCodec = (window.AetherCore && typeof window.AetherCore.getEncodeCodec === "function")
+            ? String(window.AetherCore.getEncodeCodec() || "x264").toLowerCase()
+            : "prores";
+          var ext = (encCodec === "prores") ? ".mov" : ".mp4";
+          var baseName = String(info.name || "Clip").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_");
+          var fileName = baseName + "_" + cfg.passLabel + "_" + Date.now() + ext;
+          var baseProjDir = info.projectDir || (info.path ? path.dirname(info.path) : os.tmpdir());
+          var outDirs = (preData && preData.outDirs) || ((window.AetherCore && typeof window.AetherCore.ensureProjectOutputDirs === "function")
+            ? window.AetherCore.ensureProjectOutputDirs(baseProjDir, os.tmpdir())
+            : null);
+          var outDir = outDirs
+            ? (cfg.task === "depth" ? outDirs.depthDir : outDirs.normalDir)
+            : (info.path ? path.dirname(info.path) : path.join(os.tmpdir(), "Aether_AI"));
+          try { if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true }); } catch (eM) {
+            outDir = path.join(os.tmpdir(), "Aether_AI");
+            if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
+          }
+          var outPath = path.join(outDir, fileName);
+          if (job.activeQid && window.AetherQueue) window.AetherQueue.setOutputPath(job.activeQid, outPath);
+          var preRenderPath = (preData && preData.preRes && preData.preRes.path) ? preData.preRes.path : "";
+
+          function cleanupPreRender() {
+            if (!preRenderPath) return;
+            try { if (fs.existsSync(preRenderPath)) fs.unlinkSync(preRenderPath); } catch (eRm) {}
+          }
+
+          function finishErr(errMsg) {
+            setRunning(false);
+            job.activeQid = 0;
+            reject(new Error(errMsg || (cfg.passLabel + " failed")));
+          }
+
+          function launchPython(preRes) {
             if (job.aborted) {
-              try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (eRm) {}
+              cleanupPreRender();
               setRunning(false);
               setProg(0, "STOPPED");
+              job.activeQid = 0;
+              reject(new Error("STOPPED"));
               return;
             }
-            if (code !== 0 || !fs.existsSync(outPath)) {
-              var lines = errLog.trim().split(/\r?\n/).filter(function (l) { return l.trim(); });
-              var rawMsg = lines.slice(-1)[0] || (cfg.passLabel + " failed (exit " + code + ")");
-              var cleanMsg = rawMsg;
-              if (/887A0006|887A0005|DEVICE_HUNG|DEVICE_REMOVED/i.test(rawMsg)) {
-                cleanMsg = "GPU VRAM/TDR limit reached — try 1/2 Res or switch Depth model";
-              } else if (/ONNXRuntimeError/i.test(rawMsg)) {
-                cleanMsg = rawMsg.replace(/ERROR:\s*/i, "").replace(/[A-Za-z]:\\[^\s]+?\.(?:cpp|cc|h|pyd)[^\s]*\s*/g, "").trim();
-              }
-              setRunning(false);
-              setProg(0, cleanMsg.slice(0, 72));
-              setStatus(cleanMsg, "error");
-              return;
-            }
+            var args = [
+              scriptPath,
+              "--task", cfg.task,
+              "--model", st.model,
+              "--output", outPath,
+              "--src-fps", String((preRes && preRes.fps) || info.compFps || info.srcFps),
+              "--width", String((preRes && preRes.width) || info.width),
+              "--height", String((preRes && preRes.height) || info.height),
+              "--bit-depth", st.format || "16bit",
+              "--strength", st.strength || "medium",
+              "--res-div", String(st.resDiv || 1),
+              "--invert", st.invert ? "1" : "0",
+              "--smooth", st.smooth === false ? "0" : "1",
+              "--flip-y", st.flipY ? "1" : "0",
+              "--input", preRenderPath,
+              "--start", "0",
+              "--dur", String((preRes && preRes.dur) || info.srcDur)
+            ];
 
-            setProg(98, "IMPORTING TO TIMELINE...");
-            var escPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-            runJSX(
-              'Aether.importPassClip("' + escPath + '", ' + info.layerIndex + ', "' + cfg.passLabel + '", ' + Boolean(st.autoComp) + ')',
-              function () {
-                setRunning(false);
-                setProg(100, cfg.passLabel.toUpperCase() + " PASS ADDED");
-              },
-              function (errImp) {
-                setRunning(false);
-                setProg(0, errImp || "IMPORT FAILED");
-              }
-            );
-          });
-        }
-
-        var preDir = (outDirs && outDirs.preRendersDir) || os.tmpdir();
-        try { if (!fs.existsSync(preDir)) fs.mkdirSync(preDir, { recursive: true }); } catch (eMk) {}
-        var escPreDir = preDir.replace(/\\/g, "/").replace(/"/g, '\\"');
-        var safeHint = String(info.name || cfg.passLabel).replace(/[^a-zA-Z0-9._-]+/g, "_");
-        setProg(6, "PRE-RENDERING LAYER IN AE...");
-        runJSX(
-          'Aether.preRenderLayer("' + escPreDir + '", ' + info.layerIndex + ', "' + cfg.passLabel + "_" + safeHint + '")',
-          function (preRes) {
-            if (!preRes || !preRes.path || job.aborted) {
-              if (preRes && preRes.path) { preRenderPath = preRes.path; cleanupPreRender(); }
-              setRunning(false);
-              setProg(0, job.aborted ? "STOPPED" : "AE PRE-RENDER FAILED");
-              return;
+            var spawnOpts = { windowsHide: true };
+            if (window.AetherCore && typeof window.AetherCore.getSpawnEnv === "function") {
+              spawnOpts.env = window.AetherCore.getSpawnEnv(
+                cfg.task === "normal" ? { AETHER_NORMAL_STRENGTH: st.strength || "medium" } : undefined
+              );
             }
-            preRenderPath = preRes.path;
+            if (window.AetherDlModal) window.AetherDlModal.reset();
+            var child = cp.spawn(pyExe, args, spawnOpts);
+            job.proc = child;
+            var buf = "", errLog = "";
+
+            child.stdout.on("data", function (chunk) {
+              buf += chunk.toString("utf8");
+              var lines = buf.split(/\r?\n/);
+              buf = lines.pop();
+              for (var i = 0; i < lines.length; i++) {
+                var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
+                if (m) {
+                  var p = parseInt(m[1], 10);
+                  var uiP = Math.round(18 + p * 0.79);
+                  setProg(Math.min(97, uiP), m[2]);
+                  if (window.AetherDlModal) {
+                    var dlTitle = cfg.task === "normal" ? "DOWNLOADING NORMAL MODEL" : "DOWNLOADING DEPTH MODEL";
+                    window.AetherDlModal.handleProgressLine(p, m[2], dlTitle);
+                  }
+                }
+              }
+            });
+            child.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
+            child.on("error", function (err) {
+              if (window.AetherDlModal) window.AetherDlModal.hide();
+              job.proc = null;
+              cleanupPreRender();
+              setProg(0, "SPAWN FAILED");
+              setStatus((err && err.message) || "AI spawn failed", "error");
+              finishErr((err && err.message) || "Spawn failed");
+            });
+            child.on("close", function (code) {
+              if (window.AetherDlModal) window.AetherDlModal.hide();
+              job.proc = null;
+              cleanupPreRender();
+              refreshAllAiModelCaches();
+
+              if (job.aborted) {
+                try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch (eRm) {}
+                setRunning(false);
+                setProg(0, "STOPPED");
+                job.activeQid = 0;
+                reject(new Error("STOPPED"));
+                return;
+              }
+              if (code !== 0 || !fs.existsSync(outPath)) {
+                var lines = errLog.trim().split(/\r?\n/).filter(function (l) { return l.trim(); });
+                var rawMsg = lines.slice(-1)[0] || (cfg.passLabel + " failed (exit " + code + ")");
+                var cleanMsg = rawMsg;
+                if (/887A0006|887A0005|DEVICE_HUNG|DEVICE_REMOVED/i.test(rawMsg)) {
+                  cleanMsg = "GPU VRAM/TDR limit reached — try 1/2 Res or switch Depth model";
+                } else if (/ONNXRuntimeError/i.test(rawMsg)) {
+                  cleanMsg = rawMsg.replace(/ERROR:\s*/i, "").replace(/[A-Za-z]:\\[^\s]+?\.(?:cpp|cc|h|pyd)[^\s]*\s*/g, "").trim();
+                }
+                setProg(0, cleanMsg.slice(0, 72));
+                setStatus(cleanMsg, "error");
+                finishErr(cleanMsg);
+                return;
+              }
+
+              setProg(98, "IMPORTING TO TIMELINE...");
+              var escPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+              runJSX(
+                'Aether.importPassClip("' + escPath + '", ' + info.layerIndex + ', "' + cfg.passLabel + '", ' + Boolean(st.autoComp) + ', ' + (info.layerId || 0) + ')',
+                function () {
+                  setProg(100, cfg.passLabel.toUpperCase() + " PASS ADDED");
+                  setRunning(false);
+                  job.activeQid = 0;
+                  resolve(outPath);
+                },
+                function (errImp) {
+                  setProg(0, errImp || "IMPORT FAILED");
+                  finishErr(errImp || "IMPORT FAILED");
+                }
+              );
+            });
+          }
+
+          if (preData && preData.preRes && preData.preRes.path) {
             setProg(18, "PRE-RENDER READY · STARTING AI...");
-            launchPython(preRes);
-          },
-          function (errPre) {
-            cleanupPreRender();
-            setRunning(false);
-            setProg(0, errPre || "PRE-RENDER FAILED");
-          },
-          true
-        );
+            launchPython(preData.preRes);
+          } else {
+            preRenderMapClip(info).then(function (pr) {
+              preRenderPath = pr.preRes.path;
+              setProg(18, "PRE-RENDER READY · STARTING AI...");
+              launchPython(pr.preRes);
+            }).catch(function (errPre) {
+              cleanupPreRender();
+              setProg(0, (errPre && errPre.message) || "PRE-RENDER FAILED");
+              finishErr((errPre && errPre.message) || "PRE-RENDER FAILED");
+            });
+          }
+        });
+      }
+
+      runJSX("Aether.interpGetTargetLayers()", async function (res) {
+        var layers = (res && Array.isArray(res.layers)) ? res.layers : [];
+        if (!layers.length) {
+          setProg(0, "READY · SELECT VIDEO CLIPS");
+          return;
+        }
+        var stSnap = cfg.getState();
+        var toolTitle = cfg.task === "normal" ? "NORMAL MAP" : "DEPTH MAP";
+        for (var li = 0; li < layers.length; li++) {
+          var clipInfo = layers[li];
+          try {
+            if (!job.running) setProg(Math.round(((li + 0.5) / layers.length) * 15), "PRE-RENDERING " + (li + 1) + "/" + layers.length + " IN AE...");
+            var preData = await preRenderMapClip(clipInfo);
+            if (window.AetherQueue) {
+              (function (cInfo, pData) {
+                window.AetherQueue.enqueue({
+                  tool: toolTitle,
+                  label: (cInfo.name || "Clip") + " (" + stSnap.model + ")",
+                  run: function (qid) { return runMapForInfo(cInfo, qid, pData); },
+                  cancel: function () {
+                    job.aborted = true;
+                    if (job.proc) { try { job.proc.kill(); } catch (eK) {} }
+                    try { if (pData && pData.preRes && pData.preRes.path && fs.existsSync(pData.preRes.path)) fs.unlinkSync(pData.preRes.path); } catch (eCl) {}
+                  }
+                });
+              })(clipInfo, preData);
+            } else {
+              await runMapForInfo(clipInfo, 0, preData);
+            }
+          } catch (ePre) {
+            setStatus("Pre-render failed for " + (clipInfo.name || "clip") + ": " + ((ePre && ePre.message) || ePre), "warn");
+          }
+        }
       }, function (errMsg) {
-        setRunning(false);
         setProg(0, errMsg || "SELECT A VIDEO OR PRECOMP LAYER");
       });
     });
@@ -7106,7 +7248,9 @@
               var m = /^PROGRESS:(\d+):(.+)$/.exec(lines[i].trim());
               if (m) {
                 var p = parseInt(m[1], 10);
-                setRotoProg(Math.min(97, Math.round(18 + p * 0.79)), m[2]);
+                var uiRotoP = Math.min(97, Math.round(18 + p * 0.79));
+                setRotoProg(uiRotoP, m[2]);
+                if (window.AetherQueue) window.AetherQueue.trackExternalProgress("roto", uiRotoP, m[2], m[2]);
                 if (/DOWNLOADING/i.test(m[2])) {
                   showRotoDlProgress(p, m[2]);
                 } else {
@@ -7116,6 +7260,13 @@
             }
           });
           child.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
+          child.on("error", function (err) {
+            rotoState.proc = null;
+            cleanupPre();
+            setRotoRunning(false);
+            setRotoProg(0, "SPAWN FAILED");
+            setStatus("Smart Roto spawn failed: " + (err && err.message ? err.message : err), "error");
+          });
           child.on("close", function (code) {
             rotoState.proc = null;
             cleanupPre();
@@ -7199,19 +7350,94 @@
       setInterpProgress(0, "STOPPING RIFE ENGINE...");
       return;
     }
-    setInterpRunning(true);
-    interp.start(
-      setInterpProgress,
-      function (outPath, data) {
-        setInterpRunning(false);
-        setStatus("Interpolated " + interp.mult + "X (" + (data && data.fps ? data.fps + " fps" : interp.format.toUpperCase()) + ") added.", "ok");
-      },
-      function (errMsg) {
-        setInterpRunning(false);
-        setInterpProgress(0, errMsg === "STOPPED" ? "STOPPED BY USER" : ("ERROR · " + (errMsg || "FAILED").toUpperCase()));
-        setStatus(errMsg === "STOPPED" ? "Interpolation stopped." : (errMsg || "Interpolation failed."), errMsg === "STOPPED" ? "warn" : "error");
+    setInterpProgress(2, "INSPECTING SELECTED CLIP(S)...");
+    var reqR = typeof require === "function" ? require : (window.cep_node && window.cep_node.require ? window.cep_node.require : null);
+    var fsR = reqR ? reqR("fs") : null;
+    var osR = reqR ? reqR("os") : null;
+
+    function preRenderInterpClip(clipInfo) {
+      return new Promise(function (resolve, reject) {
+        var outDirs = interp._resolveOutputDirs(clipInfo);
+        var preDir = (outDirs && outDirs.preRendersDir) || (osR ? osR.tmpdir() : "");
+        try { if (fsR && preDir && !fsR.existsSync(preDir)) fsR.mkdirSync(preDir, { recursive: true }); } catch (eMk) {}
+        var escPreDir = String(preDir).replace(/\\/g, "/").replace(/"/g, '\\"');
+        var safeHint = String(clipInfo.name || "RIFE").replace(/[^a-zA-Z0-9._-]+/g, "_");
+        runJSX(
+          'Aether.preRenderLayer("' + escPreDir + '", ' + clipInfo.layerIndex + ', "RIFE_' + safeHint + '")',
+          function (preRes) {
+            if (!preRes || !preRes.path) reject(new Error("AE pre-render failed"));
+            else resolve(preRes);
+          },
+          function (preErr) { reject(new Error(preErr || "Pre-render failed")); },
+          true
+        );
+      });
+    }
+
+    runJSX("Aether.interpGetTargetLayers()", async function (res) {
+      var layers = (res && Array.isArray(res.layers)) ? res.layers : [];
+      if (!layers.length) {
+        setInterpProgress(0, "SELECT A VIDEO OR PRECOMP LAYER");
+        return;
       }
-    );
+      for (var li = 0; li < layers.length; li++) {
+        var clipInfo = layers[li];
+        try {
+          if (!interp.running) setInterpProgress(Math.round(((li + 0.5) / layers.length) * 15), "PRE-RENDERING " + (li + 1) + "/" + layers.length + " IN AE...");
+          var preRes = await preRenderInterpClip(clipInfo);
+          var runOneInterp = (function (cInfo, pRes) {
+            return function (qid) {
+              return new Promise(function (resolve, reject) {
+                setInterpRunning(true);
+                interp.start(
+                  function (pct, txt) {
+                    setInterpProgress(pct, txt);
+                    if (qid && window.AetherQueue) {
+                      window.AetherQueue.setProgress(qid, pct, txt);
+                      if (txt) window.AetherQueue.addLog(qid, txt);
+                    }
+                  },
+                  function (outPath, data) {
+                    setInterpRunning(false);
+                    if (qid && window.AetherQueue && outPath) window.AetherQueue.setOutputPath(qid, outPath);
+                    setStatus("Interpolated " + interp.mult + "X (" + (data && data.fps ? data.fps + " fps" : interp.format.toUpperCase()) + ") added.", "ok");
+                    resolve(outPath);
+                  },
+                  function (errMsg) {
+                    setInterpRunning(false);
+                    setInterpProgress(0, errMsg === "STOPPED" ? "STOPPED BY USER" : ("ERROR · " + (errMsg || "FAILED").toUpperCase()));
+                    setStatus(errMsg === "STOPPED" ? "Interpolation stopped." : (errMsg || "Interpolation failed."), errMsg === "STOPPED" ? "warn" : "error");
+                    reject(new Error(errMsg || "Interpolation failed"));
+                  },
+                  cInfo,
+                  pRes
+                );
+              });
+            };
+          })(clipInfo, preRes);
+
+          if (window.AetherQueue) {
+            (function (pRes) {
+              window.AetherQueue.enqueue({
+                tool: "INTERPOLATION",
+                label: (clipInfo.name || "Clip") + " (" + interp.mult + "x)",
+                run: runOneInterp,
+                cancel: function () {
+                  interp.abort();
+                  try { if (fsR && pRes && pRes.path && fsR.existsSync(pRes.path)) fsR.unlinkSync(pRes.path); } catch (eCl) {}
+                }
+              });
+            })(preRes);
+          } else {
+            await runOneInterp(0);
+          }
+        } catch (ePre) {
+          setStatus("Pre-render failed for " + (clipInfo.name || "clip") + ": " + ((ePre && ePre.message) || ePre), "warn");
+        }
+      }
+    }, function (errMsg) {
+      setInterpProgress(0, errMsg || "SELECT A VIDEO OR PRECOMP LAYER");
+    });
   });
 
   // ==================== A.I TOOLS (BEAT MARKERS, VOICE ISOLATION, INTERP, DEAD FRAME) ====================
@@ -10403,6 +10629,15 @@
     function txLoadFonts(force) {
       if (txFontsLoading) return;
       if (txFontsLoaded && !force && txFonts.length) return;
+      if (!force) {
+        var cachedF = readMemoryCacheJson("fonts.json");
+        if (cachedF && Array.isArray(cachedF.fonts) && cachedF.fonts.length) {
+          txFontsLoaded = true;
+          txSetFontsCatalog(cachedF.fonts);
+          txScanWinFonts();
+          return;
+        }
+      }
       txFontsLoading = true;
       txUpdateFontCount();
 
@@ -10414,7 +10649,9 @@
       }
 
       runJSX("Aether.textGetFonts()", function (d) {
-        var arr = (d && Array.isArray(d.fonts) && d.fonts.length) ? d.fonts : TX_FALLBACK_FONTS;
+        var hasAeFonts = Boolean(d && Array.isArray(d.fonts) && d.fonts.length);
+        var arr = hasAeFonts ? d.fonts : TX_FALLBACK_FONTS;
+        if (hasAeFonts) writeMemoryCacheJson("fonts.json", { fonts: arr });
         finishWith(arr);
       }, function () {
         txScanWinFonts(function (map) {
@@ -13745,6 +13982,13 @@
             : "";
           if (extRoot) {
             var jsxPath = extRoot.replace(/\\/g, "/") + "/host/index.jsx";
+            try {
+              var reqRf = getCepRequire();
+              if (reqRf) {
+                var stRf = reqRf("fs").statSync(jsxPath);
+                sessionStorage.setItem("aether_jsx_sig_v1", (stRf.mtime ? stRf.mtime.getTime() : 0) + ":" + (stRf.size || 0));
+              }
+            } catch (eRfS) {}
             cs.evalScript('try { $.evalFile("' + jsxPath.replace(/"/g, '\\"') + '"); } catch (e) {}', function () {
               window.location.reload();
             });
@@ -14345,7 +14589,7 @@
     runJSX("Aether." + fn + '("' + jsonStr + '")', function (res) {
       if (applyToComp && res && res.ok) setStatus(res.msg || "Label theme applied.", "ok");
       else if (applyToComp && res && res.error) setStatus(res.error, "warn");
-    });
+    }, undefined, !applyToComp);
   }
 
   function saveLabelTheme() {
@@ -14400,7 +14644,11 @@
 
   function initLayerLabelTheme() {
     renderLabelThemeUI();
-    syncLabelThemeToHost(false);
+    try {
+      if (localStorage.getItem("aether_label_theme")) {
+        setTimeout(function () { syncLabelThemeToHost(false); }, 1500);
+      }
+    } catch (eLbl) {}
 
     var randBtn = document.getElementById("btn-lbl-randomize");
     if (randBtn) {
@@ -14430,8 +14678,6 @@
 
   initAiFeatureHubs();
   initUiSettingsHub();
-  initLayerLabelTheme();
-  initUniversalSearch();
   initPanelScrollEdges();
   syncResponsiveShell();
   applyPrefs();
@@ -14443,15 +14689,22 @@
   renderPresets();
   syncShiftUI();
 
+  function runDeferredPostBoot() {
+    setTimeout(function () { try { initLayerLabelTheme(); } catch (eL) {} }, 10);
+    setTimeout(function () { try { initUniversalSearch(); } catch (eS) {} }, 160);
+  }
+
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(function () {
       var sh = document.getElementById("aether-shell");
       if (sh) sh.classList.remove("is-booting");
       if (typeof positionTabIndicator === "function") positionTabIndicator(true);
+      setTimeout(runDeferredPostBoot, 50);
     });
   } else {
     var shFallback = document.getElementById("aether-shell");
     if (shFallback) shFallback.classList.remove("is-booting");
+    setTimeout(runDeferredPostBoot, 50);
   }
 
   // Deferred startup cleanup: remove orphaned Aether temp dirs/files > 6h old without slowing panel boot

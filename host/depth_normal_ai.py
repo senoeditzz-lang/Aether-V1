@@ -790,15 +790,16 @@ class PassStreamWriter:
 
     def write_frame(self, arr):
         if self.task == "depth":
-            cur_lo = float(np.percentile(arr, 0.5))
-            cur_hi = float(np.percentile(arr, 99.5))
+            clean = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
+            sub = clean[::2, ::2] if (clean.shape[0] >= 64 and clean.shape[1] >= 64) else clean
+            cur_lo, cur_hi = [float(v) for v in np.quantile(sub, [0.005, 0.995])]
             if not self.smooth or self.lo is None:
                 self.lo, self.hi = cur_lo, cur_hi
             else:
                 self.lo = 0.88 * self.lo + 0.12 * cur_lo
                 self.hi = 0.88 * self.hi + 0.12 * cur_hi
             denom = max(1e-6, self.hi - self.lo)
-            norm = np.clip(np.nan_to_num((arr - self.lo) / denom, nan=0.0, posinf=1.0, neginf=0.0), 0.0, 1.0)
+            norm = np.clip((clean - self.lo) / denom, 0.0, 1.0)
             if self.invert:
                 norm = 1.0 - norm
             if self.is_16:
@@ -1313,13 +1314,14 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
             is_fp32 = (device.type != "cuda")
 
             def infer_ovda(chunk):
-                pred_b = model.infer_video_depth(
-                    chunk,
-                    device=dev_str,
-                    preprocess_device="cpu",
-                    input_size=ovda_sz,
-                    fp32=is_fp32,
-                )
+                with torch.inference_mode():
+                    pred_b = model.infer_video_depth(
+                        chunk,
+                        device=dev_str,
+                        preprocess_device="cpu",
+                        input_size=ovda_sz,
+                        fp32=is_fp32,
+                    )
                 pred_vid = pred_b[0]
                 return [
                     pred_vid[i].astype(np.float32, copy=False)
@@ -1520,10 +1522,14 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         sys.path.insert(0, code_dir)
         from depthcrafter.depth_crafter_ppl import DepthCrafterPipeline
         from depthcrafter.unet import DiffusersUNetSpatioTemporalConditionModelDepthCrafter
-        unet = DiffusersUNetSpatioTemporalConditionModelDepthCrafter.from_pretrained(model_dir, torch_dtype=torch.float16)
+        dc_dtype = torch.float16 if device.type == "cuda" else torch.float32
+        unet = DiffusersUNetSpatioTemporalConditionModelDepthCrafter.from_pretrained(
+            model_dir, torch_dtype=dc_dtype, local_files_only=True
+        )
         pipe = DepthCrafterPipeline.from_pretrained(
             "stabilityai/stable-video-diffusion-img2vid-xt", unet=unet,
-            torch_dtype=torch.float16, variant="fp16",
+            torch_dtype=dc_dtype, variant="fp16" if device.type == "cuda" else None,
+            local_files_only=True,
             cache_dir=os.path.join(_cache_root, "huggingface", "hub"),
         )
         if device.type == "cuda":
@@ -1689,14 +1695,16 @@ def load_backend_runner(task, model_dir, code_dir, spec, fps, out_w, out_h, vram
         from diffusers import AutoencoderKLTemporalDecoder
         from normalcrafter.normal_crafter_ppl import NormalCrafterPipeline
         from normalcrafter.unet import DiffusersUNetSpatioTemporalConditionModelNormalCrafter
+        nc_dtype = torch.float16 if device.type == "cuda" else torch.float32
         unet = DiffusersUNetSpatioTemporalConditionModelNormalCrafter.from_pretrained(
-            model_dir, subfolder="unet", torch_dtype=torch.float16, low_cpu_mem_usage=True, local_files_only=True
+            model_dir, subfolder="unet", torch_dtype=nc_dtype, low_cpu_mem_usage=True, local_files_only=True
         )
         vae = AutoencoderKLTemporalDecoder.from_pretrained(
-            model_dir, subfolder="vae", torch_dtype=torch.float16, low_cpu_mem_usage=True, local_files_only=True
+            model_dir, subfolder="vae", torch_dtype=nc_dtype, low_cpu_mem_usage=True, local_files_only=True
         )
         pipe = NormalCrafterPipeline.from_pretrained(
-            model_dir, unet=unet, vae=vae, torch_dtype=torch.float16, variant="fp16",
+            model_dir, unet=unet, vae=vae, torch_dtype=nc_dtype,
+            variant="fp16" if device.type == "cuda" else None,
             low_cpu_mem_usage=True, local_files_only=True
         )
         _nc_lim = vram_cfg.get("limit_gb", 8)
@@ -1965,7 +1973,8 @@ def main():
             else:
                 progress(60, f"{spec['name'].upper()} · {done_frames} FRAMES")
             del chunk, outputs
-            if (vram_cfg.get("limit_gb", 0) <= 4 or (args.task == "normal" and vram_cfg.get("limit_gb", 0) <= 8)) and "torch" in sys.modules:
+            _lim_gb = vram_cfg.get("limit_gb", 0)
+            if ((0 < _lim_gb <= 4) or (args.task == "normal" and 0 < _lim_gb <= 8)) and "torch" in sys.modules:
                 try:
                     tmod = sys.modules["torch"]
                     if tmod.cuda.is_available():

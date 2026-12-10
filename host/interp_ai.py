@@ -687,7 +687,7 @@ def main():
                     _, out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf = item
                     cfw, cfh = fa_flow_u8.shape[1], fa_flow_u8.shape[0]
                     frame_u8 = anti_warp_composite(out_t, fa_u8, fb_u8, fa_flow_u8, fb_flow_u8, tf, cfw, cfh, w, h)
-                enc_proc.stdin.write(np.ascontiguousarray(frame_u8).tobytes())
+                enc_proc.stdin.write(memoryview(np.ascontiguousarray(frame_u8)))
         except Exception as exc:
             writer_err[0] = exc
 
@@ -817,11 +817,15 @@ def main():
             raise RuntimeError(enc_err or "FFmpeg encoder failed")
     except Exception:
         try:
-            write_q.put(None)
+            enc_proc.kill()
         except Exception:
             pass
         try:
-            enc_proc.kill()
+            write_q.put_nowait(None)
+        except Exception:
+            pass
+        try:
+            enc_proc.wait(timeout=2)
         except Exception:
             pass
         if os.path.exists(tmp_vid):

@@ -9850,9 +9850,13 @@ body.ce-dragging * {
   z-index: 18;
   opacity: 0;
   background: transparent;
+  transition: opacity 200ms ease;
+}
+
+.aether-shell.cos-glass:not(.is-glass-off) .spatial-main-shell::before,
+.aether-shell.cos-glass:not(.is-glass-off) .spatial-main-shell::after {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  transition: opacity 200ms ease;
 }
 
 .spatial-main-shell::before {
@@ -12030,17 +12034,6 @@ select option {
   grid-column: 1 / -1 !important;
 }
 
-@keyframes hubExpandIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 .aether-shell.is-tight .ai-hub-grid {
   grid-template-columns: 1fr;
   gap: 8px;
@@ -12683,7 +12676,7 @@ select option {
 
 .ai-hub-header-back {
   position: absolute;
-  left: 0;
+  left: 30px;
   top: 50%;
   transform: translateY(-50%);
   padding: 3px 9px !important;
@@ -13978,6 +13971,7 @@ select option {
 
 .aether-shell.is-light-theme .mod-title,
 .aether-shell.is-light-theme .tile-title,
+.aether-shell.is-light-theme .proj-tile-title,
 .aether-shell.is-light-theme .ai-hub-title,
 .aether-shell.is-light-theme .btn-dark,
 .aether-shell.is-light-theme .create-tile,
@@ -13988,13 +13982,57 @@ select option {
 
 .aether-shell.is-light-theme .ctrl-lbl,
 .aether-shell.is-light-theme .tile-sub,
-.aether-shell.is-light-theme .ai-hub-desc {
+.aether-shell.is-light-theme .proj-tile-sub,
+.aether-shell.is-light-theme .ai-hub-desc,
+.aether-shell.is-light-theme .main-tab,
+.aether-shell.is-light-theme .nav-tab {
   color: var(--text-dim) !important;
   text-shadow: none !important;
 }
 
+.aether-shell.is-light-theme .main-tab:hover,
+.aether-shell.is-light-theme .main-tab.active,
+.aether-shell.is-light-theme .nav-tab:hover,
+.aether-shell.is-light-theme .nav-tab.active {
+  color: var(--ivory) !important;
+}
+
 .aether-shell.is-light-theme .surface-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.aether-shell.is-light-theme .panel-header,
+.aether-shell.is-light-theme .status-bar,
+.aether-shell.is-light-theme .overlay-head,
+.aether-shell.is-light-theme .left-circular-rail,
+.aether-shell.is-light-theme .main-nav,
+.aether-shell.is-light-theme .search-trigger-btn,
+.aether-shell.is-light-theme .us-pill-bar,
+.aether-shell.is-light-theme .us-results,
+.aether-shell.is-light-theme .bento-widget-card {
+  background: rgba(246, 246, 252, 0.84) !important;
+  border-color: rgba(20, 20, 28, 0.12) !important;
+  color: var(--ivory) !important;
+}
+
+.aether-shell.is-light-theme .band-seg,
+.aether-shell.is-light-theme .tile-btn,
+.aether-shell.is-light-theme .btn-dark,
+.aether-shell.is-light-theme .create-tile,
+.aether-shell.is-light-theme .proj-tile,
+.aether-shell.is-light-theme .anchor-cell,
+.aether-shell.is-light-theme .icon-sq,
+.aether-shell.is-light-theme .chip-toggle:not(.is-on):not(.active),
+.aether-shell.is-light-theme .ai-hub-back-btn,
+.aether-shell.is-light-theme .comp-field-box,
+.aether-shell.is-light-theme .cai-select,
+.aether-shell.is-light-theme .ce-select,
+.aether-shell.is-light-theme .field-input,
+.aether-shell.is-light-theme .ai-dd-btn,
+.aether-shell.is-light-theme .up-source-bar {
+  background: rgba(20, 20, 28, 0.05) !important;
+  border-color: rgba(20, 20, 28, 0.14) !important;
+  color: var(--ivory) !important;
 }
 
 .lbl-theme-list {
@@ -14047,6 +14085,407 @@ select option {
   padding: 3px 9px !important;
   min-height: 24px !important;
   font-size: calc(9.5px * var(--fit)) !important;
+}
+
+/* ==========================================================================
+   AETHER QUEUE MANAGER (Circle Progress Trigger + Frosted Glass Modal)
+   ========================================================================== */
+.qm-trigger-btn {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  z-index: 60;
+  overflow: visible;
+}
+
+.aether-shell.is-spatial-rail.is-rail-xs .qm-trigger-btn {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+}
+
+.qm-trigger-btn:active {
+  transform: translateY(-50%) scale(0.95);
+}
+
+.qm-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.qm-overlay {
+  z-index: 75 !important;
+}
+
+.qm-trigger-btn.is-active .qm-ring-svg {
+  opacity: 1;
+}
+
+.qm-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 2.2;
+}
+
+.qm-ring-progress {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 220ms ease;
+}
+
+.qm-btn-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.qm-btn-count {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ivory);
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 160ms ease, transform 160ms ease;
+  pointer-events: none;
+}
+
+.qm-trigger-btn.is-active .qm-btn-ico {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.qm-trigger-btn.is-active .qm-btn-count {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.qm-modal-box {
+  width: min(440px, 94vw) !important;
+  max-height: 82vh !important;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px !important;
+}
+
+.qm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.qm-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qm-head-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: var(--ivory);
+}
+
+.qm-summary-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  white-space: nowrap;
+}
+
+.qm-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qm-head-btn {
+  padding: 4px 9px !important;
+  min-height: 24px !important;
+  font-size: 9.5px !important;
+  border-radius: 999px !important;
+}
+
+.qm-head-btn.is-danger:hover {
+  border-color: rgba(255, 92, 92, 0.55);
+  color: #ff7b7b;
+}
+
+.qm-job-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: calc(82vh - 74px);
+  padding-right: 2px;
+}
+
+.qm-empty {
+  padding: 26px 14px;
+  text-align: center;
+  border-radius: var(--r-card);
+  border: 1px dashed var(--border);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.qm-empty-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ivory);
+  margin-bottom: 4px;
+}
+
+.qm-empty-sub {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.qm-job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: var(--r-card);
+  background: rgba(var(--rgb-surface), 0.58);
+  border: 1px solid var(--border);
+  transition: border-color 160ms ease;
+}
+
+.qm-job-card.is-running {
+  border-color: rgba(var(--accent-rgb), 0.48);
+}
+
+.qm-job-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qm-job-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.qm-tool-badge {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  letter-spacing: 0.4px;
+}
+
+.qm-job-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ivory);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qm-job-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.qm-elapsed {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-dim);
+}
+
+.qm-status-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ivory);
+}
+
+.qm-status-pill.is-completed {
+  background: rgba(52, 211, 153, 0.16);
+  color: #4ade80;
+}
+
+.qm-status-pill.is-failed,
+.qm-status-pill.is-stopped {
+  background: rgba(248, 113, 113, 0.16);
+  color: #f87171;
+}
+
+.qm-job-sub {
+  font-size: 9.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qm-prog-track {
+  width: 100%;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.qm-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-end, var(--accent)));
+  transition: width 180ms ease;
+}
+
+.qm-prog-fill.is-completed {
+  background: #4ade80;
+}
+
+.qm-prog-fill.is-failed,
+.qm-prog-fill.is-stopped {
+  background: #f87171;
+}
+
+.qm-job-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qm-log-toggle {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.qm-log-toggle:hover {
+  color: var(--ivory);
+}
+
+.qm-act-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.qm-ico-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ivory);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 100ms ease;
+}
+
+.qm-ico-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.qm-ico-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--border-hi);
+}
+
+.qm-ico-btn.is-danger:hover {
+  background: rgba(248, 113, 113, 0.18);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #f87171;
+}
+
+.qm-ico-btn.is-copied {
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
+.qm-log-well {
+  margin: 2px 0 0;
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.45;
+  color: var(--text-dim);
+  max-height: 140px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.aether-shell.is-light-theme .qm-ring-track {
+  stroke: rgba(20, 20, 28, 0.15);
+}
+
+.aether-shell.is-light-theme .qm-job-card {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.aether-shell.is-light-theme .qm-log-well {
+  background: rgba(20, 20, 28, 0.06);
+}
+
+.aether-shell.is-light-theme .qm-ico-btn {
+  background: rgba(20, 20, 28, 0.05);
 }
 
 /* ==========================================================================
@@ -14247,15 +14686,16 @@ input:not(.us-input):focus-visible {
 /* System accessibility: Reduced Transparency */
 @media (prefers-reduced-transparency: reduce) {
   .aether-shell .module,
-  .ai-hub-card,
-  .seg-nav,
-  .main-nav,
-  .left-circular-rail,
-  .status-bar,
-  .search-trigger-btn,
-  .us-pill-bar,
-  .us-results,
-  .modal-box {
+  .aether-shell.cos-glass .module,
+  .aether-shell.cos-glass .ai-hub-card,
+  .aether-shell.cos-glass .seg-nav,
+  .aether-shell.cos-glass .main-nav,
+  .aether-shell.cos-glass .left-circular-rail,
+  .aether-shell.cos-glass .status-bar,
+  .aether-shell.cos-glass .search-trigger-btn,
+  .aether-shell.cos-glass .us-pill-bar,
+  .aether-shell.cos-glass .us-results,
+  .aether-shell.cos-glass .modal-box {
     background: rgb(var(--rgb-surface)) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;

@@ -142,7 +142,7 @@
     }
   };
 
-  AetherInterp.prototype.start = function (onProgress, onDone, onError) {
+  AetherInterp.prototype.start = function (onProgress, onDone, onError, preInfo, preRenderedRes) {
     if (!nodeFs || !nodePath || !nodeCp || !nodeOs) {
       onError("CEP Node.js (--enable-nodejs) is required for AI interpolation.");
       return;
@@ -165,8 +165,7 @@
       if (onError) onError(msg);
     }
 
-    onProgress(2, "INSPECTING SELECTED CLIP...");
-    self.runJSX("Aether.interpGetTargetLayer()", function (info) {
+    function handleLayerInfo(info) {
       if (!info) { failOut("Select a video or precomp layer."); return; }
       if (self.aborted) { failOut("STOPPED"); return; }
 
@@ -252,7 +251,7 @@
           onProgress(98, "IMPORTING TO TIMELINE...");
           var escPath = outPath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
           self.runJSX(
-            'Aether.importInterpolatedClip("' + escPath + '", ' + info.layerIndex + ", " + self.mult + ", " + self.autoTR + ", true, " + Boolean(self.slowmo) + ")",
+            'Aether.importInterpolatedClip("' + escPath + '", ' + info.layerIndex + ", " + self.mult + ", " + self.autoTR + ", true, " + Boolean(self.slowmo) + ", " + (info.layerId || 0) + ")",
             function (impData) {
               self.running = false;
               onProgress(100, "DONE · " + self.mult + "X " + (impData && impData.fps ? impData.fps + " FPS" : "READY"));
@@ -261,6 +260,13 @@
             function (impErr) { failOut(impErr || "Import failed"); }
           );
         });
+      }
+
+      if (preRenderedRes && preRenderedRes.path) {
+        preRenderPath = preRenderedRes.path;
+        onProgress(18, "PRE-RENDER READY · STARTING RIFE GPU...");
+        launchRifeWorker(preRenderedRes);
+        return;
       }
 
       var preDir = (outDirs && outDirs.preRendersDir) || nodeOs.tmpdir();
@@ -286,7 +292,14 @@
         },
         true
       );
-    }, failOut, true);
+    }
+
+    if (preInfo) {
+      handleLayerInfo(preInfo);
+    } else {
+      onProgress(2, "INSPECTING SELECTED CLIP...");
+      self.runJSX("Aether.interpGetTargetLayer()", handleLayerInfo, failOut, true);
+    }
   };
 
   window.AetherInterp = AetherInterp;

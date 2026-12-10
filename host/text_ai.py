@@ -184,6 +184,12 @@ def main():
             err_l = str(tr_exc).lower()
             if dev == "cuda" and any(k in err_l for k in ("cublas", "cudnn", "cuda", "nvrtc", "library")):
                 progress(30, "CUDA KERNEL DLL MISSING — CONTINUING ON INT8 CPU...")
+                try:
+                    del model
+                    import gc
+                    gc.collect()
+                except Exception:
+                    pass
                 dev, ctype = "cpu", "int8"
                 model = fw_mod.WhisperModel(model_dir, device="cpu", compute_type="int8", cpu_threads=hw["ort_threads"], local_files_only=True)
                 try:

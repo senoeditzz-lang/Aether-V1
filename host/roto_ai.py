@@ -638,8 +638,8 @@ class EdgeTamSegmenter:
             emb_cache_path = os.path.join(_tmp_root, f"edgetam_dml_{hk}.npz")
             if os.path.exists(emb_cache_path):
                 try:
-                    z = np.load(emb_cache_path)
-                    enc_map = {k: z[k] for k in z.files}
+                    with np.load(emb_cache_path) as z:
+                        enc_map = {k: z[k] for k in z.files}
                 except Exception:
                     enc_map = None
 

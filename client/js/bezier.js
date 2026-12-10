@@ -282,7 +282,9 @@
       if (t < 1) {
         self._previewRaf = window.requestAnimationFrame(tick);
       } else {
-        setTimeout(function () {
+        if (self._previewEndTimer) clearTimeout(self._previewEndTimer);
+        self._previewEndTimer = setTimeout(function () {
+          self._previewEndTimer = 0;
           if (self.previewing) self.stopPreview(false);
         }, 180);
       }
@@ -291,6 +293,10 @@
   };
 
   BezierEditor.prototype.stopPreview = function (silent) {
+    if (this._previewEndTimer) {
+      clearTimeout(this._previewEndTimer);
+      this._previewEndTimer = 0;
+    }
     if (this._previewRaf) {
       window.cancelAnimationFrame(this._previewRaf);
       this._previewRaf = 0;

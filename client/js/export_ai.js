@@ -104,15 +104,21 @@
   }
 
   // ==================== LOGGING & UI HELPERS ====================
+  var activeQueueId = 0;
+
   function appendLog(line) {
     var box = document.getElementById("exp-log-box");
-    if (!box) return;
-    var ts = new Date().toTimeString().slice(0, 8);
-    box.textContent += "[" + ts + "] " + line + "\n";
-    if (box.textContent.length > 12000) {
-      box.textContent = box.textContent.slice(-9000);
+    if (box) {
+      var ts = new Date().toTimeString().slice(0, 8);
+      box.textContent += "[" + ts + "] " + line + "\n";
+      if (box.textContent.length > 12000) {
+        box.textContent = box.textContent.slice(-9000);
+      }
+      box.scrollTop = box.scrollHeight;
     }
-    box.scrollTop = box.scrollHeight;
+    if (activeQueueId && window.AetherQueue) {
+      window.AetherQueue.addLog(activeQueueId, line);
+    }
   }
 
   function setStage(stageText) {
@@ -149,6 +155,9 @@
     if (fill) fill.style.width = pct + "%";
     if (pctEl) pctEl.textContent = pct + "%";
     if (msgEl && msg) msgEl.textContent = String(msg).toUpperCase();
+    if (activeQueueId && window.AetherQueue) {
+      window.AetherQueue.setProgress(activeQueueId, pct, msg || "");
+    }
     if (fEl) fEl.textContent = doneFrames + " / " + totalFrames;
 
     var elapsed = Math.max(0.1, (Date.now() - startMs) / 1000);
@@ -356,6 +365,13 @@
           if (idx !== -1) state.activeChildren.splice(idx, 1);
         }
 
+        var lastFrameTickMs = 0;
+        function throttledFrameTick() {
+          var now = Date.now();
+          if (now - lastFrameTickMs < 250) return;
+          lastFrameTickMs = now;
+          if (onFrameTick) onFrameTick();
+        }
         child.stdout.on("data", function (chunk) {
           var lines = chunk.toString().split(/\r?\n/);
           for (var i = 0; i < lines.length; i++) {
@@ -363,7 +379,7 @@
             if (!ln) continue;
             if (ln.indexOf("PROGRESS:") !== -1) {
               lastProgressTs = Date.now();
-              if (onFrameTick) onFrameTick();
+              throttledFrameTick();
             } else if (/ERROR/i.test(ln)) {
               appendLog(ln);
             }
@@ -487,7 +503,7 @@
     ];
     var hasWav = Boolean(job.audioExported && job.wavPath && fs.existsSync(job.wavPath));
     if (hasWav) {
-      args.push("-i", job.wavPath, "-map", "0:v:0", "-map", "1:a:0");
+      args.push("-i", job.wavPath, "-map", "0:v:0", "-map", "1:a:0", "-shortest");
     }
 
     if (job.preset === "h264" || job.preset === "hevc10" || job.preset === "vp9") {
@@ -538,17 +554,8 @@
   }
 
   // ==================== MAIN EXPORT ORCHESTRATOR ====================
-  async function runExportJob(existingJob) {
-    if (state.running) {
-      // Pause active render
-      state.paused = true;
-      state.activeChildren.forEach(function (c) { try { c.kill(); } catch (e) {} });
-      setStage("Paused");
-      syncRunUI();
-      syncResumeBanner();
-      return;
-    }
-
+  async function executeExportJob(existingJob, qid) {
+    activeQueueId = qid || 0;
     state.running = true;
     state.paused = false;
     state.aborted = false;
@@ -557,6 +564,9 @@
 
     var startMs = Date.now();
     var job = existingJob || null;
+    if (job && job.outputPath && activeQueueId && window.AetherQueue) {
+      window.AetherQueue.setOutputPath(activeQueueId, job.outputPath);
+    }
 
     try {
       if (!job) {
@@ -568,6 +578,13 @@
         if (!info.aerenderPath || !fs.existsSync(info.aerenderPath)) {
           throw new Error("aerender binary not found at: " + (info.aerenderPath || "AE install folder"));
         }
+        var ffProbe = findFfmpeg();
+        await new Promise(function (resolve, reject) {
+          cp.execFile(ffProbe, ["-version"], { env: getSpawnEnv(), timeout: 5000, windowsHide: true }, function (err) {
+            if (err) reject(new Error("FFmpeg not found. Install Aether Core or add ffmpeg to PATH before exporting."));
+            else resolve();
+          });
+        });
 
         var tempDir = path.join(os.tmpdir(), "aether_export_" + Date.now());
         ensureDir(tempDir);
@@ -670,6 +687,9 @@
       if (err && err.message === "PAUSED") {
         appendLog("Render paused cleanly. Progress saved to render_job.json.");
         setFooterStatus("Turbo Export paused.", "warn");
+        if (activeQueueId && window.AetherQueue && window.AetherQueue.markPaused) {
+          window.AetherQueue.markPaused(activeQueueId, "Paused cleanly");
+        }
       } else {
         var errMsg = (err && err.message) ? err.message : "Export failed";
         setStage("Error");
@@ -680,14 +700,44 @@
           cleanDirSafe(job.tempDir);
           removeJobMetadata();
         }
+        throw err;
       }
     } finally {
       state.running = false;
       state.paused = false;
       state.aborted = false;
       state.activeChildren = [];
+      activeQueueId = 0;
       syncRunUI();
-      syncResumeBanner();
+      setTimeout(syncResumeBanner, 120);
+    }
+  }
+
+  async function runExportJob(existingJob) {
+    if (state.running) {
+      // Pause active render
+      state.paused = true;
+      state.activeChildren.forEach(function (c) { try { c.kill(); } catch (e) {} });
+      setStage("Paused");
+      syncRunUI();
+      setTimeout(syncResumeBanner, 120);
+      return;
+    }
+    var lbl = (existingJob && existingJob.compName) ? existingJob.compName : ((state.compInfo && state.compInfo.compName) || "Turbo Export");
+    if (window.AetherQueue) {
+      window.AetherQueue.enqueue({
+        tool: "EXPORT",
+        label: lbl,
+        outputPath: (existingJob && existingJob.outputPath) || "",
+        run: function (qid) { return executeExportJob(existingJob, qid); },
+        cancel: function () {
+          state.aborted = true;
+          state.paused = false;
+          state.activeChildren.forEach(function (c) { try { c.kill(); } catch (eK) {} });
+        }
+      });
+    } else {
+      try { await executeExportJob(existingJob, 0); } catch (eEx) {}
     }
   }
 
@@ -780,7 +830,7 @@
         var saved = readJobMetadata();
         if (saved && saved.tempDir) cleanDirSafe(saved.tempDir);
         removeJobMetadata();
-        syncResumeBanner();
+        setTimeout(syncResumeBanner, 120);
       });
     }
 
@@ -794,7 +844,7 @@
       });
     }
 
-    syncResumeBanner();
+    setTimeout(syncResumeBanner, 120);
   }
 
   window.AetherExport = {

@@ -569,7 +569,21 @@
       }
     } catch (eHydrate) {}
 
-    // Mirror any aether_* localStorage writes to disk automatically
+    var _flushTimer = null;
+    function scheduleFlushStoreCache() {
+      if (_flushTimer) clearTimeout(_flushTimer);
+      _flushTimer = setTimeout(function () {
+        _flushTimer = null;
+        flushStoreCache();
+      }, 180);
+    }
+    try {
+      window.addEventListener("beforeunload", function () {
+        if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = null; flushStoreCache(); }
+      });
+    } catch (eBu) {}
+
+    // Mirror any aether_* localStorage writes to disk automatically (debounced)
     try {
       if (_origLsSet && typeof window.Storage === "function" && window.Storage.prototype) {
         window.Storage.prototype.setItem = function (k, v) {
@@ -577,7 +591,7 @@
           try {
             if (this === window.localStorage && k && String(k).indexOf("aether_") === 0) {
               loadStoreCache()[String(k)] = String(v);
-              flushStoreCache();
+              scheduleFlushStoreCache();
             }
           } catch (eSync) {}
         };
@@ -589,7 +603,7 @@
                 var c = loadStoreCache();
                 if (Object.prototype.hasOwnProperty.call(c, String(k))) {
                   delete c[String(k)];
-                  flushStoreCache();
+                  scheduleFlushStoreCache();
                 }
               }
             } catch (eSync) {}

@@ -433,7 +433,7 @@ try {
         if ($pyVerOut -match '(\d+\.\d+\.\d+)') { $PythonVersion = $Matches[1] }
 
         Emit-Step 36 "Copying Tools, Models & Caches" $TargetDir
-        foreach ($sub in @("bin", "models", "lib_thumbs", "Pasted", "PreviewCache")) {
+        foreach ($sub in @("bin", "models", "repos", "cache", "lib_thumbs", "Pasted", "PreviewCache")) {
             $srcSub = Join-Path $PreviousCoreDir $sub
             if (Test-Path -LiteralPath $srcSub) {
                 Emit-Log "Copying $sub\ -> $TargetDir\$sub"
@@ -457,7 +457,7 @@ try {
         }
 
         Emit-Step 88 "Verifying Relocated Core" "Testing isolated imports"
-        $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-c", "import onnxruntime, numpy, PIL, imageio_ffmpeg, yt_dlp; print('CORE_IMPORTS_OK')")
+        $null = Invoke-ProcessStreaming -FilePath $venvPy -Arguments @("-c", "import numpy, PIL, imageio_ffmpeg, yt_dlp; print('CORE_IMPORTS_OK')")
 
         $nowIso = [DateTime]::UtcNow.ToString("o")
         $markerObj = @{

@@ -6,11 +6,12 @@
   var nodeOs = null;
   var nodeCp = null;
   try {
-    if (typeof require === "function") {
-      nodeFs = require("fs");
-      nodePath = require("path");
-      nodeOs = require("os");
-      nodeCp = require("child_process");
+    var reqFn = typeof require === "function" ? require : (window.cep_node && typeof window.cep_node.require === "function" ? window.cep_node.require : null);
+    if (reqFn) {
+      nodeFs = reqFn("fs");
+      nodePath = reqFn("path");
+      nodeOs = reqFn("os");
+      nodeCp = reqFn("child_process");
     }
   } catch (e) {}
 
@@ -612,17 +613,23 @@
       : [this.sourceInfo.path, "--single_stem=Vocals", "--output_dir=" + tmpOut, "--output_format=WAV"];
 
     nodeCp.execFile(toolName, args, { timeout: 300000 }, function (err) {
+      function cleanTmp() {
+        try { if (nodeFs.rmSync) nodeFs.rmSync(tmpOut, { recursive: true, force: true }); } catch (eRm) {}
+      }
       if (err) {
+        cleanTmp();
         onFallback();
         return;
       }
       var foundWav = findFirstWav(tmpOut);
       if (!foundWav) {
+        cleanTmp();
         onFallback();
         return;
       }
       try {
         var bytes = nodeFs.readFileSync(foundWav);
+        cleanTmp();
         var outPath = self._getOutPath();
         try {
           nodeFs.writeFileSync(outPath, bytes);

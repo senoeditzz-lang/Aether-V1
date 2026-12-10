@@ -708,9 +708,7 @@ def create_onnx_session(model_path, tag="AI"):
         providers.append(("CUDAExecutionProvider", cuda_opts))
     if "DmlExecutionProvider" in avail:
         providers.append(("DmlExecutionProvider", {"device_id": 0}))
-    if not providers:
-        # CPU + RAM only when no GPU provider is available
-        providers.append("CPUExecutionProvider")
+    providers.append("CPUExecutionProvider")
 
     try:
         return ort.InferenceSession(model_path, sess_options=so, providers=providers), ort

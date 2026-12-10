@@ -453,6 +453,13 @@
         }
       });
       child.stderr.on("data", function (chunk) { errLog += chunk.toString("utf8"); });
+      child.on("error", function (err) {
+        if (window.AetherDlModal) window.AetherDlModal.hide();
+        state.capProc = null;
+        setCapRunning(false);
+        setCapProg(0, "SPAWN FAILED");
+        setStatus("Whisper spawn failed: " + (err && err.message ? err.message : err), "error");
+      });
       child.on("close", function (code) {
         if (window.AetherDlModal) window.AetherDlModal.hide();
         state.capProc = null;

@@ -55,6 +55,12 @@
         if (mEnd) {
           root.setProperty("--accent-end-rgb", parseInt(mEnd[1], 16) + ", " + parseInt(mEnd[2], 16) + ", " + parseInt(mEnd[3], 16));
         }
+        if (p && p.surfaceTheme === "light") {
+          root.setProperty("--rgb-bg", "240, 240, 246");
+          root.setProperty("--rgb-surface", "255, 255, 255");
+          root.setProperty("--ivory", "#141418");
+          root.setProperty("--text-dim", "#50505C");
+        }
       } catch (e) {}
     })();
   </script>
@@ -145,6 +151,20 @@
 
       <!-- DYNAMIC SUB-TAB BAR WITH GLIDING PILL -->
       <div class="seg-nav-bar">
+        <button type="button" class="gear-btn search-trigger-btn qm-trigger-btn" id="btn-queue-manager" title="Queue Manager" aria-label="Queue Manager">
+          <svg class="qm-ring-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="qm-ring-track" cx="12" cy="12" r="10.5" />
+            <circle class="qm-ring-progress" id="qm-ring-progress" cx="12" cy="12" r="10.5" />
+          </svg>
+          <span class="qm-btn-ico" aria-hidden="true">
+            <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="16" height="4" rx="1.2"/>
+              <rect x="4" y="10" width="16" height="4" rx="1.2"/>
+              <rect x="4" y="16" width="16" height="4" rx="1.2"/>
+            </svg>
+          </span>
+          <span class="qm-btn-count" id="qm-btn-count"></span>
+        </button>
         <button type="button" class="ai-hub-back-btn ai-hub-header-back" id="btn-ai-hub-header-back" title="Back to A.I. Tools" style="display:none;">‹ Back</button>
         <nav class="seg-nav" id="seg-nav" role="tablist" aria-label="Sub Tabs">
           <div class="seg-nav-pill" id="seg-nav-pill" aria-hidden="true"></div>
@@ -2819,6 +2839,26 @@
       </div>
     </div>
 
+    <!-- QUEUE MANAGER MODAL -->
+    <div class="modal-backdrop qm-overlay" id="queue-manager-modal" role="dialog" aria-label="Queue Manager" aria-hidden="true">
+      <div class="modal-box qm-modal-box">
+        <div class="qm-head">
+          <div class="qm-head-left">
+            <span class="qm-head-title">QUEUE MANAGER</span>
+            <span class="qm-summary-pill" id="qm-summary-pill">Idle</span>
+          </div>
+          <div class="qm-head-actions">
+            <button type="button" class="btn-dark qm-head-btn" id="btn-qm-clear-done" title="Clear finished jobs">Clear Done</button>
+            <button type="button" class="btn-dark qm-head-btn is-danger" id="btn-qm-clear-all" title="Stop active &amp; clear queue">Clear All</button>
+            <button type="button" class="icon-sq" id="btn-qm-close" title="Close">
+              <span class="dot-icon dot-icon-sm" data-icon="close"></span>
+            </button>
+          </div>
+        </div>
+        <div class="qm-job-list" id="qm-job-list"></div>
+      </div>
+    </div>
+
     <!-- UNIVERSAL SPOTLIGHT SEARCH OVERLAY -->
     <div class="us-overlay" id="universal-search-overlay" role="dialog" aria-label="Search Aether" aria-hidden="true">
       <div class="us-spotlight-wrap" id="universal-search-pop">
@@ -2834,17 +2874,18 @@
 
   </div>
 
-  <script src="./js/CSInterface.js"></script>
-  <script src="./js/core_paths.js"></script>
-  <script src="./js/bezier.js"></script>
-  <script src="./js/audio.js"></script>
-  <script src="./js/interp.js"></script>
-  <script src="./js/library.js"></script>
-  <script src="./js/share.js"></script>
-  <script src="./js/color_ai.js"></script>
-  <script src="./js/text_ai.js"></script>
-  <script src="./js/upscale_ai.js"></script>
-  <script src="./js/export_ai.js"></script>
-  <script src="./js/main.js"></script>
+  <script defer src="./js/CSInterface.js"></script>
+  <script defer src="./js/core_paths.js"></script>
+  <script defer src="./js/bezier.js"></script>
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/interp.js"></script>
+  <script defer src="./js/library.js"></script>
+  <script defer src="./js/share.js"></script>
+  <script defer src="./js/color_ai.js"></script>
+  <script defer src="./js/text_ai.js"></script>
+  <script defer src="./js/upscale_ai.js"></script>
+  <script defer src="./js/export_ai.js"></script>
+  <script defer src="./js/queue_manager.js"></script>
+  <script defer src="./js/main.js"></script>
 </body>
 </html>

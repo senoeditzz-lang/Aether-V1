@@ -18,7 +18,6 @@ import re
 import subprocess
 import sys
 import threading
-import imageio_ffmpeg
 import numpy as np
 
 
@@ -283,6 +282,7 @@ def analyze_dead_frames(frames_u8, n_frames, use_roi, small_mov, mask_seq=None, 
     else:
         luma = rgb_f
         chr_rg = chr_bg = None
+    del rgb_f
 
     # Smooth illumination/glow estimation (~15px effective span)
     low_y = box_blur_cumsum(box_blur_cumsum(luma, 5), 3)
@@ -436,8 +436,10 @@ def analyze_dead_frames_ai(frames_u8, n_frames, use_roi, small_mov, subj_pt=None
     seg = None
     mask_seq = None
     try:
+        import contextlib
         from PIL import Image
-        from roto_ai import ensure_edgetam_dml, EdgeTamSegmenter, propagate_points_from_mask
+        with open(os.devnull, "w") as _dn, contextlib.redirect_stdout(_dn):
+            from roto_ai import ensure_edgetam_dml, EdgeTamSegmenter, propagate_points_from_mask
 
         enc_p, dec_p = ensure_edgetam_dml()
         if enc_p and dec_p:
@@ -484,7 +486,7 @@ def process_job(ffmpeg_exe, job):
     if ai_mode and subj_pt is not None:
         # Decode full frame when AI Subject Mask tracks the character across moving backgrounds
         frames, _ = decode_fast(ffmpeg_exe, path, start_s, n_frames, eff_fps, (0.0, 0.0, 1.0, 1.0), src_w, src_h)
-        kept = analyze_dead_frames_ai(frames, n_frames, True, small_mov, subj_pt=subj_pt)
+        kept = analyze_dead_frames_ai(frames, n_frames, False, small_mov, subj_pt=subj_pt)
     else:
         frames, use_roi = decode_fast(ffmpeg_exe, path, start_s, n_frames, eff_fps, roi, src_w, src_h)
         if ai_mode:
